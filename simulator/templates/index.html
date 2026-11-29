@@ -73,9 +73,12 @@ const URL_KEY = "fg_sim_base_url";
 const ONLINE_WINDOW_MS = 60000;   // 与后端 ONLINE_WINDOW_SECONDS=60 一致
 let baseUrl = localStorage.getItem(URL_KEY) || (location.protocol + "//" + location.hostname + ":8000");
 let pots = [];
-try { pots = JSON.parse(localStorage.getItem(POTS_KEY) || "[]"); } catch (e) { pots = []; }
 const logs = {};          // code -> [entries]（内存，不持久化）
 const timers = {};        // code -> interval handle（内存，刷新即停）
+const sending = {};       // code -> true（在途守卫，防慢后端请求堆叠）
+let polling = false;      // 状态轮询在途守卫
+const CODE_RE = /^FG-SIM-[A-Za-z0-9]+$/;
+function cardEl(code) { return document.querySelector('.pot-card[data-code="' + CSS.escape(code) + '"]'); }
 
 const SCENARIOS = {
   normal:      { label: "正常",     m: 45, t: 22, l: 8000 },
@@ -85,6 +88,31 @@ const SCENARIOS = {
   fault:       { label: "传感器故障", m: 45, t: 22, l: 8000 },
   offline:     { label: "离线",     m: 45, t: 22, l: 8000 },
 };
+function normalizePot(p) {
+  if (!p || typeof p.code !== "string" || !CODE_RE.test(p.code)) return null;
+  const num = (v, d) => (typeof v === "number" && Number.isFinite(v)) ? v : d;
+  const base = defaultPot(p.code, typeof p.plantName === "string" ? p.plantName : "", typeof p.location === "string" ? p.location : "");
+  base.intervalSec = clamp(Math.round(num(p.intervalSec, 10)), 2, 60);
+  base.scenario = SCENARIOS[p.scenario] ? p.scenario : "normal";
+  if (p.values && typeof p.values === "object") {
+    base.values.soil_moisture = clamp(num(p.values.soil_moisture, 45), 0, 100);
+    base.values.soil_temp = clamp(num(p.values.soil_temp, 22), 5, 40);
+    base.values.light_lux = clamp(num(p.values.light_lux, 8000), 0, 100000);
+  }
+  base.airEnabled = p.airEnabled === true;
+  if (p.air && typeof p.air === "object") {
+    base.air.air_temp = clamp(num(p.air.air_temp, 25), -10, 50);
+    base.air.air_humidity = clamp(num(p.air.air_humidity, 60), 0, 100);
+  }
+  return base;
+}
+function loadPots() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(POTS_KEY) || "[]");
+    const seen = new Set();
+    pots = (Array.isArray(raw) ? raw : []).map(normalizePot).filter(p => { if (!p || seen.has(p.code)) return false; seen.add(p.code); return true; });
+  } catch (e) { pots = []; }
+}
 function save() { localStorage.setItem(POTS_KEY, JSON.stringify(pots)); }
 function round1(v) { return Math.round(v * 10) / 10; }
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
@@ -122,13 +150,23 @@ function addLog(pot, text, cls) {
   const t = new Date().toTimeString().slice(0, 8);
   arr.push({ t, text, cls });
   if (arr.length > 50) arr.shift();
-  const el = document.querySelector('.pot-card[data-code="' + pot.code + '"] .log');
+  const card = cardEl(pot.code);
+  const el = card && card.querySelector(".log");
   if (el) {
-    el.innerHTML = arr.map(e => '<span class="' + e.cls + '">' + e.t + " → " + e.text + "</span>").join("\n");
+    el.textContent = "";
+    for (const e of arr) {
+      const span = document.createElement("span");
+      span.className = e.cls;
+      span.textContent = e.t + " → " + e.text;
+      el.appendChild(span);
+      el.appendChild(document.createTextNode("\n"));
+    }
     el.scrollTop = el.scrollHeight;
   }
 }
 async function sendReading(pot) {
+  if (sending[pot.code]) return;   // 上一条未完成则跳过本次，防堆叠
+  sending[pot.code] = true;
   const payload = buildPayload(pot);
   try {
     const resp = await fetch(baseUrl + "/api/devices/" + encodeURIComponent(pot.code) + "/readings", {
@@ -137,6 +175,8 @@ async function sendReading(pot) {
     addLog(pot, "HTTP " + resp.status + "  湿度" + payload.soil_moisture + " 土温" + payload.soil_temp + " 光照" + payload.light_lux, resp.ok ? "ok" : "err");
   } catch (e) {
     addLog(pot, "网络错误: " + e.message, "err");
+  } finally {
+    delete sending[pot.code];
   }
 }
 function drift(pot) {
@@ -148,7 +188,7 @@ function drift(pot) {
   v.light_lux = clamp(v.light_lux + (luxTarget - v.light_lux) * 0.15 + (Math.random() - 0.5) * 800, 0, 100000);
 }
 function syncSliders(pot) {
-  const card = document.querySelector('.pot-card[data-code="' + pot.code + '"]');
+  const card = cardEl(pot.code);
   if (!card) return;
   const set = (cls, val, fmt) => {
     const inp = card.querySelector("." + cls);
@@ -159,21 +199,25 @@ function syncSliders(pot) {
   set("slider-lux", pot.values.light_lux, Math.round);
 }
 function startAuto(pot) {
+  if (pot.scenario === "offline") return;
   stopAuto(pot);
-  pot.intervalSec = clamp(Math.round(pot.intervalSec) || 10, 2, 60);
+  const n = Math.round(pot.intervalSec);
+  pot.intervalSec = clamp(Number.isFinite(n) ? n : 10, 2, 60);
   const tick = () => { drift(pot); syncSliders(pot); save(); sendReading(pot); };
   timers[pot.code] = setInterval(tick, pot.intervalSec * 1000);
-  const btn = document.querySelector('.pot-card[data-code="' + pot.code + '"] .auto-toggle');
+  const btn = cardEl(pot.code) && cardEl(pot.code).querySelector(".auto-toggle");
   if (btn) { btn.textContent = "停止"; btn.classList.add("running"); }
   tick();
 }
 function stopAuto(pot) {
   if (timers[pot.code]) { clearInterval(timers[pot.code]); delete timers[pot.code]; }
-  const btn = document.querySelector('.pot-card[data-code="' + pot.code + '"] .auto-toggle');
+  const btn = cardEl(pot.code) && cardEl(pot.code).querySelector(".auto-toggle");
   if (btn) { btn.textContent = "启动自动上报"; btn.classList.remove("running"); }
 }
 function applyScenario(pot, name) {
   pot.scenario = name; save();
+  const btn = cardEl(pot.code) && cardEl(pot.code).querySelector(".auto-toggle");
+  if (btn) btn.disabled = (name === "offline");
   if (name === "offline") { stopAuto(pot); return; }
   const s = SCENARIOS[name];
   if (name === "dry" || name === "overwatered") { pot.values.soil_moisture = s.m; }
@@ -222,11 +266,13 @@ function renderCard(pot) {
   const interval = document.createElement("input");
   interval.type = "number"; interval.className = "interval"; interval.min = 2; interval.max = 60; interval.value = pot.intervalSec;
   interval.addEventListener("change", () => {
-    pot.intervalSec = clamp(Math.round(parseFloat(interval.value)) || 10, 2, 60);
+    const n = Math.round(parseFloat(interval.value));
+    pot.intervalSec = clamp(Number.isFinite(n) ? n : 10, 2, 60);
     interval.value = pot.intervalSec; save();
     if (timers[pot.code]) startAuto(pot);
   });
   const auto = document.createElement("button"); auto.className = "auto-toggle ghost"; auto.textContent = "启动自动上报";
+  auto.disabled = pot.scenario === "offline";
   auto.addEventListener("click", () => { timers[pot.code] ? stopAuto(pot) : startAuto(pot); });
   engine.append(sLab, sel, iLab, interval, auto);
   card.appendChild(engine);
@@ -237,6 +283,7 @@ function renderCard(pot) {
   del.addEventListener("click", () => {
     if (!confirm("仅删除本地卡片，后端设备记录保留（可在管理后台删除）。确认删除 " + pot.code + "？")) return;
     stopAuto(pot);
+    delete logs[pot.code]; delete sending[pot.code];
     pots = pots.filter(p => p.code !== pot.code); save(); card.remove();
   });
   actions.append(send, del);
@@ -248,14 +295,18 @@ function renderCard(pot) {
   document.getElementById("pot-list").appendChild(card);
 }
 async function pollBackend() {
+  if (polling) return;
+  polling = true;
   let devices = null;
   try {
     const r = await fetch(baseUrl + "/api/devices");
     if (r.ok) devices = await r.json();
   } catch (e) { /* 后端不可达时保留旧状态 */ }
+  polling = false;
   if (!devices) return;
   for (const pot of pots) {
-    const el = document.querySelector('.pot-card[data-code="' + pot.code + '"] .backend-status');
+    const card = cardEl(pot.code);
+    const el = card && card.querySelector(".backend-status");
     if (!el) continue;
     const d = devices.find(x => x.code === pot.code);
     if (!d || !d.last_seen) { el.textContent = "后端状态：尚未上报"; continue; }
@@ -288,6 +339,7 @@ document.getElementById("test-conn").addEventListener("click", async () => {
 document.getElementById("create-pot").addEventListener("click", () => {
   const codeInput = document.getElementById("new-code");
   let code = codeInput.value.trim() || newPotCode();
+  if (!CODE_RE.test(code)) { alert("编号必须以 FG-SIM- 开头，后接字母/数字（防止冒充真实设备）"); return; }
   if (pots.some(p => p.code === code)) { alert("编号已存在: " + code); return; }
   const pot = defaultPot(code, document.getElementById("new-plant-name").value.trim(), document.getElementById("new-location").value.trim());
   pots.push(pot); save(); renderCard(pot);
@@ -295,6 +347,7 @@ document.getElementById("create-pot").addEventListener("click", () => {
   document.getElementById("new-location").value = "";
   codeInput.value = "";
 });
+loadPots();
 refreshLinks();
 pots.forEach(renderCard);
 pollBackend();
