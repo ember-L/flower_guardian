@@ -12,11 +12,12 @@ h1 { font-size:20px; margin-bottom:4px; }
 .sub { color:var(--dim); font-size:12px; margin-bottom:14px; }
 .bar { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .bar label { color:var(--dim); font-size:12px; }
-input[type=text],input[type=number] { background:#0b1220; border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:6px 8px; font-size:13px; }
+input[type=text],input[type=number],select { background:#0b1220; border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:6px 8px; font-size:13px; }
 #base-url { flex:1; min-width:220px; }
 button { background:var(--acc); color:#04222e; border:0; border-radius:6px; padding:7px 12px; font-size:13px; font-weight:600; cursor:pointer; }
 button.ghost { background:transparent; color:var(--acc); border:1px solid var(--acc); }
 button.danger { background:transparent; color:var(--red); border:1px solid var(--red); }
+button.running { background:var(--red); color:#2a0505; }
 #conn-status { font-size:12px; color:var(--dim); }
 #conn-status.ok { color:var(--grn); } #conn-status.bad { color:var(--red); }
 a { color:var(--acc); font-size:12px; }
@@ -32,7 +33,13 @@ a { color:var(--acc); font-size:12px; }
 .row .val { width:64px; text-align:right; font-family:ui-monospace,monospace; font-size:12px; flex:none; }
 .air-box { border-top:1px dashed var(--line); margin-top:8px; padding-top:8px; }
 .air-box.hidden { display:none; }
+.engine { border-top:1px dashed var(--line); margin-top:8px; padding-top:8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.engine label { color:var(--dim); font-size:12px; }
+.interval { width:64px; }
 .actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.backend-status { margin-top:8px; font-size:12px; color:var(--dim); background:#0b1220; border:1px solid var(--line); border-radius:6px; padding:6px 8px; }
+.backend-status .on { color:var(--grn); font-weight:700; }
+.backend-status .off { color:var(--dim); font-weight:700; }
 .log { margin-top:10px; background:#0b1220; border:1px solid var(--line); border-radius:6px; padding:8px; height:110px; overflow-y:auto; font:11px/1.6 ui-monospace,monospace; color:var(--dim); white-space:pre-wrap; }
 .log .ok { color:var(--grn); } .log .err { color:var(--red); }
 .switch { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--dim); margin-top:8px; }
@@ -40,7 +47,7 @@ a { color:var(--acc); font-size:12px; }
 </head>
 <body>
 <h1>🌱 ESP32 模拟器</h1>
-<div class="sub">浏览器模拟花盆上报 → FastAPI → 现有前端可见。编号 FG-SIM- 前缀，固件 0.5.0-sim，与真机区分。</div>
+<div class="sub">浏览器模拟花盆上报 → FastAPI → 现有前端可见。编号 FG-SIM- 前缀，固件 0.5.0-sim，与真机区分。刷新后自动上报默认停止。</div>
 
 <div class="bar">
   <label>FastAPI 地址</label>
@@ -63,14 +70,25 @@ a { color:var(--acc); font-size:12px; }
 "use strict";
 const POTS_KEY = "fg_sim_pots_v1";
 const URL_KEY = "fg_sim_base_url";
+const ONLINE_WINDOW_MS = 60000;   // 与后端 ONLINE_WINDOW_SECONDS=60 一致
 let baseUrl = localStorage.getItem(URL_KEY) || (location.protocol + "//" + location.hostname + ":8000");
 let pots = [];
 try { pots = JSON.parse(localStorage.getItem(POTS_KEY) || "[]"); } catch (e) { pots = []; }
 const logs = {};          // code -> [entries]（内存，不持久化）
-const timers = {};        // Task 3 用：code -> interval handle
+const timers = {};        // code -> interval handle（内存，刷新即停）
 
+const SCENARIOS = {
+  normal:      { label: "正常",     m: 45, t: 22, l: 8000 },
+  dry:         { label: "干旱",     m: 18, t: 22, l: 8000 },
+  overwatered: { label: "浇多了",   m: 82, t: 22, l: 8000 },
+  lowlight:    { label: "光照不足", m: 45, t: 22, l: 200 },
+  fault:       { label: "传感器故障", m: 45, t: 22, l: 8000 },
+  offline:     { label: "离线",     m: 45, t: 22, l: 8000 },
+};
 function save() { localStorage.setItem(POTS_KEY, JSON.stringify(pots)); }
 function round1(v) { return Math.round(v * 10) / 10; }
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+function isDaylight() { const h = new Date().getHours(); return h >= 6 && h < 20; }
 function newPotCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code;
@@ -121,11 +139,52 @@ async function sendReading(pot) {
     addLog(pot, "网络错误: " + e.message, "err");
   }
 }
-function sliderRow(label, min, max, step, value, onInput) {
+function drift(pot) {
+  const s = SCENARIOS[pot.scenario] || SCENARIOS.normal;
+  const luxTarget = isDaylight() ? s.l : 0;
+  const v = pot.values;
+  v.soil_moisture = clamp(v.soil_moisture + (s.m - v.soil_moisture) * 0.15 + (Math.random() - 0.5) * 2, 0, 100);
+  v.soil_temp = clamp(v.soil_temp + (s.t - v.soil_temp) * 0.15 + (Math.random() - 0.5) * 0.4, 5, 40);
+  v.light_lux = clamp(v.light_lux + (luxTarget - v.light_lux) * 0.15 + (Math.random() - 0.5) * 800, 0, 100000);
+}
+function syncSliders(pot) {
+  const card = document.querySelector('.pot-card[data-code="' + pot.code + '"]');
+  if (!card) return;
+  const set = (cls, val, fmt) => {
+    const inp = card.querySelector("." + cls);
+    if (inp) { inp.value = val; inp.nextElementSibling.textContent = fmt(val); }
+  };
+  set("slider-moisture", pot.values.soil_moisture, round1);
+  set("slider-temp", pot.values.soil_temp, round1);
+  set("slider-lux", pot.values.light_lux, Math.round);
+}
+function startAuto(pot) {
+  stopAuto(pot);
+  pot.intervalSec = clamp(Math.round(pot.intervalSec) || 10, 2, 60);
+  const tick = () => { drift(pot); syncSliders(pot); save(); sendReading(pot); };
+  timers[pot.code] = setInterval(tick, pot.intervalSec * 1000);
+  const btn = document.querySelector('.pot-card[data-code="' + pot.code + '"] .auto-toggle');
+  if (btn) { btn.textContent = "停止"; btn.classList.add("running"); }
+  tick();
+}
+function stopAuto(pot) {
+  if (timers[pot.code]) { clearInterval(timers[pot.code]); delete timers[pot.code]; }
+  const btn = document.querySelector('.pot-card[data-code="' + pot.code + '"] .auto-toggle');
+  if (btn) { btn.textContent = "启动自动上报"; btn.classList.remove("running"); }
+}
+function applyScenario(pot, name) {
+  pot.scenario = name; save();
+  if (name === "offline") { stopAuto(pot); return; }
+  const s = SCENARIOS[name];
+  if (name === "dry" || name === "overwatered") { pot.values.soil_moisture = s.m; }
+  if (name === "lowlight" && isDaylight()) { pot.values.light_lux = s.l; }
+  syncSliders(pot); save();
+}
+function sliderRow(label, min, max, step, value, cls, onInput) {
   const row = document.createElement("div"); row.className = "row";
   const lab = document.createElement("label"); lab.textContent = label;
   const inp = document.createElement("input");
-  inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = value;
+  inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = value; inp.className = cls;
   const val = document.createElement("span"); val.className = "val"; val.textContent = value;
   inp.addEventListener("input", () => { val.textContent = inp.value; onInput(parseFloat(inp.value)); });
   row.append(lab, inp, val);
@@ -139,32 +198,75 @@ function renderCard(pot) {
   head.querySelector(".pot-code").textContent = pot.code;
   head.querySelector(".pot-meta").textContent = pot.plantName + (pot.location ? " · " + pot.location : "");
   card.appendChild(head);
-  card.appendChild(sliderRow("土壤湿度", 0, 100, 0.5, pot.values.soil_moisture, v => { pot.values.soil_moisture = v; save(); }));
-  card.appendChild(sliderRow("土壤温度", 0, 40, 0.1, pot.values.soil_temp, v => { pot.values.soil_temp = v; save(); }));
-  card.appendChild(sliderRow("光照 lx", 0, 100000, 100, pot.values.light_lux, v => { pot.values.light_lux = v; save(); }));
+  card.appendChild(sliderRow("土壤湿度", 0, 100, 0.5, pot.values.soil_moisture, "slider-moisture", v => { pot.values.soil_moisture = v; save(); }));
+  card.appendChild(sliderRow("土壤温度", 0, 40, 0.1, pot.values.soil_temp, "slider-temp", v => { pot.values.soil_temp = v; save(); }));
+  card.appendChild(sliderRow("光照 lx", 0, 100000, 100, pot.values.light_lux, "slider-lux", v => { pot.values.light_lux = v; save(); }));
   const airSwitch = document.createElement("label"); airSwitch.className = "switch";
   const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = pot.airEnabled;
   airSwitch.append(cb, document.createTextNode("空气温湿度（当前硬件未接，可选）"));
   card.appendChild(airSwitch);
   const airBox = document.createElement("div"); airBox.className = "air-box" + (pot.airEnabled ? "" : " hidden");
-  airBox.appendChild(sliderRow("空气温度", -10, 50, 0.1, pot.air.air_temp, v => { pot.air.air_temp = v; save(); }));
-  airBox.appendChild(sliderRow("空气湿度", 0, 100, 0.5, pot.air.air_humidity, v => { pot.air.air_humidity = v; save(); }));
+  airBox.appendChild(sliderRow("空气温度", -10, 50, 0.1, pot.air.air_temp, "slider-air-temp", v => { pot.air.air_temp = v; save(); }));
+  airBox.appendChild(sliderRow("空气湿度", 0, 100, 0.5, pot.air.air_humidity, "slider-air-hum", v => { pot.air.air_humidity = v; save(); }));
   cb.addEventListener("change", () => { pot.airEnabled = cb.checked; airBox.classList.toggle("hidden", !cb.checked); save(); });
   card.appendChild(airBox);
+  const engine = document.createElement("div"); engine.className = "engine";
+  const sLab = document.createElement("label"); sLab.textContent = "场景";
+  const sel = document.createElement("select"); sel.className = "scenario";
+  for (const [k, s] of Object.entries(SCENARIOS)) {
+    const o = document.createElement("option"); o.value = k; o.textContent = s.label; sel.appendChild(o);
+  }
+  sel.value = pot.scenario;
+  sel.addEventListener("change", () => applyScenario(pot, sel.value));
+  const iLab = document.createElement("label"); iLab.textContent = "周期(秒)";
+  const interval = document.createElement("input");
+  interval.type = "number"; interval.className = "interval"; interval.min = 2; interval.max = 60; interval.value = pot.intervalSec;
+  interval.addEventListener("change", () => {
+    pot.intervalSec = clamp(Math.round(parseFloat(interval.value)) || 10, 2, 60);
+    interval.value = pot.intervalSec; save();
+    if (timers[pot.code]) startAuto(pot);
+  });
+  const auto = document.createElement("button"); auto.className = "auto-toggle ghost"; auto.textContent = "启动自动上报";
+  auto.addEventListener("click", () => { timers[pot.code] ? stopAuto(pot) : startAuto(pot); });
+  engine.append(sLab, sel, iLab, interval, auto);
+  card.appendChild(engine);
   const actions = document.createElement("div"); actions.className = "actions";
   const send = document.createElement("button"); send.className = "send-now"; send.textContent = "立即发送";
   send.addEventListener("click", () => sendReading(pot));
   const del = document.createElement("button"); del.className = "delete-pot danger"; del.textContent = "删除";
   del.addEventListener("click", () => {
     if (!confirm("仅删除本地卡片，后端设备记录保留（可在管理后台删除）。确认删除 " + pot.code + "？")) return;
-    if (timers[pot.code]) { clearInterval(timers[pot.code]); delete timers[pot.code]; }
+    stopAuto(pot);
     pots = pots.filter(p => p.code !== pot.code); save(); card.remove();
   });
   actions.append(send, del);
   card.appendChild(actions);
+  const status = document.createElement("div"); status.className = "backend-status"; status.textContent = "后端状态：尚未上报";
+  card.appendChild(status);
   const log = document.createElement("div"); log.className = "log";
   card.appendChild(log);
   document.getElementById("pot-list").appendChild(card);
+}
+async function pollBackend() {
+  let devices = null;
+  try {
+    const r = await fetch(baseUrl + "/api/devices");
+    if (r.ok) devices = await r.json();
+  } catch (e) { /* 后端不可达时保留旧状态 */ }
+  if (!devices) return;
+  for (const pot of pots) {
+    const el = document.querySelector('.pot-card[data-code="' + pot.code + '"] .backend-status');
+    if (!el) continue;
+    const d = devices.find(x => x.code === pot.code);
+    if (!d || !d.last_seen) { el.textContent = "后端状态：尚未上报"; continue; }
+    const seen = new Date(d.last_seen.endsWith("Z") ? d.last_seen : d.last_seen + "Z");
+    const on = (Date.now() - seen.getTime()) < ONLINE_WINDOW_MS;
+    const lt = d.latest;
+    const readings = lt ? "湿度" + lt.soil_moisture + " 土温" + lt.soil_temp + " 光照" + (lt.light_lux === null ? "故障(null)" : lt.light_lux) : "无读数";
+    el.innerHTML = '<span class="' + (on ? "on" : "off") + '">' + (on ? "🟢 在线" : "⚪ 离线") + "</span> · " + readings +
+      (d.need_water ? ' · <span class="off">💧 该浇水</span>' : "") +
+      ' · <span style="opacity:.7">最后上报 ' + seen.toLocaleTimeString() + "</span>";
+  }
 }
 function refreshLinks() {
   document.getElementById("mobile-link").href = baseUrl + "/api/devices/mobile";
@@ -195,6 +297,8 @@ document.getElementById("create-pot").addEventListener("click", () => {
 });
 refreshLinks();
 pots.forEach(renderCard);
+pollBackend();
+setInterval(pollBackend, 5000);
 </script>
 </body>
 </html>
