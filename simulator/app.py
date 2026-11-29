@@ -2,6 +2,7 @@
 from flask import Flask, render_template
 
 app = Flask(__name__)
+app.config["TEMPLATES_AUTO_RELOAD"] = True  # 开发期改页面即时生效
 
 
 @app.get("/")

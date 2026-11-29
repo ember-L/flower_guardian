@@ -1,5 +1,200 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><title>ESP32 模拟器</title></head>
-<body><h1>ESP32 模拟器</h1></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 模拟器</title>
+<style>
+:root { --bg:#0f172a; --card:#1e293b; --line:#334155; --tx:#e2e8f0; --dim:#94a3b8; --grn:#34d399; --red:#f87171; --acc:#38bdf8; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--bg); color:var(--tx); font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding:16px; }
+h1 { font-size:20px; margin-bottom:4px; }
+.sub { color:var(--dim); font-size:12px; margin-bottom:14px; }
+.bar { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.bar label { color:var(--dim); font-size:12px; }
+input[type=text],input[type=number] { background:#0b1220; border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:6px 8px; font-size:13px; }
+#base-url { flex:1; min-width:220px; }
+button { background:var(--acc); color:#04222e; border:0; border-radius:6px; padding:7px 12px; font-size:13px; font-weight:600; cursor:pointer; }
+button.ghost { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+button.danger { background:transparent; color:var(--red); border:1px solid var(--red); }
+#conn-status { font-size:12px; color:var(--dim); }
+#conn-status.ok { color:var(--grn); } #conn-status.bad { color:var(--red); }
+a { color:var(--acc); font-size:12px; }
+.newpot { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#pot-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+.pot-card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+.pot-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; }
+.pot-code { font-weight:700; color:var(--acc); font-family:ui-monospace,monospace; }
+.pot-meta { color:var(--dim); font-size:12px; }
+.row { display:flex; align-items:center; gap:8px; margin:6px 0; }
+.row label { width:64px; color:var(--dim); font-size:12px; flex:none; }
+.row input[type=range] { flex:1; accent-color:var(--acc); }
+.row .val { width:64px; text-align:right; font-family:ui-monospace,monospace; font-size:12px; flex:none; }
+.air-box { border-top:1px dashed var(--line); margin-top:8px; padding-top:8px; }
+.air-box.hidden { display:none; }
+.actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.log { margin-top:10px; background:#0b1220; border:1px solid var(--line); border-radius:6px; padding:8px; height:110px; overflow-y:auto; font:11px/1.6 ui-monospace,monospace; color:var(--dim); white-space:pre-wrap; }
+.log .ok { color:var(--grn); } .log .err { color:var(--red); }
+.switch { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--dim); margin-top:8px; }
+</style>
+</head>
+<body>
+<h1>🌱 ESP32 模拟器</h1>
+<div class="sub">浏览器模拟花盆上报 → FastAPI → 现有前端可见。编号 FG-SIM- 前缀，固件 0.5.0-sim，与真机区分。</div>
+
+<div class="bar">
+  <label>FastAPI 地址</label>
+  <input type="text" id="base-url">
+  <button id="test-conn" class="ghost">测试连接</button>
+  <span id="conn-status"></span>
+  <a id="mobile-link" href="#" target="_blank">📱 监控页</a>
+</div>
+
+<div class="newpot">
+  <input type="text" id="new-plant-name" placeholder="植物名，如 绿萝">
+  <input type="text" id="new-location" placeholder="位置，如 阳台">
+  <input type="text" id="new-code" placeholder="编号(自动生成)" style="width:150px">
+  <button id="create-pot">＋ 新建花盆</button>
+</div>
+
+<div id="pot-list"></div>
+
+<script>
+"use strict";
+const POTS_KEY = "fg_sim_pots_v1";
+const URL_KEY = "fg_sim_base_url";
+let baseUrl = localStorage.getItem(URL_KEY) || (location.protocol + "//" + location.hostname + ":8000");
+let pots = [];
+try { pots = JSON.parse(localStorage.getItem(POTS_KEY) || "[]"); } catch (e) { pots = []; }
+const logs = {};          // code -> [entries]（内存，不持久化）
+const timers = {};        // Task 3 用：code -> interval handle
+
+function save() { localStorage.setItem(POTS_KEY, JSON.stringify(pots)); }
+function round1(v) { return Math.round(v * 10) / 10; }
+function newPotCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code;
+  do {
+    code = "FG-SIM-" + Array.from({length: 4}, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  } while (pots.some(p => p.code === code));
+  return code;
+}
+function defaultPot(code, plantName, location) {
+  return { code, plantName: plantName || "未命名", location: location || "", intervalSec: 10, scenario: "normal",
+    values: { soil_moisture: 45, soil_temp: 22, light_lux: 8000 },
+    airEnabled: false, air: { air_temp: 25, air_humidity: 60 } };
+}
+function buildPayload(pot) {
+  const idx = pots.findIndex(p => p.code === pot.code);
+  const payload = {
+    soil_moisture: round1(pot.values.soil_moisture),
+    soil_temp: round1(pot.values.soil_temp),
+    light_lux: pot.scenario === "fault" ? null : Math.round(pot.values.light_lux),
+    firmware: "0.5.0-sim",
+    ip_address: "10.0.0." + (idx + 10),
+  };
+  if (pot.airEnabled) {
+    payload.air_temp = round1(pot.air.air_temp);
+    payload.air_humidity = round1(pot.air.air_humidity);
+  }
+  return payload;
+}
+function addLog(pot, text, cls) {
+  const arr = logs[pot.code] || (logs[pot.code] = []);
+  const t = new Date().toTimeString().slice(0, 8);
+  arr.push({ t, text, cls });
+  if (arr.length > 50) arr.shift();
+  const el = document.querySelector('.pot-card[data-code="' + pot.code + '"] .log');
+  if (el) {
+    el.innerHTML = arr.map(e => '<span class="' + e.cls + '">' + e.t + " → " + e.text + "</span>").join("\n");
+    el.scrollTop = el.scrollHeight;
+  }
+}
+async function sendReading(pot) {
+  const payload = buildPayload(pot);
+  try {
+    const resp = await fetch(baseUrl + "/api/devices/" + encodeURIComponent(pot.code) + "/readings", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    addLog(pot, "HTTP " + resp.status + "  湿度" + payload.soil_moisture + " 土温" + payload.soil_temp + " 光照" + payload.light_lux, resp.ok ? "ok" : "err");
+  } catch (e) {
+    addLog(pot, "网络错误: " + e.message, "err");
+  }
+}
+function sliderRow(label, min, max, step, value, onInput) {
+  const row = document.createElement("div"); row.className = "row";
+  const lab = document.createElement("label"); lab.textContent = label;
+  const inp = document.createElement("input");
+  inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = value;
+  const val = document.createElement("span"); val.className = "val"; val.textContent = value;
+  inp.addEventListener("input", () => { val.textContent = inp.value; onInput(parseFloat(inp.value)); });
+  row.append(lab, inp, val);
+  return row;
+}
+function renderCard(pot) {
+  const card = document.createElement("div");
+  card.className = "pot-card"; card.dataset.code = pot.code;
+  const head = document.createElement("div"); head.className = "pot-head";
+  head.innerHTML = '<span class="pot-code"></span><span class="pot-meta"></span>';
+  head.querySelector(".pot-code").textContent = pot.code;
+  head.querySelector(".pot-meta").textContent = pot.plantName + (pot.location ? " · " + pot.location : "");
+  card.appendChild(head);
+  card.appendChild(sliderRow("土壤湿度", 0, 100, 0.5, pot.values.soil_moisture, v => { pot.values.soil_moisture = v; save(); }));
+  card.appendChild(sliderRow("土壤温度", 0, 40, 0.1, pot.values.soil_temp, v => { pot.values.soil_temp = v; save(); }));
+  card.appendChild(sliderRow("光照 lx", 0, 100000, 100, pot.values.light_lux, v => { pot.values.light_lux = v; save(); }));
+  const airSwitch = document.createElement("label"); airSwitch.className = "switch";
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = pot.airEnabled;
+  airSwitch.append(cb, document.createTextNode("空气温湿度（当前硬件未接，可选）"));
+  card.appendChild(airSwitch);
+  const airBox = document.createElement("div"); airBox.className = "air-box" + (pot.airEnabled ? "" : " hidden");
+  airBox.appendChild(sliderRow("空气温度", -10, 50, 0.1, pot.air.air_temp, v => { pot.air.air_temp = v; save(); }));
+  airBox.appendChild(sliderRow("空气湿度", 0, 100, 0.5, pot.air.air_humidity, v => { pot.air.air_humidity = v; save(); }));
+  cb.addEventListener("change", () => { pot.airEnabled = cb.checked; airBox.classList.toggle("hidden", !cb.checked); save(); });
+  card.appendChild(airBox);
+  const actions = document.createElement("div"); actions.className = "actions";
+  const send = document.createElement("button"); send.className = "send-now"; send.textContent = "立即发送";
+  send.addEventListener("click", () => sendReading(pot));
+  const del = document.createElement("button"); del.className = "delete-pot danger"; del.textContent = "删除";
+  del.addEventListener("click", () => {
+    if (!confirm("仅删除本地卡片，后端设备记录保留（可在管理后台删除）。确认删除 " + pot.code + "？")) return;
+    if (timers[pot.code]) { clearInterval(timers[pot.code]); delete timers[pot.code]; }
+    pots = pots.filter(p => p.code !== pot.code); save(); card.remove();
+  });
+  actions.append(send, del);
+  card.appendChild(actions);
+  const log = document.createElement("div"); log.className = "log";
+  card.appendChild(log);
+  document.getElementById("pot-list").appendChild(card);
+}
+function refreshLinks() {
+  document.getElementById("mobile-link").href = baseUrl + "/api/devices/mobile";
+}
+document.getElementById("base-url").value = baseUrl;
+document.getElementById("base-url").addEventListener("change", e => {
+  baseUrl = e.target.value.trim().replace(/\/+$/, "");
+  localStorage.setItem(URL_KEY, baseUrl); refreshLinks();
+});
+document.getElementById("test-conn").addEventListener("click", async () => {
+  const st = document.getElementById("conn-status");
+  st.textContent = "连接中…"; st.className = "";
+  try {
+    const r = await fetch(baseUrl + "/api/devices");
+    st.textContent = r.ok ? "✓ 连接成功" : "✗ HTTP " + r.status;
+    st.className = r.ok ? "ok" : "bad";
+  } catch (e) { st.textContent = "✗ 网络错误"; st.className = "bad"; }
+});
+document.getElementById("create-pot").addEventListener("click", () => {
+  const codeInput = document.getElementById("new-code");
+  let code = codeInput.value.trim() || newPotCode();
+  if (pots.some(p => p.code === code)) { alert("编号已存在: " + code); return; }
+  const pot = defaultPot(code, document.getElementById("new-plant-name").value.trim(), document.getElementById("new-location").value.trim());
+  pots.push(pot); save(); renderCard(pot);
+  document.getElementById("new-plant-name").value = "";
+  document.getElementById("new-location").value = "";
+  codeInput.value = "";
+});
+refreshLinks();
+pots.forEach(renderCard);
+</script>
+</body>
 </html>
