@@ -19,9 +19,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // 检查登录状态
-    const checkAuth = () => {
-      const user = getCurrentUser();
-      const authenticated = isAuthenticated();
+    const checkAuth = async () => {
+      const user = await getCurrentUser();
+      const authenticated = await isAuthenticated();
       setState({
         user,
         isAuthenticated: authenticated,
@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    authLogout();
+    void authLogout();
     setState({
       user: null,
       isAuthenticated: false,

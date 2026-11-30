@@ -1,6 +1,7 @@
 // 提醒本地通知服务
 // 当服务器推送不可用时，使用本地通知作为替代方案
 import * as Notifications from 'expo-notifications';
+import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import { SmartReminder } from './reminderService';
 
@@ -17,13 +18,24 @@ class ReminderNotificationService {
   // 初始化服务
   init = async () => {
     // 设置通知渠道（Android）
+    // Expo Go 58 的 Android 通知渠道原生实现存在已知 bug（expo/expo#53907）：
+    // setNotificationChannelAsync / getNotificationChannelAsync 会抛
+    // NullPointerException（getClass() on null）。因此 Expo Go 中跳过，渠道只在开发构建里创建。
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('reminders', {
-        name: '植物养护提醒',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#f46',
-      });
+      if (isRunningInExpoGo()) {
+        console.log('[ReminderNotification] Expo Go 58 的 Android 通知渠道 API 存在已知 bug（expo/expo#53907），已跳过渠道创建；通知请用开发构建验证');
+      } else {
+        try {
+          await Notifications.setNotificationChannelAsync('reminders', {
+            name: '植物养护提醒',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#f46',
+          });
+        } catch (error) {
+          console.warn('[ReminderNotification] 创建通知渠道失败，提醒可能无法按时弹出:', error);
+        }
+      }
     }
 
     // 清除所有已调度的通知（启动时清理）

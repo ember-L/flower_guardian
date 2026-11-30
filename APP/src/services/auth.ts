@@ -74,9 +74,9 @@ export const getCurrentUser = async (): Promise<User | null> => {
 };
 
 // 获取当前用户ID
-export const getCurrentUserId = async (): Promise<number | null> => {
+export const getCurrentUserId = async (): Promise<string | null> => {
   const user = await getCurrentUser();
-  return user?.id || null;
+  return user?.id ?? null;
 };
 
 // 保存当前用户

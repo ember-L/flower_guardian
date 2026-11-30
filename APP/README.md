@@ -72,9 +72,13 @@ yarn install
 
 ### 开发调试
 
-本项目支持两种开发模式：
+本项目支持三种开发模式：
 
-#### 方式一：Expo Go（推荐，最快速）
+#### 方式一：Expo Go（仅 UI 预览，不支持 Android 远程推送）
+
+> ⚠️ 自 SDK 53 起，Expo Go 移除了 Android 远程推送（Remote Push）能力。用 Expo Go 打开本项目时，控制台会出现
+> `expo-notifications: Android Push notifications ... was removed from Expo Go` 警告，`getExpoPushTokenAsync` 也会失败。
+> 只调试界面时可以用 Expo Go；要联调服务器推送，请使用下面的「方式二：开发构建（Development Build）」。
 
 ```bash
 cd APP
@@ -101,7 +105,30 @@ npx expo start
 2. 确保手机和电脑在同一网络
 3. 运行 `npm start` 后扫码
 
-#### 方式二：React Native CLI + Metro
+#### 方式二：开发构建（Development Build，推送联调必须）
+
+本项目已经执行过 `expo prebuild`（`android/`、`ios/` 均已生成），可以直接编译原生开发包：
+
+```bash
+cd APP
+
+# 1) 安装开发客户端（只需一次）
+npx expo install expo-dev-client
+
+# 2) 编译并安装到已连接的 Android 真机 / 模拟器
+npx expo run:android
+
+# 或安装到 iOS 真机
+npx expo run:ios
+```
+
+Android 远程推送还需要 FCM 配置（详见下方「推送通知」）：
+
+1. 在 [Firebase 控制台](https://console.firebase.google.com/) 创建项目，添加 Android 应用，包名填 `com.flowerguardian.app`
+2. 下载 `google-services.json`，放到 `APP/android/app/google-services.json`
+3. 重新执行 `npx expo run:android`
+
+#### 方式三：React Native CLI + Metro
 
 ```bash
 cd APP
@@ -358,9 +385,16 @@ eas build --platform android --profile preview
 
 ### 配置
 
-#### Expo Push（推荐，无需额外配置）
+#### Expo Push
 
-APP 已集成 expo-notifications，服务端可直接发送推送。
+APP 已集成 expo-notifications，登录后会把 Expo Push Token 注册到后端（`/api/users/push-token`）。SDK 53+ 的 Android 远程推送**无法在 Expo Go 中工作**，必须满足：
+
+| 平台 | 必需条件 |
+| --- | --- |
+| Android | 开发构建（Development Build）+ `android/app/google-services.json`（FCM），或在 EAS 上传 FCM V1 凭证 |
+| iOS | 开发构建 / 正式包 + APNs 凭证（EAS 构建时上传 Push Key） |
+
+未配置时 APP 仍可使用**本地通知**（浇水提醒等），只是收不到服务端推送；代码中已对 Expo Go 做降级处理。
 
 #### JPush（极光推送）
 

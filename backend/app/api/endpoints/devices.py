@@ -20,12 +20,12 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, func
+from sqlalchemy import desc, func, or_
 from typing import List, Optional
 from datetime import datetime, timedelta
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_current_user_optional
 from app.models.device import Device, SensorReading, DeviceAlert, DRY_THRESHOLD
 from app.models.user import User
 from app.schemas.device import (
@@ -134,9 +134,23 @@ async def post_reading(code: str, request: Request, db: Session = Depends(get_db
 
 
 @router.get("", response_model=List[DeviceResponse])
-def list_devices(db: Session = Depends(get_db)):
-    """设备列表：每台设备附带最新读数和"是否需要浇水"判断"""
-    devices = db.query(Device).all()
+def list_devices(
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """设备列表：每台设备附带最新读数和"是否需要浇水"判断。
+
+    鉴权口径：登录后只返回「本人绑定的设备 + 尚未绑定任何人的设备」
+    （未绑定的是可以认领的新硬件）；未登录时保持原有行为返回全部，
+    给 /api/devices/mobile 调试监控页和配网联调使用。
+    """
+    query = db.query(Device)
+    if current_user is not None:
+        query = query.filter(
+            or_(Device.user_id == current_user.id, Device.user_id.is_(None))
+        )
+    devices = query.order_by(Device.id.asc()).all()
+
     result = []
     for d in devices:
         latest = (db.query(SensorReading)
@@ -152,8 +166,9 @@ def list_devices(db: Session = Depends(get_db)):
             ip_address=d.ip_address or "",
             last_seen=d.last_seen,
             latest=ReadingResponse.model_validate(latest) if latest else None,
-            need_water=(latest.soil_moisture is not None
-                        and latest.soil_moisture < DRY_THRESHOLD),
+            # 没有任何读数的设备以前这里会 AttributeError，改成先判断 latest
+            need_water=bool(latest and latest.soil_moisture is not None
+                            and latest.soil_moisture < DRY_THRESHOLD),
             dry_threshold=DRY_THRESHOLD,
         ))
     return result
@@ -194,13 +209,28 @@ def get_history(code: str, limit: int = Query(50, ge=1, le=500),
 
 
 @router.post("/{code}/bind")
-def bind_device(code: str, payload: DeviceBindRequest, db: Session = Depends(get_db)):
-    """把设备绑定到某个用户和某盆花（App 端"添加设备"时调用）"""
+def bind_device(
+    code: str,
+    payload: DeviceBindRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """把设备绑定到某个用户和某盆花（App 端"添加设备"时调用）。
+
+    归属只认登录态：payload.user_id 以前可以随便填，等于能把别人的设备
+    抢过来或把设备塞给别人。现在强制写成 current_user.id，
+    并且已被其他账号绑定的设备不允许再抢。
+    """
     device = db.query(Device).filter(Device.code == code).first()
     if device is None:
         raise HTTPException(status_code=404, detail="设备不存在，请先让设备上电上报一次")
-    if payload.user_id is not None:
-        device.user_id = payload.user_id
+    if (device.user_id is not None
+            and device.user_id != current_user.id
+            and current_user.role != "admin"):
+        raise HTTPException(status_code=403, detail="该设备已绑定到其他账号")
+    if payload.user_id is not None and payload.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="只能把设备绑定到当前登录账号")
+    device.user_id = current_user.id
     if payload.plant_name is not None:
         device.plant_name = payload.plant_name
     if payload.location is not None:

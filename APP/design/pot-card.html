@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>花盆卡片 · 首页设计稿 | 护花使者</title>
+<style>
+  :root{
+    /* 全部取自 APP/src/constants/theme.ts */
+    --primary:#ff4466; --primary-ink:#e6335c;            /* primary / primaryDark */
+    --leaf:#52c41a; --leaf-ink:#389e0d;                  /* secondary */
+    --amber-dot:#faad14; --amber:#b26b00;                /* accent，文字用加深版保证对比度 */
+    --ink:#333; --ink-2:#666; --muted:#999; --line:#eee; /* text / text-secondary / text-tertiary / border */
+    --card:#fff; --page:#fafafa;                         /* surface / background */
+    --petal:var(--primary); --petal-ink:var(--primary-ink);
+    --radius-card:28px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    background:
+      radial-gradient(900px 520px at 18% -6%, #ffffff 0%, rgba(255,255,255,0) 62%),
+      radial-gradient(700px 480px at 92% 4%, #f3f8ef 0%, rgba(243,248,239,0) 58%),
+      var(--page);
+    color:var(--ink); min-height:100vh;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{max-width:1140px;margin:0 auto;padding:56px 40px 72px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;flex-wrap:wrap;margin-bottom:40px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin:0 0 14px}
+  .eyebrow b{width:6px;height:6px;border-radius:50%;background:var(--petal);display:inline-block}
+  h1{margin:0;font-size:34px;line-height:1.18;letter-spacing:-.02em;font-weight:650}
+  .sub{margin:12px 0 0;font-size:15px;line-height:1.7;color:var(--ink-2);max-width:46ch}
+  .metal{display:flex;gap:28px;font-size:12px;color:var(--muted);line-height:1.9}
+  .metal b{display:block;color:var(--ink);font-size:13px;font-weight:600}
+  .layout{display:grid;grid-template-columns:430px minmax(0,1fr);gap:72px;align-items:start}
+
+  .device-col{position:sticky;top:40px}
+  .phone{
+    width:390px;height:844px;border-radius:48px;background:#fff;position:relative;overflow:hidden;
+    box-shadow:0 0 0 1px rgba(43,39,36,.07),0 34px 70px -28px rgba(64,45,30,.38),0 12px 26px -18px rgba(64,45,30,.3);
+    display:flex;flex-direction:column;
+  }
+  .phone:before{content:"";position:absolute;inset:0;border-radius:48px;box-shadow:0 0 0 10px #16130f inset;pointer-events:none;z-index:0;opacity:.92}
+  .phone:after{content:"";position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:30px;border-radius:16px;background:#16130f;z-index:5}
+  .screen{position:relative;z-index:1;display:flex;flex-direction:column;height:100%;padding-top:54px;background:linear-gradient(180deg,#fff 0%,#fff 46%,#fafafa 100%)}
+
+  .statusbar{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;justify-content:space-between;padding:16px 32px 0;font-size:13px;font-weight:600;z-index:6}
+  .statusbar .icons{display:flex;align-items:center;gap:6px}
+  .bar{width:18px;height:11px;border:1.4px solid var(--ink);border-radius:3px;position:relative;opacity:.9}
+  .bar:after{content:"";position:absolute;inset:2px 5px 2px 2px;background:var(--ink);border-radius:1px}
+  .bar:before{content:"";position:absolute;right:-3.5px;top:3px;width:2px;height:5px;border-radius:0 1px 1px 0;background:var(--ink)}
+
+  .appbar{display:flex;align-items:center;justify-content:space-between;padding:6px 24px 0;gap:12px}
+  .greet{font-size:13px;color:var(--muted);margin:0 0 5px}
+  .hello{font-size:21px;font-weight:650;margin:0;letter-spacing:-.01em}
+  .appbar-right{display:flex;align-items:center;gap:8px}
+  .weather{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:12px;color:var(--ink-2);white-space:nowrap}
+  .weather svg{color:var(--amber-dot)}
+  .bell{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--ink-2);position:relative;cursor:pointer;padding:0}
+  .bell i{position:absolute;top:9px;right:10px;width:6px;height:6px;border-radius:50%;background:var(--petal);box-shadow:0 0 0 2px #fff}
+
+  .content{flex:1;padding:26px 24px 0;display:flex;flex-direction:column}
+  .sec{display:flex;align-items:baseline;gap:10px;margin:0 0 30px}
+  .sec h2{font-size:14px;font-weight:650;margin:0}
+  .sec span{font-size:12px;color:var(--muted)}
+
+  .pot-card{
+    position:relative;background:var(--card);border-radius:var(--radius-card);
+    box-shadow:0 0 0 1px rgba(0,0,0,.045),0 18px 34px -24px rgba(0,0,0,.3),0 6px 14px -10px rgba(0,0,0,.12);
+    cursor:pointer;user-select:none;outline:none;
+    transition:transform .22s cubic-bezier(.2,.7,.3,1),box-shadow .22s;
+  }
+  .pot-card:active{transform:scale(.992)}
+  .pot-card:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--petal),0 18px 34px -24px rgba(0,0,0,.3)}
+  .stage{
+    position:relative;height:212px;border-radius:var(--radius-card) var(--radius-card) 0 0;
+    background:linear-gradient(168deg,var(--stage-a) 0%,var(--stage-b) 100%);
+    --stage-a:#F6F8F3; --stage-b:#E7ECE1; --pot-accent:#C57A55;
+    transition:background .5s ease;
+  }
+  .stage.pothos{--pot-accent:#8FA98A}
+  .stage.snake{--pot-accent:#9AA894}
+  .stage:before{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(120% 88% at 78% 4%,rgba(255,255,255,.7) 0%,rgba(255,255,255,0) 58%);pointer-events:none}
+  .stage:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:rgba(0,0,0,.04)}
+  .art{position:absolute;right:-10px;bottom:-14px;width:200px;height:272px;z-index:4;
+     transform:perspective(760px) rotateY(-9deg) rotateZ(-1.2deg);transform-origin:74% 97%;
+     filter:drop-shadow(0 18px 22px rgba(30,50,30,.16))}
+  .art svg{display:block;width:100%;height:100%;transform:scale(1.06);transform-origin:50% 100%}
+
+  .card-wrap{position:relative}
+  .pot-meta{position:absolute;left:24px;top:22px;z-index:3;width:184px}
+  .chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;
+    background:rgba(255,255,255,.72);border:1px solid rgba(43,39,36,.06);font-size:11px;color:var(--ink-2);white-space:nowrap}
+  .chip i{width:5px;height:5px;border-radius:50%;background:var(--pot-accent);display:inline-block}
+  .pot-name{font-size:28px;line-height:1.1;font-weight:650;letter-spacing:-.02em;margin:14px 0 0}
+  .pot-sub{font-size:12px;color:var(--muted);margin:8px 0 0}
+  .state{display:inline-flex;align-items:center;gap:6px;margin-top:17px;font-size:11.5px;color:var(--leaf-ink);font-weight:550}
+  .state em{width:6px;height:6px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 3px rgba(82,196,26,.16);font-style:normal}
+  .state.warn{color:var(--amber)}
+  .state.warn em{background:var(--amber-dot);box-shadow:0 0 0 3px rgba(250,173,20,.18)}
+
+  .sensors{display:grid;grid-template-columns:repeat(3,1fr);padding:14px 8px;border-bottom:1px solid var(--line);position:relative;z-index:3;background:var(--card)}
+  .sensor{display:flex;flex-direction:column;gap:5px;padding:2px 12px;border-left:1px solid var(--line)}
+  .sensor:first-child{border-left:0}
+  .s-head{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+  .s-head svg{flex:none;opacity:.85}
+  .s-val{font-size:15px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:2px}
+  .s-val small{font-size:10.5px;font-weight:500;color:var(--muted)}
+  .sensor.alert .s-head,.sensor.alert .s-val{color:var(--amber)}
+
+  .pot-foot{display:flex;align-items:center;justify-content:space-between;padding:13px 20px 14px;font-size:11.5px;color:var(--muted);position:relative;z-index:3}
+  .live{display:inline-flex;align-items:center;gap:6px}
+  .live i{width:6px;height:6px;border-radius:50%;background:#67a96b}
+  .go{display:inline-flex;align-items:center;gap:3px;color:var(--petal-ink);font-weight:600}
+  .go svg{transition:transform .2s}
+  .pot-card:hover .go svg{transform:translateX(2px)}
+
+  .pager{position:absolute;top:14px;right:14px;z-index:5;display:flex;align-items:center;gap:1px;height:34px;padding:0 3px;
+     border-radius:999px;background:rgba(255,255,255,.84);
+     -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+     box-shadow:0 0 0 1px rgba(0,0,0,.05),0 8px 18px -12px rgba(0,0,0,.4)}
+  .navbtn{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:var(--ink-2);
+    display:grid;place-items:center;cursor:pointer;transition:background .18s,color .18s,transform .18s,border-color .18s;flex:none;padding:0}
+  .navbtn:hover{background:rgba(0,0,0,.05);color:var(--ink)}
+  .navbtn:active{transform:scale(.9)}
+  .navbtn:disabled{opacity:.34;cursor:default;transform:none}
+  .pager-count{min-width:26px;text-align:center;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  
+
+  
+  
+  
+  
+
+  .todo{margin-top:18px;display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:14px 16px;
+    box-shadow:0 0 0 1px rgba(43,39,36,.045),0 8px 18px -16px rgba(94,66,42,.45)}
+  .todo .ic{width:34px;height:34px;border-radius:11px;background:rgba(82,196,26,.12);color:var(--leaf-ink);display:grid;place-items:center;flex:none}
+  .todo .tx{flex:1;min-width:0}
+  .todo .tx b{display:block;font-size:12.5px;font-weight:600}
+  .todo .tx span{font-size:11px;color:var(--muted)}
+  .todo .arw{color:#c3bab1}
+
+  .tabbar{margin-top:auto;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:12px 12px 26px;background:rgba(255,255,255,.92);border-top:1px solid #f3ede4}
+  .tab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9.5px;color:#a89e94;letter-spacing:.02em}
+  .tab svg{width:22px;height:22px}
+  .tab.on{color:var(--petal-ink);font-weight:600}
+  .homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:128px;height:5px;border-radius:3px;background:#16130f;opacity:.22}
+
+  .toast{position:absolute;left:50%;bottom:104px;transform:translate(-50%,10px);z-index:9;background:rgba(30,26,22,.92);color:#fff;
+    font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;white-space:nowrap}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  .notes{padding-top:6px}
+  .note-block{padding:0 0 26px;margin:0 0 26px;border-bottom:1px solid rgba(43,39,36,.09)}
+  .note-block:last-child{border-bottom:0;margin-bottom:0}
+  .note-block h3{margin:0 0 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:10px}
+  .note-block h3 b{font-size:11px;letter-spacing:0;color:#b7ada3;font-weight:500;text-transform:none}
+  .note-block p{margin:0 0 10px;font-size:14px;line-height:1.78;color:var(--ink-2)}
+  .note-block p strong{color:var(--ink);font-weight:600}
+  .note-block code{font-size:12px;background:#fff;padding:2px 6px;border-radius:6px;box-shadow:0 0 0 1px rgba(43,39,36,.07);color:var(--ink-2)}
+  .layers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+  .layers li{display:grid;grid-template-columns:26px 1fr;gap:12px;font-size:13.5px;line-height:1.6;color:var(--ink-2)}
+  .layers .n{width:26px;height:26px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px rgba(43,39,36,.07);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--ink)}
+  .layers b{color:var(--ink);font-weight:600}
+  .swatches{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px}
+  .sw{display:flex;flex-direction:column;gap:7px;font-size:10.5px;color:var(--muted);letter-spacing:.03em}
+  .sw i{width:42px;height:42px;border-radius:12px;box-shadow:0 0 0 1px rgba(43,39,36,.07) inset}
+  .tags{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+  .tag{font-size:11px;padding:5px 10px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px rgba(43,39,36,.07);color:var(--ink-2)}
+
+  @media (max-width:1040px){
+    .layout{grid-template-columns:1fr;gap:56px}
+    .device-col{position:static;display:flex;justify-content:center}
+    .notes{max-width:640px;margin:0 auto}
+  }
+  @media (max-width:470px){
+    .page{padding:32px 16px 56px}
+    .head{margin-bottom:28px}
+    h1{font-size:26px}
+    .metal{display:none}
+    .device-col{overflow:hidden}
+    .phone{transform:scale(.86);transform-origin:top center;margin-bottom:-118px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:.001ms !important;transition-duration:.001ms !important}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="head">
+    <div>
+      <p class="eyebrow"><b></b>护花使者 · 首页模块</p>
+      <h1>花盆卡片设计稿</h1>
+      <p class="sub">首页第一眼看到的，是这一盆活着的植物。传感器读数只要回答一件事：今天要不要管它。</p>
+    </div>
+    <div class="metal">
+      <div><b>390 × 844</b>iPhone 基准</div>
+      <div><b>3 盆</b>切换示例</div>
+      <div><b>v1 · 待确认</b>2026.11</div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="device-col">
+      <div class="phone">
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="icons">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="none" aria-hidden="true"><rect x="0" y="7" width="3" height="4" rx="1" fill="#2b2724"/><rect x="4.7" y="5" width="3" height="6" rx="1" fill="#2b2724"/><rect x="9.4" y="2.6" width="3" height="8.4" rx="1" fill="#2b2724"/><rect x="14.1" y="0" width="3" height="11" rx="1" fill="#2b2724"/></svg>
+            <svg width="15" height="11" viewBox="0 0 15 11" fill="none" aria-hidden="true"><path d="M7.5 9.6 5.2 7.3a3.3 3.3 0 0 1 4.6 0L7.5 9.6Z" fill="#2b2724"/><path d="M2.6 4.6a7 7 0 0 1 9.8 0" stroke="#2b2724" stroke-width="1.4" stroke-linecap="round"/><path d="M.6 2.2a9.9 9.9 0 0 1 13.8 0" stroke="#2b2724" stroke-width="1.4" stroke-linecap="round" opacity=".38"/></svg>
+            <span class="bar"></span>
+          </span>
+        </div>
+
+        <div class="screen">
+          <div class="appbar">
+            <div>
+              <p class="greet">早上好，小园</p>
+              <p class="hello">今天花还好吗</p>
+            </div>
+            <div class="appbar-right">
+              <span class="weather">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                都匀 18°
+              </span>
+              <button class="bell" aria-label="通知"><i></i>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="content">
+            <div class="sec">
+              <h2>我的花盆</h2>
+              <span>共 3 盆 · 客厅</span>
+            </div>
+
+            <div class="card-wrap">
+            <article class="pot-card" id="card" tabindex="0" role="button" aria-label="琴叶榕，客厅，土壤湿度 42%，点击进入花园">
+              <div class="stage fig" id="stage">
+                <div class="art" id="art" aria-hidden="true"></div>
+                <div class="pot-meta">
+                  <span class="chip"><i></i><span id="chip-room">客厅 · 陶盆</span></span>
+                  <h2 class="pot-name" id="p-name">琴叶榕</h2>
+                  <p class="pot-sub" id="p-sub">小琴 · 第 128 天</p>
+                  <span class="state" id="p-state"><em></em><span id="p-state-text">状态良好</span></span>
+                </div>
+              </div>
+              <div class="sensors">
+                <div class="sensor" id="s-moist">
+                  <span class="s-head">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/></svg>
+                    土壤湿度
+                  </span>
+                  <span class="s-val"><span id="v-moist">42</span><small>%</small></span>
+                </div>
+                <div class="sensor">
+                  <span class="s-head">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M14 14.8V3.5a2.5 2.5 0 0 0-5 0v11.3a4.5 4.5 0 1 0 5 0z"/></svg>
+                    土温
+                  </span>
+                  <span class="s-val"><span id="v-temp">22.4</span><small>℃</small></span>
+                </div>
+                <div class="sensor">
+                  <span class="s-head">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                    光照
+                  </span>
+                  <span class="s-val"><span id="v-lux">8.2</span><small>k lx</small></span>
+                </div>
+              </div>
+              <div class="pot-foot">
+                <span class="live"><i></i>刚刚更新 · 设备在线</span>
+                <span class="go">进入花园
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </span>
+              </div>
+            </article>
+            <div class="pager" id="pager" role="group" aria-label="切换花盆">
+              <button class="navbtn" id="prev" aria-label="上一盆">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <span class="pager-count" id="pager-count" aria-live="polite">1/3</span>
+              <button class="navbtn" id="next" aria-label="下一盆">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+            </div>
+            </div>
+
+            <div class="todo">
+              <span class="ic">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/></svg>
+              </span>
+              <span class="tx">
+                <b id="todo-title">小琴今天不用浇水</b>
+                <span id="todo-sub">土壤湿度 42%，在 35–70% 之间</span>
+              </span>
+              <svg class="arw" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+          </div>
+
+          <nav class="tabbar" aria-label="主导航">
+            <span class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>首页</span>
+            <span class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M12 9.4c0-3 2-4.4 4.2-4.4.6 2.6-.8 4.4-4.2 4.4zM12 14.6c0 3-2 4.4-4.2 4.4-.6-2.6.8-4.4 4.2-4.4zM9.4 12c-3 0-4.4-2-4.4-4.2 2.6-.6 4.4.8 4.4 4.2zM14.6 12c3 0 4.4 2 4.4 4.2-2.6.6-4.4-.8-4.4-4.2z"/></svg>花园</span>
+            <span class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>百科</span>
+            <span class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 3 2 8.5-2 12-2.4 2.1-6 2-6 2z"/><path d="M2 21c0-3 1.9-5.4 5-6"/></svg>商城</span>
+            <span class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>我的</span>
+          </nav>
+          <div class="homebar"></div>
+        </div>
+        <div class="toast" id="toast">正在打开花园 · 小琴</div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <div class="note-block">
+        <h3>卡片结构 <b>4 层</b></h3>
+        <ul class="layers">
+          <li><span class="n">1</span><div><b>植物与花盆的 2D 形象</b>，单独一层：顶端高出卡片 <b>54px</b>、右侧越出 10px，再给 9° 的 rotateY 与 1.2° 微倾，像从卡片里立起来；切盆时它先动，文字后动。</div></li>
+          <li><span class="n">2</span><div><b>身份</b>：位置与盆型、植物名、昵称与养了多少天、状态。</div></li>
+          <li><span class="n">3</span><div><b>三项传感器</b>：土壤湿度、土温、光照，等宽三列，数字最大。</div></li>
+          <li><span class="n">4</span><div><b>连接状态与入口</b>：更新时间在左，“进入花园”在右，整张卡片都可点。</div></li>
+        </ul>
+      </div>
+
+      <div class="note-block">
+        <h3>为什么只留三个传感器</h3>
+        <p>设备其实有 5 项读数（土壤湿度、土温、空气温度、空气湿度、光照）。卡片只留 <strong>能直接改变用户动作</strong>的三项：湿度决定浇不浇，土温决定搬不搬，光照决定晒不晒。空气温湿度放进花园详情——五项平铺会把卡片挤成仪表盘，谁也不看。</p>
+        <p>湿度低于 <strong>35%</strong> 时这一格转为琥珀色并改写状态文案，这是卡片上唯一的报警位。</p>
+      </div>
+
+      <div class="note-block">
+        <h3>切换与点击</h3>
+        <p>切换控件是卡片右上角的一枚玻璃胶囊：<b>‹ 1/3 ›</b>，左右按钮 30px（点击热区扩到 44px），中间是当前序号。它压在植物图层之上，白底 84% 加 10px 模糊，压在叶片上也读得清。</p>
+         <p>切换是原地交叉位移约 440ms，不做整页 loading；序号与名称同步变。App 内再补一个横向滑动切盆的手势，按钮留给单手够得到的位置。</p>
+        <p>点卡片任意位置进入花园里这盆花的详情；底部“进入花园”是同一动作的可见提示，不重复计数。</p>
+      </div>
+
+      <div class="note-block">
+        <h3>接入字段</h3>
+        <p>直接读 <strong>/api/devices</strong>：<code>soil_moisture</code>、<code>soil_temp</code>、<code>light_lux</code>，配 <code>moisture_min / moisture_max</code> 判状态，<code>last_seen</code> 判在线，切盆即切设备。</p>
+        <div class="tags">
+          <span class="tag">soil_moisture %</span>
+          <span class="tag">soil_temp ℃</span>
+          <span class="tag">light_lux</span>
+          <span class="tag">last_seen</span>
+          <span class="tag">moisture_min 35</span>
+        </div>
+      </div>
+
+      <div class="note-block">
+        <h3>色板</h3>
+        <div class="swatches">
+          <span class="sw"><i style="background:#ff4466"></i>FF4466 primary</span>
+          <span class="sw"><i style="background:#52c41a"></i>52C41A secondary</span>
+          <span class="sw"><i style="background:#faad14"></i>FAAD14 accent</span>
+          <span class="sw"><i style="background:#333"></i>333333 text</span>
+          <span class="sw"><i style="background:#fafafa"></i>FAFAFA bg</span>
+        </div>
+      </div>
+
+      <div class="note-block">
+        <h3>待你确认</h3>
+        <p>① 三盆植物的 2D 形象是否沿用这套扁平画风；② 传感器就选湿度 / 土温 / 光照；③ 右上角这枚 ‹ 1/3 › 胶囊是否够用，还是要把三盆做成可以直接点的点阵；④ 卡片放首页顶部，识别拍照入口顺延到第二屏。</p>
+      </div>
+    </aside>
+  </div>
+</div>
+<template id="tpl-fig"><svg viewBox="0 0 196 268" width="196" height="268" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="104" cy="262" rx="47" ry="5.5" fill="#6b4a33" opacity=".14"/><path d="M64 196h80l-6.5 55a11 11 0 0 1-11 9H81.5a11 11 0 0 1-11-9z" fill="#C57A55"/><path d="M68 196h25l-6 64h-5.5a11 11 0 0 1-11-9z" fill="#D28A66" opacity=".7"/><rect x="60" y="178" width="88" height="20" rx="7" fill="#C57A55"/><rect x="60" y="193" width="88" height="5" rx="2.5" fill="#A85F3F" opacity=".45"/><ellipse cx="104" cy="179" rx="40" ry="7.6" fill="#B96B47"/><ellipse cx="104" cy="180" rx="33" ry="5.8" fill="#4A3B30"/><path d="M104 184c-4-20-3-38 1-56" stroke="#8D6A4C" stroke-width="5" stroke-linecap="round"/><g transform="translate(100 168) rotate(-60) scale(0.7)"><path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#3F6B45" stroke="#35603C" stroke-opacity=".3" stroke-width="1.7" stroke-linejoin="round"/><path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" stroke-opacity=".24" stroke-width="1.6" stroke-linecap="round"/></g><g transform="translate(103 152) rotate(-30) scale(0.86)"><path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#4F7D52" stroke="#35603C" stroke-opacity=".3" stroke-width="1.7" stroke-linejoin="round"/><path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" stroke-opacity=".24" stroke-width="1.6" stroke-linecap="round"/></g><g transform="translate(106 136) rotate(2) scale(0.97)"><path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#5D8B5B" stroke="#35603C" stroke-opacity=".3" stroke-width="1.7" stroke-linejoin="round"/><path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" stroke-opacity=".24" stroke-width="1.6" stroke-linecap="round"/></g><g transform="translate(104 119) rotate(33) scale(0.85)"><path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#467246" stroke="#35603C" stroke-opacity=".3" stroke-width="1.7" stroke-linejoin="round"/><path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" stroke-opacity=".24" stroke-width="1.6" stroke-linecap="round"/></g><g transform="translate(102 104) rotate(-12) scale(0.78)"><path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#58875A" stroke="#35603C" stroke-opacity=".3" stroke-width="1.7" stroke-linejoin="round"/><path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" stroke-opacity=".24" stroke-width="1.6" stroke-linecap="round"/></g><g transform="translate(108 150) rotate(58) scale(0.68)"><path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#3F6B45" stroke="#35603C" stroke-opacity=".3" stroke-width="1.7" stroke-linejoin="round"/><path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" stroke-opacity=".24" stroke-width="1.6" stroke-linecap="round"/></g></svg></template>
+<template id="tpl-pothos"><svg viewBox="0 0 196 268" width="196" height="268" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="104" cy="262" rx="46" ry="5.5" fill="#6b4a33" opacity=".12"/><path d="M74 178h60l-5 66a11 11 0 0 1-11 10H90a11 11 0 0 1-11-10z" fill="#FBFAF7"/><path d="M78 178h20l-5 76h-3a11 11 0 0 1-11-10z" fill="#EFEDE7"/><rect x="66" y="162" width="76" height="20" rx="8" fill="#FDFCFA"/><rect x="66" y="177" width="76" height="5" rx="2.5" fill="#E7E3D9" opacity=".85"/><ellipse cx="104" cy="163" rx="35" ry="7" fill="#F4F2EC"/><ellipse cx="104" cy="164" rx="29" ry="5.4" fill="#4A3B30"/><path d="M104 166c6-26 14-52 26-78" stroke="#4F7D52" stroke-width="2.8" stroke-linecap="round"/><path d="M105 152c-5-11-10-21-16-30" stroke="#4F7D52" stroke-width="2.2" stroke-linecap="round"/><g transform="translate(90 118) rotate(-56) scale(0.76)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(114 112) rotate(-26) scale(0.82)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(130 88) rotate(22) scale(0.88)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><path d="M104 168c-2-16 0-30 4-44" stroke="#4F7D52" stroke-width="2.6" stroke-linecap="round"/><path d="M92 172c-9 12-13 26-13 42" stroke="#4F7D52" stroke-width="2.4" stroke-linecap="round"/><path d="M118 172c7 10 12 22 14 36" stroke="#4F7D52" stroke-width="2.4" stroke-linecap="round"/><path d="M77 198c-6 14-8 28-4 42" stroke="#4F7D52" stroke-width="2" stroke-linecap="round" stroke-opacity=".7"/><path d="M131 200c6 12 8 26 5 40" stroke="#4F7D52" stroke-width="2" stroke-linecap="round" stroke-opacity=".7"/><g transform="translate(94 168) rotate(-16) scale(0.95)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(114 166) rotate(14) scale(1)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(104 152) rotate(0) scale(1.05)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(88 182) rotate(-36) scale(0.84)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(121 184) rotate(30) scale(0.8)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(80 202) rotate(-22) scale(0.8)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(74 220) rotate(-8) scale(0.84)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(71 238) rotate(4) scale(0.76)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(128 208) rotate(24) scale(0.8)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(134 226) rotate(10) scale(0.82)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g><g transform="translate(137 242) rotate(-6) scale(0.72)"><path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" stroke-opacity=".26" stroke-width="1.6" stroke-linejoin="round"/><path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" stroke-opacity=".2" stroke-width="1.4" stroke-linecap="round"/></g></svg></template>
+<template id="tpl-snake"><svg viewBox="0 0 196 268" width="196" height="268" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="104" cy="262" rx="46" ry="5.5" fill="#5c5348" opacity=".13"/><path d="M70 190h68l-6 58a11 11 0 0 1-11 9H87a11 11 0 0 1-11-9z" fill="#9AA894"/><path d="M74 190h20l-5 67h-4a11 11 0 0 1-11-9z" fill="#A9B6A2" opacity=".8"/><rect x="63" y="174" width="82" height="19" rx="6" fill="#A3B09B"/><rect x="63" y="188" width="82" height="5" rx="2.5" fill="#7E8C77" opacity=".45"/><ellipse cx="104" cy="175" rx="37" ry="7.4" fill="#96A48E"/><ellipse cx="104" cy="176" rx="31" ry="5.6" fill="#4A3B30"/><g transform="translate(86 180) rotate(-20) scale(0.92)"><path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#3E6B48" stroke="#DCE7CF" stroke-opacity=".4" stroke-width="1.8" stroke-linejoin="round"/><path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" stroke-opacity=".55" stroke-width="3.6" stroke-linecap="round"/></g><g transform="translate(98 181) rotate(2) scale(1.06)"><path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#446F4B" stroke="#DCE7CF" stroke-opacity=".4" stroke-width="1.8" stroke-linejoin="round"/><path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" stroke-opacity=".55" stroke-width="3.6" stroke-linecap="round"/></g><g transform="translate(112 180) rotate(16) scale(0.98)"><path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#4F7D52" stroke="#DCE7CF" stroke-opacity=".4" stroke-width="1.8" stroke-linejoin="round"/><path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" stroke-opacity=".55" stroke-width="3.6" stroke-linecap="round"/></g><g transform="translate(124 181) rotate(34) scale(0.74)"><path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#5D8B5B" stroke="#DCE7CF" stroke-opacity=".4" stroke-width="1.8" stroke-linejoin="round"/><path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" stroke-opacity=".55" stroke-width="3.6" stroke-linecap="round"/></g><g transform="translate(76 182) rotate(-36) scale(0.72)"><path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#5D8B5B" stroke="#DCE7CF" stroke-opacity=".4" stroke-width="1.8" stroke-linejoin="round"/><path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" stroke-opacity=".55" stroke-width="3.6" stroke-linecap="round"/></g></svg></template>
+<style>.art.swap svg{animation:swapIn .44s cubic-bezier(.2,.7,.3,1)}@keyframes swapIn{from{opacity:.2;transform:translateY(10px) scale(1.02)}to{opacity:1;transform:scale(1.06)}}.card-wrap,.todo{opacity:0;transform:translateY(13px)}body.ready .card-wrap{opacity:1;transform:none;transition:opacity .5s ease,transform .62s cubic-bezier(.2,.7,.3,1)}body.ready .todo{opacity:1;transform:none;transition:opacity .5s ease .16s,transform .62s cubic-bezier(.2,.7,.3,1) .16s}</style>
+<script>(function(){var POTS=[{id:"fig",tpl:"tpl-fig",label:"琴叶榕",name:"琴叶榕",nick:"小琴",room:"客厅",pot:"陶盆",day:128,moist:42,temp:22.4,lux:8.2,state:"状态良好",warn:false,todo:"小琴今天不用浇水",todoSub:"土壤湿度 42%，在 35–70% 之间"},{id:"pothos",tpl:"tpl-pothos",label:"绿萝",name:"绿萝",nick:"大叶",room:"南阳台",pot:"白瓷盆",day:64,moist:28,temp:24.1,lux:21.6,state:"该浇水了",warn:true,todo:"大叶该浇水了",todoSub:"土壤湿度 28%，低于 35% 下限"},{id:"snake",tpl:"tpl-snake",label:"虎尾兰",name:"虎尾兰",nick:"阿虎",room:"北卧室",pot:"灰陶盆",day:210,moist:55,temp:20.8,lux:3.4,state:"状态良好",warn:false,todo:"阿虎今天不用浇水",todoSub:"土壤湿度 55%，光照偏弱可晒一晒"}];var i=0;function $(id){return document.getElementById(id)}var stage=$("stage"),art=$("art");function render(idx){var p=POTS[idx];stage.className="stage "+p.id;art.replaceChildren(document.getElementById(p.tpl).content.cloneNode(true));$("chip-room").textContent=p.room+" · "+p.pot;$("p-name").textContent=p.name;$("p-sub").textContent=p.nick+" · 第 "+p.day+" 天";$("p-state-text").textContent=p.state;$("p-state").className=p.warn?"state warn":"state";$("v-moist").textContent=p.moist;$("v-temp").textContent=p.temp;$("v-lux").textContent=p.lux;$("s-moist").className=p.warn?"sensor alert":"sensor";$("todo-title").textContent=p.todo;$("todo-sub").textContent=p.todoSub;$("pager-count").textContent=(idx+1)+"/"+POTS.length;$("prev").setAttribute("aria-label","上一盆，共 "+POTS.length+" 盆");$("next").setAttribute("aria-label","下一盆，共 "+POTS.length+" 盆");$("card").setAttribute("aria-label",p.name+"，"+p.room+"，点击进入花园");}function select(idx){var n=(idx+POTS.length)%POTS.length;if(n===i)return;i=n;render(i);art.classList.remove("swap");void art.offsetWidth;art.classList.add("swap");}$("prev").addEventListener("click",function(e){e.stopPropagation();select(i-1)});$("next").addEventListener("click",function(e){e.stopPropagation();select(i+1)});var toast=$("toast"),tmr;function go(){toast.textContent="正在打开花园 · "+POTS[i].nick;toast.classList.add("show");clearTimeout(tmr);tmr=setTimeout(function(){toast.classList.remove("show")},1500)}$("card").addEventListener("click",go);$("card").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}});render(0);requestAnimationFrame(function(){document.body.classList.add("ready")});})();</script>
+</body>
+</html>
+

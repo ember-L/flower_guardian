@@ -71,7 +71,7 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
             Alert.alert('权限不足', '需要相机权限');
             return;
           }
-          const result = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
+          const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
           if (result.assets && result.assets[0]?.uri) {
             setImages([...images, result.assets[0].uri]);
           }
@@ -85,7 +85,7 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
             Alert.alert('权限不足', '需要相册权限');
             return;
           }
-          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8, allowsMultipleSelection: true, selectionLimit: 9 - images.length });
+          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsMultipleSelection: true, selectionLimit: 9 - images.length });
           if (result.assets) {
             const newImages = result.assets.map(a => a.uri).filter(Boolean) as string[];
             setImages([...images, ...newImages].slice(0, 9));

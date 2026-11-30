@@ -71,6 +71,8 @@ with engine.connect() as conn:
 # 设备管理模块：create_all 不会为已有表补列，这里为 devices 表逐列补齐（PostgreSQL）
 # 阈值/标定/启停列；device_alerts 是新表，由上面 create_all 直接建出
 _DEVICE_COLUMNS = [
+    ("plant_name", "VARCHAR(64) DEFAULT ''"),
+    ("user_id", "INTEGER REFERENCES users(id)"),
     ("report_interval", "INTEGER DEFAULT 10"),
     ("enabled", "BOOLEAN DEFAULT TRUE"),
     ("moisture_min", "FLOAT DEFAULT 35.0"),

@@ -1,11 +1,17 @@
 # Root .gitignore for Flower Guardian Project
-
+software/
+docs/diagrams/
+.gradle-home/
+.avd/
 # ===============================
 # Frontend (React Native)
 # ===============================
 软件著作权申请资料/*
 .npm-cache/*
-.taste-skill/*
+.taste-skill/
+.npm-cache/
+.superpowers/
+.impeccable/
 frontend/node_modules/
 frontend/.bundle/
 frontend/*.jsbundle
@@ -21,7 +27,8 @@ frontend/ios/build/
 frontend/ios/*.xcuserstate
 frontend/ios/Pods/
 frontend/ios/DerivedData/
-APP/.expo/web
+APP/.expo/
+.expo-home/
 APP/android/app/src/main/res
 APP/ios/app/Images.xcassets
 # Android

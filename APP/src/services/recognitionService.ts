@@ -70,7 +70,7 @@ export const takePhoto = async (): Promise<{ assets?: { uri: string }[]; cancele
     throw new Error('Camera permission not granted');
   }
   const result = await ImagePicker.launchCameraAsync({
-    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    mediaTypes: ['images'],
     quality: 0.8,
     allowsEditing: false,
   });
@@ -84,7 +84,7 @@ export const selectFromGallery = async (): Promise<{ assets?: { uri: string }[];
     throw new Error('Gallery permission not granted');
   }
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    mediaTypes: ['images'],
     quality: 0.8,
     allowsEditing: false,
   });

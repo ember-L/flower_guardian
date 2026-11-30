@@ -234,6 +234,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                 activeOpacity={0.8}
                 onPress={handleAllCategoryPress}
               >
+                {selectedCategory === null && <View style={styles.categoryRing} pointerEvents="none" />}
                 <View style={[
                   styles.categoryIconWrapper,
                   selectedCategory === null && styles.categoryIconWrapperActive
@@ -256,6 +257,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                   activeOpacity={0.8}
                   onPress={() => handleCategoryPress(item.value)}
                 >
+                  {selectedCategory === item.value && <View style={styles.categoryRing} pointerEvents="none" />}
                   <View style={[
                     styles.categoryIconWrapper,
                     selectedCategory === item.value && styles.categoryIconWrapperActive
@@ -476,7 +478,8 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.8)',
     marginTop: spacing.xs,
   },
-  content: { paddingTop: spacing.md, paddingBottom: spacing.xxl * 2 },
+  // hero 与搜索框之间留出 20dp，搜索框不再压在 hero 的圆角上
+  content: { paddingTop: spacing.lg, paddingBottom: spacing.xxl * 2 },
   // 搜索栏 - 浮动卡片
   searchContainer: {
     flexDirection: 'row',
@@ -486,7 +489,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     marginHorizontal: spacing.lg,
-    marginTop: -spacing.lg,
+    marginTop: 0,
     ...shadows.md,
   },
   searchIconWrapper: {
@@ -575,9 +578,15 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   categoryCardSelected: {
+    // 这里别再写 borderWidth：卡片本身带 elevation，安卓会把描边画成直角，
+    // 而且取消选中后还会残留一圈方框。选中框交给内层 categoryRing 画。
+    backgroundColor: colors.primary + '10',
+  },
+  categoryRing: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: borderRadius.lg,
     borderWidth: 2,
     borderColor: colors.primary,
-    backgroundColor: colors.primary + '08',
   },
   categoryIconWrapper: {
     width: 52,

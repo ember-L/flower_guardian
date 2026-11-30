@@ -229,12 +229,13 @@ const iconMap: Record<string, React.FC<LucideProps>> = {
 
 interface IconProps {
   name: string;
-  size?: number;
-  color?: string;
-  fill?: string;
+  size?: number | string;
+  color?: LucideProps['color'];
+  fill?: LucideProps['fill'];
 }
 
 export function Icon({ name, size = 24, color = '#000', fill }: IconProps) {
+  const iconSize = typeof size === 'number' ? size : Number.parseFloat(size) || 24;
   const IconComponent = iconMap[name];
 
   if (IconComponent) {
@@ -242,7 +243,7 @@ export function Icon({ name, size = 24, color = '#000', fill }: IconProps) {
     if (name === 'star' && fill) {
       return (
         <IconComponent
-          size={size}
+          size={iconSize}
           color={color}
           fill={fill}
           strokeWidth={2}
@@ -251,7 +252,7 @@ export function Icon({ name, size = 24, color = '#000', fill }: IconProps) {
     }
     return (
       <IconComponent
-        size={size}
+        size={iconSize}
         color={color}
         strokeWidth={2}
       />
@@ -264,9 +265,9 @@ export function Icon({ name, size = 24, color = '#000', fill }: IconProps) {
       style={[
         styles.fallback,
         {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
+          width: iconSize,
+          height: iconSize,
+          borderRadius: iconSize / 2,
           borderWidth: 2,
           borderColor: color,
         },
@@ -353,7 +354,6 @@ export const Icons = {
   Eye: (props: Omit<LucideProps, 'name'>) => <Icon name="eye" {...props} />,
   EyeOff: (props: Omit<LucideProps, 'name'>) => <Icon name="eye-off" {...props} />,
   Trash2: (props: Omit<LucideProps, 'name'>) => <Icon name="trash" {...props} />,
-  ShieldCheck: (props: Omit<LucideProps, 'name'>) => <Icon name="shield-check" {...props} />,
   ArrowLeftRight: (props: Omit<LucideProps, 'name'>) => <Icon name="arrow-right" {...props} />,
   ClipboardList: (props: Omit<LucideProps, 'name'>) => <Icon name="clipboard" {...props} />,
 };

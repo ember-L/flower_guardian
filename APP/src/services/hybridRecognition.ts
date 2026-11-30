@@ -145,7 +145,7 @@ export const takePhotoAndRecognize = async (): Promise<RecognitionResult | null>
     return null;
   }
   const result = await ImagePicker.launchCameraAsync({
-    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    mediaTypes: ['images'],
     quality: 0.8,
     allowsEditing: false,
   });
@@ -165,7 +165,7 @@ export const selectFromGalleryAndRecognize = async (): Promise<RecognitionResult
     return null;
   }
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    mediaTypes: ['images'],
     quality: 0.8,
     allowsEditing: false,
   });

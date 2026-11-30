@@ -13,11 +13,18 @@ import {
   Alert,
   Animated,
   Dimensions,
+  AppState,
+  RefreshControl,
+  Platform,
 } from 'react-native';
 import { Image as RNImage } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
+import { PotCard, potViewFromDevice, EMPTY_POT } from '../components/PotCard';
+import type { PotView } from '../components/PotCard';
+import { PotAddGuide } from '../components/PotAddGuide';
+import { getDevices } from '../services/deviceService';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
 import { takePhoto, selectFromGallery, recognizePlant, RecognitionResult } from '../services/recognitionService';
 import { getPopularPlants, Plant } from '../services/plantService';
@@ -69,6 +76,59 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [detectionBboxes, setDetectionBboxes] = useState<BboxItem[]>([]);
   const [detectionTags, setDetectionTags] = useState<DetectionTag[]>([]);
+  // 首页花盆卡片：优先展示真实设备，没连设备时用演示数据
+  const [pots, setPots] = useState<PotView[]>([]);
+  const [potIndex, setPotIndex] = useState(0);
+  const [potsRefreshing, setPotsRefreshing] = useState(false);
+  // 没有设备时卡片显示空盆，点开是添加引导
+  const [showPotGuide, setShowPotGuide] = useState(false);
+  // 轮询回填时用来定位"用户正看着哪一盆"，避免刷新后跳回第一盆
+  const potsRef = useRef<PotView[]>([]);
+  const potIndexRef = useRef(0);
+
+  useEffect(() => {
+    potsRef.current = pots;
+  }, [pots]);
+
+  useEffect(() => {
+    potIndexRef.current = potIndex;
+  }, [potIndex]);
+
+  // 拉取花盆设备；列表为空时卡片回到空盆状态
+  const loadPots = async () => {
+    try {
+      const devices = await getDevices();
+      // 设备被解绑或还没上电时返回空列表，卡片要跟着回到空盆状态
+      const nextPots = devices.map((device, index) => potViewFromDevice(device, index));
+      const keepKey = potsRef.current[potIndexRef.current]?.key;
+      const keepIndex = keepKey ? nextPots.findIndex((item) => item.key === keepKey) : -1;
+      setPots(nextPots);
+      setPotIndex(keepIndex >= 0 ? keepIndex : 0);
+    } catch (error) {
+      console.log('[Pots] 设备加载失败，使用演示数据', error);
+    }
+  };
+
+  // 首屏加载一次；此后每 30 秒静默刷新，只在 App 前台时请求
+  useEffect(() => {
+    loadPots();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') loadPots();
+    }, 30000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') loadPots();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []);
+
+  const handlePotsRefresh = async () => {
+    setPotsRefreshing(true);
+    await loadPots();
+    setPotsRefreshing(false);
+  };
 
   // 加载缓存的天气数据
   const loadCachedWeather = async () => {
@@ -278,7 +338,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
         ? await takePhoto()
         : await selectFromGallery();
 
-      if (response.didCancel || !response.assets || response.assets.length === 0) {
+      if (response.canceled || !response.assets || response.assets.length === 0) {
         setIsLoading(false);
         return;
       }
@@ -430,9 +490,26 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
     }
   };
 
+  const insets = useSafeAreaInsets();
+  // 悬浮 Tab 栏实际压住内容的高度 = 栏高 - 安全区底边距，再留 16dp 呼吸位
+  const scrollBottomPad =
+    Math.max(64 + (Platform.OS === 'ios' ? insets.bottom + 8 : 8) - insets.bottom, 0) + spacing.md;
+
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: scrollBottomPad }]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={potsRefreshing}
+            onRefresh={handlePotsRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
         {/* Hero Section - 渐变背景 */}
         <View style={styles.heroSection}>
           {/* 装饰性背景元素 */}
@@ -489,33 +566,40 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
               <Text style={styles.heroSubtitle}>你的掌上植物管家</Text>
             </View>
           </View>
-
-          <Text style={styles.heroDesc}>
-            从识别植物到养护指导，从病症诊断到智能提醒，
-            全方位呵护你的每一株绿植
-          </Text>
-
-          {/* Stats - 玻璃态效果 */}
-          <View style={styles.statsContainer}>
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>500+</Text>
-              <Text style={styles.statLabel}>植物品种</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>AI</Text>
-              <Text style={styles.statLabel}>智能识别</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>24h</Text>
-              <Text style={styles.statLabel}>养护提醒</Text>
-            </View>
-          </View>
         </View>
 
         {/* Main Content */}
         <View style={styles.mainContent}>
+          {/* 花盆卡片 - 一屏一盆，点击进入花园 */}
+          <View style={styles.potSection}>
+            {/* <View style={styles.potHeaderRow}>
+              <Text style={styles.potHeaderTitle}>我的花盆</Text>
+              <Text style={styles.potHeaderMeta}>
+                {pots.length > 0 ? '共 ' + pots.length + ' 盆' : '还没有花盆'}
+              </Text>
+            </View> */}
+            <PotCard
+              pot={pots.length > 0 ? pots[potIndex] || EMPTY_POT : EMPTY_POT}
+              index={potIndex}
+              total={pots.length}
+              onPrev={() => {
+                if (pots.length < 2) return;
+                setPotIndex((potIndex - 1 + pots.length) % pots.length);
+              }}
+              onNext={() => {
+                if (pots.length < 2) return;
+                setPotIndex((potIndex + 1) % pots.length);
+              }}
+              onOpen={() => {
+                if (pots.length === 0) {
+                  setShowPotGuide(true);
+                  return;
+                }
+                if (onTabChange) onTabChange('Garden');
+              }}
+            />
+          </View>
+
           {/* 主识别区域卡片 */}
           <Animated.View
             style={[
@@ -655,36 +739,9 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
             )}
           </Animated.View>
 
-          {/* 快捷功能 - 横向卡片 */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>快捷功能</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.quickActionsContainer}
-            >
-              {quickActions.map((action) => {
-                const Icon = action.icon;
-                return (
-                  <TouchableOpacity
-                    key={action.id}
-                    style={styles.quickActionCard}
-                    activeOpacity={0.8}
-                    onPress={() => handleQuickAction(action)}
-                  >
-                    <View style={[styles.quickActionIcon, { backgroundColor: action.color }]}>
-                      <Icon size={22} color="#fff" />
-                    </View>
-                    <Text style={styles.quickActionLabel}>{action.label}</Text>
-                    <Text style={styles.quickActionDesc}>{action.desc}</Text>
-                    <View style={styles.quickActionArrow}>
-                      <Icons.ChevronRight size={14} color={colors['text-tertiary']} />
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
+
+
+
 
           {/* 今日小贴士 - 天气卡片 */}
           <View style={styles.section}>
@@ -755,6 +812,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
                     )}
                   </TouchableOpacity>
                 </View>
+
               </View>
             ) : (
               <TouchableOpacity style={styles.weatherEmpty} onPress={fetchWeatherTip}>
@@ -827,8 +885,48 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
               )})}
             </ScrollView>
           </View>
+                    {/* 快捷功能 - 横向卡片 */}
+          <View style={[styles.section, styles.lastRow]}>
+            <Text style={styles.sectionTitle}>快捷功能</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.quickActionsContainer}
+            >
+              {quickActions.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <TouchableOpacity
+                    key={action.id}
+                    style={styles.quickActionCard}
+                    activeOpacity={0.8}
+                    onPress={() => handleQuickAction(action)}
+                  >
+                    <View style={[styles.quickActionIcon, { backgroundColor: action.color }]}>
+                      <Icon size={22} color="#fff" />
+                    </View>
+                    <Text style={styles.quickActionLabel}>{action.label}</Text>
+                    <Text style={styles.quickActionDesc}>{action.desc}</Text>
+                    <View style={styles.quickActionArrow}>
+                      <Icons.ChevronRight size={14} color={colors['text-tertiary']} />
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
         </View>
+
       </ScrollView>
+
+      <PotAddGuide
+        visible={showPotGuide}
+        onClose={() => setShowPotGuide(false)}
+        onOpenGarden={() => {
+          setShowPotGuide(false);
+          if (onTabChange) onTabChange('Garden');
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -838,11 +936,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  scroll: {
+    flex: 1,
+  },
+  // 底部留白不是固定值：由组件里的 scrollBottomPad 按 Tab 栏实际高度换算，见 return 上方
+  scrollContent: {},
   // Hero Section
   heroSection: {
     backgroundColor: colors.primary,
-    paddingTop: spacing.xl * 2.5,
-    paddingBottom: spacing.xl * 3.5,
+    paddingTop: spacing.xl * 2,
+    paddingBottom: spacing.xl ,
     paddingHorizontal: spacing.lg,
     borderBottomLeftRadius: 40,
     borderBottomRightRadius: 40,
@@ -959,6 +1062,27 @@ const styles = StyleSheet.create({
   mainContent: {
     paddingHorizontal: spacing.lg,
     marginTop: -spacing.xl * 2.5,
+  },
+  // 花盆卡片区（抵消 mainContent 的上移，让标题落在白色背景上）
+  potSection: {
+    marginTop: spacing.xl * 2.5 + spacing.md,
+    marginBottom: spacing.lg,
+  },
+  potHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    // 花盆形象会高出卡片上沿约 29px，标题行要留出这段空间
+    marginBottom: 32,
+  },
+  potHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  potHeaderMeta: {
+    fontSize: 12,
+    color: colors['text-tertiary'],
   },
   identifyCard: {
     backgroundColor: colors.surface,
@@ -1273,6 +1397,9 @@ const styles = StyleSheet.create({
   // Quick Actions
   quickActionsContainer: {
     paddingRight: spacing.lg,
+    // 上下留 2/10dp：卡片贴着横向 ScrollView 的裁剪边界时，底边线和阴影会被切掉
+    paddingTop: 2,
+    paddingBottom: 10,
     gap: spacing.sm,
   },
   quickActionCard: {
@@ -1512,6 +1639,8 @@ const styles = StyleSheet.create({
   // Recommend
   recommendScroll: {
     paddingRight: spacing.lg,
+    paddingTop: 2,
+    paddingBottom: 10,
     gap: spacing.sm,
   },
   recommendCard: {
@@ -1570,6 +1699,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   lastSection: {
-    marginBottom: spacing.xxl * 2.5,
+    marginBottom: spacing.xxl,
+  },
+  // 页面最后一行：底部留白只由 scrollBottomPad 负责，别再叠一层段间距
+  lastRow: {
+    marginBottom: 0,
   },
 });

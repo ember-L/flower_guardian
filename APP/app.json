@@ -25,8 +25,7 @@
         "NSLocationWhenInUseUsageDescription": "需要获取您的位置来提供当地天气信息和植物养护建议",
         "NSCameraUsageDescription": "护花使者需要使用相机来拍摄植物照片进行识别",
         "NSPhotoLibraryUsageDescription": "护花使者需要访问相册来选择植物照片"
-      },
-      "requestPermissions": ["NOTIFICATIONS"]
+      }
     },
     "android": {
       "adaptiveIcon": {

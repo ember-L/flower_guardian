@@ -21,12 +21,20 @@ function App() {
     console.log('[App] App 启动，开始初始化推送服务');
 
     // 初始化本地通知服务（离线模式）
-    reminderNotificationService.init();
+    // 通知渠道在 Expo Go 的 Android 上不可用（expo/expo#53907），失败不应阻塞 App 启动
+    reminderNotificationService.init().catch(error => {
+      console.warn('[App] 本地通知服务初始化失败:', error);
+    });
 
     // 初始化 Expo 通知服务
-    notificationService.init().then(result => {
-      console.log('[App] 通知服务初始化结果:', result);
-    });
+    notificationService
+      .init()
+      .then(result => {
+        console.log('[App] 通知服务初始化结果:', result);
+      })
+      .catch(error => {
+        console.warn('[App] 通知服务初始化失败:', error);
+      });
 
     // 监听通知
     const unsubscribe = notificationService.addNotificationReceivedListener((notification) => {
@@ -101,7 +109,7 @@ function App() {
     <SafeAreaProvider>
       <NavigationContainer>
         <View style={styles.container}>
-          <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+          <StatusBar barStyle="dark-content" />
           <AppNavigator />
         </View>
       </NavigationContainer>

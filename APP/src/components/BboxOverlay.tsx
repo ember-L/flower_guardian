@@ -1,6 +1,6 @@
 // BboxOverlay 组件 - 简化版，使用onLayout获取实际尺寸
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Image, Dimensions, ImageSourcePropType, ImageLoadEventData, NativeSyntheticEvent, LayoutChangeEvent } from 'react-native';
+import { View, Text, StyleSheet, Image, Dimensions, ImageSourcePropType, ImageLoadEvent, LayoutChangeEvent } from 'react-native';
 import { colors } from '../constants/theme';
 
 export interface BboxItem {
@@ -51,7 +51,7 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
   }, []);
 
   // 图片加载完成
-  const handleImageLoad = useCallback((event: NativeSyntheticEvent<ImageLoadEventData>) => {
+  const handleImageLoad = useCallback((event: ImageLoadEvent) => {
     const { width, height } = event.nativeEvent.source;
     console.log('[BboxOverlay] Image onLoad:', width, 'x', height);
     setImageSize({ width, height });

@@ -2,6 +2,7 @@
 // 支持本地通知和服务器推送（通过 Expo Push）
 
 import * as Notifications from 'expo-notifications';
+import { isRunningInExpoGo } from 'expo';
 import { Platform, NativeModules } from 'react-native';
 import axios from 'axios';
 import { API_BASE_URL } from './config';
@@ -15,7 +16,6 @@ console.log('[NotificationService] Notifications:', !!Notifications);
 // 配置通知处理行为
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
     shouldShowBanner: true,
@@ -44,6 +44,15 @@ const isRealDevice = (): boolean => {
   // 在 iOS 模拟器上，Platform.OS === 'ios' 但没有 UIKit 效果
   // 我们简单地假设大多数情况下不是模拟器，或者让 expo-notifications 自己处理
   return Platform.OS !== 'web';
+};
+
+// Expo Go 从 SDK 53 起不再支持 Android 远程推送：在 Expo Go 里调用
+// getExpoPushTokenAsync 会直接报错并打印 "removed from Expo Go" 警告。
+// 这里提前拦截，保留本地通知（浇水提醒）能力，并给出可操作的提示。
+const canUseRemotePush = (): boolean => {
+  if (Platform.OS === 'web') return false;
+  if (Platform.OS === 'android' && isRunningInExpoGo()) return false;
+  return true;
 };
 
 class NotificationService {
@@ -79,24 +88,38 @@ class NotificationService {
       }
 
       // 设置渠道（Android 必需）
+      // 注意：Expo Go 58 的 Android 通知渠道原生实现有已知 bug（expo/expo#53907），
+      // setNotificationChannelAsync 会抛 NullPointerException，Expo Go 中直接跳过。
       if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('default', {
-          name: 'default',
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#FF6B6B',
-        });
+        if (isRunningInExpoGo()) {
+          console.log('[NotificationService] Expo Go 58 的 Android 通知渠道 API 存在已知 bug（expo/expo#53907），跳过渠道创建；通知功能请用开发构建验证');
+        } else {
+          try {
+            await Notifications.setNotificationChannelAsync('default', {
+              name: 'default',
+              importance: Notifications.AndroidImportance.HIGH,
+              vibrationPattern: [0, 250, 250, 250],
+              lightColor: '#FF6B6B',
+            });
 
-        await Notifications.setNotificationChannelAsync('reminders', {
-          name: '浇水提醒',
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#FF6B6B',
-        });
+            await Notifications.setNotificationChannelAsync('reminders', {
+              name: '浇水提醒',
+              importance: Notifications.AndroidImportance.HIGH,
+              vibrationPattern: [0, 250, 250, 250],
+              lightColor: '#FF6B6B',
+            });
+          } catch (error) {
+            console.warn('[NotificationService] 创建通知渠道失败，通知可能无法正常弹出:', error);
+          }
+        }
       }
 
       // 获取推送令牌（用于服务器推送）
-      if (Platform.OS === 'android' || Platform.OS === 'ios') {
+      if (!canUseRemotePush()) {
+        console.log('[NotificationService] 当前环境不支持 Android 远程推送（Expo Go 自 SDK 53 起已移除）');
+        console.log('[NotificationService] 请使用开发构建：npx expo run:android，并配置 android/app/google-services.json');
+        console.log('[NotificationService] 本地通知仍可正常使用');
+      } else {
         try {
           // 获取 Expo Push Token（需要正确的 projectId）
           const tokenData = await Notifications.getExpoPushTokenAsync({
@@ -181,6 +204,10 @@ class NotificationService {
 
   // 获取 Expo Push Token（需要发送到后端）
   getPushToken = async (): Promise<string | null> => {
+    if (!canUseRemotePush()) {
+      console.log('[NotificationService] 当前环境无法获取 Expo Push Token（需使用开发构建）');
+      return null;
+    }
     if (!this.expoPushToken) {
       try {
         const tokenData = await Notifications.getExpoPushTokenAsync({

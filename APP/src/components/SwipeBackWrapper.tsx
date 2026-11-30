@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   backgroundLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 0,
   },
   container: {
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#000',
     pointerEvents: 'none',
     zIndex: 1,
