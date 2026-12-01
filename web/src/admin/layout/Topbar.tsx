@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { AdminIcon } from "../icons";
 import { routeTitle } from "../routes";
 import type { RouteKey } from "../routes";
+import { useAdminData } from "../data/store";
+import { relative } from "../data/util";
 
 type TopbarProps = {
   activeName: RouteKey | "login";
@@ -13,6 +15,18 @@ type TopbarProps = {
 
 /** Page chrome: menu button, breadcrumb, data-source pill and refresh button. */
 export function Topbar({ activeName, open, onToggle, onRefresh, triggerRef }: TopbarProps): JSX.Element {
+  const { syncing, lastSync, hydrated } = useAdminData();
+
+  /* The pill used to be a permanent green "实时接口", which claimed a healthy
+     feed while the very first request was still in flight — or after it failed.
+     It now reports the state it actually has: first load, syncing, last sync
+     time, or a stale feed. */
+  const state = syncing
+    ? { cls: "is-syncing", label: hydrated ? "同步中" : "连接中" }
+    : !hydrated
+      ? { cls: "is-syncing", label: "连接中" }
+      : { cls: "", label: lastSync ? `已同步 · ${relative(lastSync)}` : "实时接口" };
+
   return (
     <header className="topbar">
       <button
@@ -33,9 +47,9 @@ export function Topbar({ activeName, open, onToggle, onRefresh, triggerRef }: To
         <b>{routeTitle(activeName)}</b>
       </div>
       <div className="topbar__actions">
-        <span className="source-pill" id="source-pill">
+        <span className={`source-pill${state.cls ? ` ${state.cls}` : ""}`} id="source-pill" title={`数据源：实时接口 · ${state.label}`}>
           <span className="source-dot is-live" />
-          实时接口
+          {state.label}
         </span>
         <button
           className="icon-btn"

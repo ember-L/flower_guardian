@@ -1,0 +1,89 @@
+// 花盆卡片的展示数据：把 Device 转成可直接渲染的文案
+import type { Device } from "../services/deviceService";
+// @ts-ignore tsconfig 未开启 allowImportingTsExtensions，而 Node 的 strip-types 需要显式 .ts
+import { kindFor, normalizeStyle, STYLE_LABELS, type PlantStyle } from "./potStyle.ts";
+
+export type PotTone = "ok" | "warn" | "off";
+
+export interface PotView {
+  key: string;
+  kind: PlantStyle | "empty";
+  plantName: string;
+  nickname: string;
+  room: string;
+  status: string;
+  tone: PotTone;
+  moisture: string;
+  soilTemp: string;
+  light: string;
+  updated: string;
+  online: boolean;
+}
+
+// deviceService 的 Device 由另一处任务补 plant_style；这里先按扩展类型读取，避免越界改服务层
+type DeviceWithStyle = Device & { plant_style?: string | null };
+
+function fmtPercent(value?: number | null): string {
+  if (value === null || value === undefined) return "--";
+  return Math.round(value) + "%";
+}
+
+function fmtTemp(value?: number | null): string {
+  if (value === null || value === undefined) return "--";
+  return Number(value).toFixed(1) + "℃";
+}
+
+function fmtLux(value?: number | null): string {
+  if (value === null || value === undefined) return "--";
+  if (value >= 1000) return (value / 1000).toFixed(1) + "k";
+  return String(Math.round(value));
+}
+
+function fmtAgo(minutes: number | null): string {
+  if (minutes === null) return "暂无数据";
+  if (minutes <= 0) return "刚刚更新";
+  if (minutes < 60) return minutes + " 分钟前";
+  if (minutes < 1440) return Math.floor(minutes / 60) + " 小时前";
+  return Math.floor(minutes / 1440) + " 天前";
+}
+
+// 后端 datetime.utcnow() 序列化后不带时区，JS 会按本地时区解析；补 Z 明确按 UTC
+export function parseServerTime(value?: string | null): number {
+  if (!value) return NaN;
+  const text = String(value).trim();
+  if (!text) return NaN;
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+  return Date.parse(hasZone ? text : text + "Z");
+}
+
+export function potViewFromDevice(device: Device, index: number): PotView {
+  const name = (device.plant_name ?? "").trim();
+  const style = normalizeStyle((device as DeviceWithStyle).plant_style);
+  const hasPlant = Boolean(name || style);
+  const kind: PlantStyle | "empty" = hasPlant
+    ? (style ?? kindFor(name || device.name, index))
+    : "empty";
+  const plantName = hasPlant ? name || STYLE_LABELS[style as PlantStyle] : "空花盆";
+
+  const reading = device.latest ?? null;
+  const seen = parseServerTime(device.last_seen);
+  const minutes = Number.isFinite(seen) ? Math.max(0, Math.round((Date.now() - seen) / 60000)) : null;
+  // 后端显式给了 online 就以后端为准；缺失时才用 last_seen 5 分钟阈值兜底
+  const online = typeof device.online === "boolean" ? device.online : minutes !== null && minutes < 5;
+  const tone: PotTone = device.need_water ? "warn" : online ? "ok" : "off";
+
+  return {
+    key: device.code,
+    kind,
+    plantName,
+    nickname: hasPlant ? plantName : "等待种下第一株植物",
+    room: (device.location || "未设置位置").trim(),
+    status: hasPlant ? (device.need_water ? "该浇水了" : online ? "状态良好" : "设备离线") : "暂无植物",
+    tone,
+    moisture: fmtPercent(reading?.soil_moisture),
+    soilTemp: fmtTemp(reading?.soil_temp),
+    light: fmtLux(reading?.light_lux),
+    updated: fmtAgo(minutes),
+    online,
+  };
+}

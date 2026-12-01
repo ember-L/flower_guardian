@@ -115,7 +115,7 @@ def forgot_password(request: SendVerificationCodeRequest, db: Session = Depends(
     # 验证邮箱是否存在
     user = db.query(User).filter(User.email == request.email).first()
     if not user:
-        raise HTTPException(status_code=404, detail="Email not found")
+        raise HTTPException(status_code=404, detail="该邮箱未注册")
 
     # 设置为密码重置
     request.purpose = "password_reset"

@@ -4,6 +4,7 @@ import { api } from "../data/api";
 import type { YoloSummary } from "../data/types";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { dateTime, num } from "../data/util";
 
 const KINDS: { kind: "plant" | "pest"; label: string; hint: string }[] = [
@@ -18,6 +19,7 @@ export function YoloModels(): JSX.Element {
   const [data, setData] = useState<{ plant: YoloSummary; pest: YoloSummary } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [uploadKind, setUploadKind] = useState<"plant" | "pest" | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -25,6 +27,7 @@ export function YoloModels(): JSX.Element {
     setError("");
     try {
       setData(await api.yoloModels());
+      setLoaded(true);
     } catch (err) {
       setError((err as Error).message || "模型列表读取失败");
     }
@@ -96,18 +99,6 @@ export function YoloModels(): JSX.Element {
             <AdminIcon name="refresh" size={15} />
             刷新
           </button>
-          <button className="btn" type="button" onClick={() => setUploadKind("plant")}>
-            <AdminIcon name="plus" size={15} />
-            上传植物模型
-          </button>
-          <button
-            className="btn btn--ghost"
-            type="button"
-            onClick={() => setUploadKind("pest")}
-          >
-            <AdminIcon name="plus" size={15} />
-            上传病虫害模型
-          </button>
         </div>
       </div>
 
@@ -118,7 +109,7 @@ export function YoloModels(): JSX.Element {
         </div>
       ) : null}
 
-      <div className="grid-2" style={{ alignItems: "start" }}>
+      <div className="grid-2 grid-2--even" style={{ alignItems: "start" }}>
         {KINDS.map(({ kind, label, hint }) => {
           const summary = data?.[kind];
           const models = summary?.models ?? [];
@@ -127,16 +118,32 @@ export function YoloModels(): JSX.Element {
               <div className="card__head">
                 <div>
                   <h2 id={`yolo-${kind}`}>{label}</h2>
-                  <p>{hint}</p>
+                  <p>
+                    {hint}
+                    {loaded && models.length ? ` · 共 ${models.length} 个，使用中 ${models.filter((m) => m.active).length} 个` : ""}
+                  </p>
                 </div>
                 <div className="card__actions">
                   <Badge tone={summary?.active ? "ok" : "warn"}>
-                    {summary?.active ? "已加载" : "使用默认"}
+                    {!loaded ? "读取中" : summary?.active ? "已加载" : "使用默认"}
                   </Badge>
+                  <button
+                    className="btn btn--ghost btn--sm"
+                    type="button"
+                    disabled={busy === `${kind}:upload`}
+                    onClick={() => setUploadKind(kind)}
+                  >
+                    <AdminIcon name="plus" size={14} />
+                    上传模型
+                  </button>
                 </div>
               </div>
               <div className="card__body card__body--flush">
-                {models.length ? (
+                {!loaded ? (
+                  <div style={{ padding: "14px" }}>
+                    <ListSkeleton rows={2} leading={false} />
+                  </div>
+                ) : models.length ? (
                   <div className="table-wrap">
                     <table className="table" style={{ minWidth: "520px" }}>
                       <thead>

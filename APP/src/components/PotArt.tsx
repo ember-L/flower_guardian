@@ -1,8 +1,9 @@
 // 花盆与植物的 2D 形象（源自设计稿 APP/design/pot-card.html，用 react-native-svg 重绘）
 import React, { ReactNode } from 'react';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import type { PlantStyle } from '../utils/potStyle';
 
-export type PotArtKind = 'fig' | 'pothos' | 'snake' | 'empty';
+export type PotArtKind = PlantStyle | 'empty';
 
 interface PotArtProps {
   kind: PotArtKind;
@@ -176,6 +177,173 @@ export function SnakeArt({ width }: { width: number }) {
   );
 }
 
+// 多肉：低矮莲座，圆厚叶从中心向外摊开，暖灰绿
+const SUCCULENT_LEAF =
+  'M0 0C-11-3-18-13-17-25c1-10 8-17 17-17s16 7 17 17c1 12-6 22-17 25Z';
+const SUCCULENT_ANGLES = [-74, -45, -16, 16, 45, 74];
+const SUCCULENT_FILLS = ['#B7C4A8', '#A8B79A', '#9DAD90', '#B7C4A8', '#A8B79A', '#9DAD90'];
+
+export function SucculentArt({ width }: { width: number }) {
+  return (
+    <Frame width={width}>
+        <Ellipse cx="104" cy="262" rx="47" ry="5.5" fill="#5f5245" opacity=".13" />
+        <Path d="M62 202h84l-7 49a11 11 0 0 1-11 9H80a11 11 0 0 1-11-9z" fill="#C2A98C" />
+        <Path d="M66 202h24l-6 58h-4a11 11 0 0 1-11-9z" fill="#D0B79A" opacity=".75" />
+        <Rect x="58" y="186" width="92" height="19" rx="7" fill="#CBB295" />
+        <Rect x="58" y="200" width="92" height="5" rx="2.5" fill="#A98F72" opacity=".45" />
+        <Ellipse cx="104" cy="187" rx="40" ry="7.6" fill="#B49A7C" />
+        <Ellipse cx="104" cy="188" rx="33" ry="5.8" fill="#4A3B30" />
+        <Ellipse cx="104" cy="190" rx="30" ry="6" fill="#5C4A3D" opacity=".14" />
+        <G transform="translate(104 181)">
+          {SUCCULENT_ANGLES.map((deg, i) => (
+            <G key={deg} transform={`rotate(${deg})`}>
+              <Path d={SUCCULENT_LEAF} fill={SUCCULENT_FILLS[i]} stroke="#7E9370" strokeOpacity=".28" strokeWidth="1.6" strokeLinejoin="round" />
+              <Path d="M0-6C-1-16-1-26 0-36" stroke="#77906C" strokeOpacity=".22" strokeWidth="1.4" strokeLinecap="round" />
+            </G>
+          ))}
+        </G>
+        <G transform="translate(104 184)">
+          {[-32, 0, 32].map((deg) => (
+            <G key={deg} transform={`rotate(${deg}) scale(.56)`}>
+              <Path d={SUCCULENT_LEAF} fill="#C3CFB4" stroke="#8AA07C" strokeOpacity=".25" strokeWidth="1.6" strokeLinejoin="round" />
+            </G>
+          ))}
+        </G>
+        <Circle cx="104" cy="183" r="6.5" fill="#B0BFA0" />
+    </Frame>
+  );
+}
+
+// 开花：细茎与五瓣花，珊瑚粉/杏色，花盆沿用暖陶色
+const FLOWER_LEAF =
+  'M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z';
+
+function FlowerHead({ x, y, scale }: { x: number; y: number; scale: number }) {
+  return (
+    <G transform={`translate(${x} ${y}) scale(${scale})`}>
+      {[0, 72, 144, 216, 288].map((deg) => (
+        <Ellipse
+          key={deg}
+          cx="0"
+          cy="-13"
+          rx="8"
+          ry="13"
+          fill="#F0A38C"
+          stroke="#DE8B73"
+          strokeOpacity=".35"
+          strokeWidth="1.3"
+          transform={`rotate(${deg})`}
+        />
+      ))}
+      <Circle cx="0" cy="0" r="6.5" fill="#F6CE86" />
+      <Circle cx="0" cy="0" r="3" fill="#E9B766" />
+    </G>
+  );
+}
+
+export function FlowerArt({ width }: { width: number }) {
+  return (
+    <Frame width={width}>
+        <Ellipse cx="104" cy="262" rx="47" ry="5.5" fill="#6b4a33" opacity=".13" />
+        <Path d="M64 196h80l-6.5 55a11 11 0 0 1-11 9H81.5a11 11 0 0 1-11-9z" fill="#CE8A62" />
+        <Path d="M68 196h25l-6 64h-5.5a11 11 0 0 1-11-9z" fill="#DA9A74" opacity=".7" />
+        <Rect x="60" y="178" width="88" height="20" rx="7" fill="#CE8A62" />
+        <Rect x="60" y="193" width="88" height="5" rx="2.5" fill="#A8674A" opacity=".45" />
+        <Ellipse cx="104" cy="179" rx="40" ry="7.6" fill="#C17850" />
+        <Ellipse cx="104" cy="180" rx="33" ry="5.8" fill="#4A3B30" />
+        <Path d="M104 182c-2-34 0-62 5-92" stroke="#4F7D52" strokeWidth="2.8" strokeLinecap="round" />
+        <Path d="M105 146c-8-10-14-18-21-26" stroke="#4F7D52" strokeWidth="2.2" strokeLinecap="round" />
+        <Path d="M107 122c8-8 15-13 22-18" stroke="#4F7D52" strokeWidth="2.2" strokeLinecap="round" />
+        <G transform="translate(94 152) rotate(-54) scale(0.46)">
+          <Path d={FLOWER_LEAF} fill="#4F7D52" stroke="#3B5E40" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
+          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
+        </G>
+        <G transform="translate(110 126) rotate(58) scale(0.42)">
+          <Path d={FLOWER_LEAF} fill="#5D8B5B" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
+          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
+        </G>
+        <G transform="translate(136 112) rotate(40) scale(0.48)">
+          <Path d={FLOWER_LEAF} fill="#6A9A63" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
+          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
+        </G>
+        <FlowerHead x={109} y={86} scale={1} />
+        <FlowerHead x={84} y={118} scale={0.72} />
+    </Frame>
+  );
+}
+
+// 蕨类：5-7 条从盆沿向外弯的细羽叶，深绿
+const FERN_LEAFLETS = [
+  { x: -1, y: -8, s: 1 },
+  { x: -4, y: -21, s: 0.95 },
+  { x: -8, y: -34, s: 0.88 },
+  { x: -11, y: -47, s: 0.78 },
+  { x: -14, y: -59, s: 0.66 },
+  { x: -17, y: -70, s: 0.52 },
+];
+
+interface FernFrondProps {
+  x: number;
+  y: number;
+  rotate: number;
+  scale: number;
+  flip?: boolean;
+}
+
+function FernFrond({ x, y, rotate, scale, flip }: FernFrondProps) {
+  return (
+    <G transform={`translate(${x} ${y}) rotate(${rotate}) scale(${flip ? -scale : scale} ${scale})`}>
+      <Path d="M0 0C-4-26-10-52-18-78" stroke="#2F5A35" strokeWidth="2" strokeLinecap="round" />
+      {FERN_LEAFLETS.map((p, i) => (
+        <G key={i}>
+          <Ellipse
+            cx={p.x - 6.5}
+            cy={p.y}
+            rx={8 * p.s}
+            ry={3 * p.s}
+            fill={i % 2 === 0 ? '#4A7950' : '#3E6B48'}
+            transform={`rotate(-30 ${p.x - 6.5} ${p.y})`}
+          />
+          <Ellipse
+            cx={p.x + 5.5}
+            cy={p.y - 2}
+            rx={7.5 * p.s}
+            ry={2.8 * p.s}
+            fill={i % 2 === 0 ? '#35603C' : '#446F4B'}
+            transform={`rotate(28 ${p.x + 5.5} ${p.y - 2})`}
+          />
+        </G>
+      ))}
+    </G>
+  );
+}
+
+const FERN_FRONDS = [
+  { x: 86, y: 182, rotate: -40, scale: 0.88, flip: false },
+  { x: 94, y: 183, rotate: -22, scale: 0.96, flip: false },
+  { x: 102, y: 183, rotate: -5, scale: 1.02, flip: false },
+  { x: 108, y: 183, rotate: 5, scale: 1.02, flip: true },
+  { x: 116, y: 182, rotate: 22, scale: 0.96, flip: true },
+  { x: 124, y: 181, rotate: 40, scale: 0.88, flip: true },
+];
+
+export function FernArt({ width }: { width: number }) {
+  return (
+    <Frame width={width}>
+        <Ellipse cx="104" cy="262" rx="46" ry="5.5" fill="#5c5348" opacity=".13" />
+        <Path d="M70 190h68l-6 58a11 11 0 0 1-11 9H87a11 11 0 0 1-11-9z" fill="#8FA08A" />
+        <Path d="M74 190h20l-5 67h-4a11 11 0 0 1-11-9z" fill="#9DAE96" opacity=".8" />
+        <Rect x="63" y="174" width="82" height="19" rx="6" fill="#98A993" />
+        <Rect x="63" y="188" width="82" height="5" rx="2.5" fill="#728468" opacity=".45" />
+        <Ellipse cx="104" cy="175" rx="37" ry="7.4" fill="#8C9D87" />
+        <Ellipse cx="104" cy="176" rx="31" ry="5.6" fill="#4A3B30" />
+        {FERN_FRONDS.map((frond, i) => (
+          <FernFrond key={i} {...frond} />
+        ))}
+    </Frame>
+  );
+}
+
 // 空盆：还没有设备时的形象，盆和土都在，只是没有植物
 export function EmptyArt({ width }: { width: number }) {
   return (
@@ -195,8 +363,26 @@ export function EmptyArt({ width }: { width: number }) {
 }
 
 export function PotArt({ kind, width }: PotArtProps) {
-  if (kind === 'pothos') return <PothosArt width={width} />;
-  if (kind === 'snake') return <SnakeArt width={width} />;
-  if (kind === 'empty') return <EmptyArt width={width} />;
-  return <FigArt width={width} />;
+  switch (kind) {
+    case 'fig':
+      return <FigArt width={width} />;
+    case 'pothos':
+      return <PothosArt width={width} />;
+    case 'snake':
+      return <SnakeArt width={width} />;
+    case 'succulent':
+      return <SucculentArt width={width} />;
+    case 'flower':
+      return <FlowerArt width={width} />;
+    case 'fern':
+      return <FernArt width={width} />;
+    case 'empty':
+      return <EmptyArt width={width} />;
+    default: {
+      // 类型上穷尽；运行时遇到未知 kind 也绝不静默画成 fig
+      const exhaustive: never = kind;
+      void exhaustive;
+      return <EmptyArt width={width} />;
+    }
+  }
 }

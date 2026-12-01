@@ -24,7 +24,12 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "需要获取您的位置来提供当地天气信息和植物养护建议",
         "NSCameraUsageDescription": "护花使者需要使用相机来拍摄植物照片进行识别",
-        "NSPhotoLibraryUsageDescription": "护花使者需要访问相册来选择植物照片"
+        "NSPhotoLibraryUsageDescription": "护花使者需要访问相册来选择植物照片",
+        "NSLocalNetworkUsageDescription": "用于连接花盆的配网热点并完成设置",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
@@ -64,6 +69,12 @@
           "icon": "./assets/notification-icon.png",
           "color": "#f46",
           "sounds": []
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "允许护花使者使用相机扫描花盆二维码"
         }
       ]
     ],

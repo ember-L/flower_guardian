@@ -131,12 +131,12 @@ export function ConfigGroup(): JSX.Element {
             key={page.group}
             className={`chip${page.group === group ? " is-active" : ""}`}
             to={`/config/${page.group}`}
-            aria-pressed={page.group === group}
+            aria-current={page.group === group ? "page" : undefined}
           >
             {page.label}
           </Link>
         ))}
-        <Link className="chip" to="/config/yolo" aria-pressed={false}>
+        <Link className="chip" to="/config/yolo" aria-current={group === "yolo" ? "page" : undefined}>
           YOLO 模型
         </Link>
       </div>

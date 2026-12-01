@@ -16,6 +16,8 @@ import { Icons } from '../components/Icon';
 import { colors, spacing } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { UserPlant, getMyPlants, addToMyGarden, deleteMyPlant, updateUserPlant, GardenStats, CalendarData, getGardenStats, getCareCalendar, getCareRecords, addCareRecord, CareRecord } from '../services/plantService';
+import { unbindDevice } from '../services/deviceService';
+import { DeviceQrModal } from '../components/DeviceQrModal';
 import { getApiErrorMessage, safeDaysSince, safeFormatDate, safeText } from '../utils/resilience';
 
 interface GardenScreenProps extends Partial<NavigationProps> {}
@@ -37,6 +39,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
   const [showEditModal, setShowEditModal] = useState(false);
   const [plantCareRecords, setPlantCareRecords] = useState<Record<number, CareRecord[]>>({});
   const [editingPlant, setEditingPlant] = useState<UserPlant | null>(null);
+  const [qrPlant, setQrPlant] = useState<UserPlant | null>(null);
   const [newPlantName, setNewPlantName] = useState('');
   const [newPlantNickname, setNewPlantNickname] = useState('');
   const [newPlantLocation, setNewPlantLocation] = useState('other');
@@ -142,22 +145,53 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
     }
   };
 
-  const handleDeletePlant = (plantId: number) => {
-    Alert.alert('删除植物', '确定要删除这株植物吗？', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteMyPlant(plantId);
-            setPlants(plants.filter(p => p.id !== plantId));
-          } catch (error) {
-            Alert.alert('失败', getApiErrorMessage(error, '无法删除植物'));
-          }
+  const handleDeletePlant = (plant: UserPlant) => {
+    const deviceCode = plant.device_code || '';
+    Alert.alert(
+      '删除植物',
+      deviceCode
+        ? '删除后这盆植物的记录会移除，同时解绑花盆设备；历史传感器读数保留。'
+        : '删除后这盆植物的记录会移除。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: async () => {
+            // 先解绑再删植物：解绑失败就保留植物，避免设备仍绑定在已删除的植物上
+            if (deviceCode) {
+              try {
+                await unbindDevice(deviceCode);
+              } catch (error) {
+                Alert.alert('解绑失败', '花盆解绑失败，植物未删除，请稍后重试');
+                return;
+              }
+            }
+            // 解绑成功后立即清掉本地关联，避免随后删除失败留下 stale device_code
+            if (deviceCode) {
+              setPlants(prev =>
+                prev.map(item => (item.id === plant.id ? { ...item, device_code: null } : item))
+              );
+            }
+            try {
+              await deleteMyPlant(plant.id);
+            } catch (error) {
+              Alert.alert(
+                '删除失败',
+                deviceCode
+                  ? '花盆已解绑，但植物删除失败，可重试删除'
+                  : getApiErrorMessage(error, '无法删除植物')
+              );
+              loadPlants();
+              return;
+            }
+            setPlants(prev => prev.filter(item => item.id !== plant.id));
+            setQrPlant(prev => (prev && prev.id === plant.id ? null : prev));
+            loadStats();
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const handleEditPlant = (plant: UserPlant) => {
@@ -253,7 +287,11 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
       );
       return;
     }
-    setShowAddModal(true);
+    Alert.alert('添加花盆', '推荐扫码，自动识别花盆并配网', [
+      { text: '扫码添加花盆', onPress: () => onNavigate?.('PotScan') },
+      { text: '手动添加植物', onPress: () => setShowAddModal(true) },
+      { text: '取消', style: 'cancel' },
+    ]);
   };
 
   return (
@@ -267,9 +305,9 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
             </View>
             <TouchableOpacity onPress={handleAddPlantPress} style={styles.addButton}
               accessibilityRole="button"
-              accessibilityLabel="添加植物">
+              accessibilityLabel="添加花盆">
               <Icons.Plus size={16} color={colors.primary} />
-              <Text style={styles.addButtonText}>添加植物</Text>
+              <Text style={styles.addButtonText}>添加花盆</Text>
             </TouchableOpacity>
           </View>
           <Text style={styles.headerSubtitle}>
@@ -389,9 +427,9 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
             <Text style={styles.emptySubtitle}>添加你的第一株植物，开始养护之旅</Text>
             <TouchableOpacity onPress={handleAddPlantPress} style={styles.emptyAddButton}
               accessibilityRole="button"
-              accessibilityLabel="添加植物">
+              accessibilityLabel="添加花盆">
               <Icons.Plus size={18} color="#fff" />
-              <Text style={styles.emptyAddButtonText}>添加植物</Text>
+              <Text style={styles.emptyAddButtonText}>添加花盆</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -400,7 +438,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
               <View style={styles.plantCard}>
                 <View style={styles.plantImage}>
                   <Icons.Flower2 size={50} color="rgba(255,255,255,0.3)" />
-                  <TouchableOpacity onPress={() => handleDeletePlant(plant.id)} style={styles.deleteButton}
+                  <TouchableOpacity onPress={() => handleDeletePlant(plant)} style={styles.deleteButton}
                     accessibilityRole="button"
                     accessibilityLabel="删除植物">
                     <Icons.X size={16} color="#fff" />
@@ -408,9 +446,27 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
                   <View style={styles.plantImageOverlay}>
                     <Text style={styles.plantNickname} numberOfLines={1}>{safeText(plant.nickname || plant.plant_name, 40)}</Text>
                     <Text style={styles.plantName} numberOfLines={1}>{safeText(plant.plant_name, 60)}</Text>
-                    {plant.location && (
-                      <View style={styles.plantEnvBadge}>
-                        <Text style={styles.plantEnvText}>{environmentLabels[plant.location] || plant.location}</Text>
+                    {(plant.location || plant.device_code) && (
+                      <View style={styles.plantMetaRow}>
+                        {plant.location && (
+                          <View style={styles.plantEnvBadge}>
+                            <Text style={styles.plantEnvText}>{environmentLabels[plant.location] || plant.location}</Text>
+                          </View>
+                        )}
+                        {plant.device_code && (
+                          <TouchableOpacity
+                            onPress={(event) => {
+                              // 阻止整卡跳转，只打开二维码
+                              event.stopPropagation();
+                              setQrPlant(plant);
+                            }}
+                            style={styles.qrChip}
+                            accessibilityRole="button"
+                            accessibilityLabel="查看花盆二维码"
+                          >
+                            <Text style={styles.qrChipText}>二维码</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
                     )}
                   </View>
@@ -594,6 +650,13 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
           </View>
         </View>
       </Modal>
+
+      <DeviceQrModal
+        visible={!!qrPlant}
+        code={qrPlant?.device_code || ''}
+        plantName={qrPlant?.plant_name}
+        onClose={() => setQrPlant(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -638,8 +701,11 @@ const styles = StyleSheet.create({
   plantImageOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: spacing.md, backgroundColor: 'rgba(0,0,0,0.5)' },
   plantNickname: { fontSize: 20, fontWeight: 'bold', color: '#fff' },
   plantName: { fontSize: 14, color: 'rgba(255,255,255,0.8)' },
-  plantEnvBadge: { position: 'absolute', right: spacing.md, bottom: spacing.md, backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: 8 },
+  plantMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xs },
+  plantEnvBadge: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: 8, marginRight: spacing.xs },
   plantEnvText: { color: '#fff', fontSize: 12 },
+  qrChip: { backgroundColor: 'rgba(255,255,255,0.24)', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: 8 },
+  qrChipText: { color: '#fff', fontSize: 12, fontWeight: '600' },
   plantInfo: { padding: spacing.md },
   plantStats: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: spacing.md },
   statItem: { alignItems: 'center', padding: spacing.sm, backgroundColor: colors.background, borderRadius: 12, flex: 1, marginHorizontal: spacing.xs },

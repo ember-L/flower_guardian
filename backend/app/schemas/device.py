@@ -1,7 +1,11 @@
 """设备与传感器数据的请求/响应模型"""
 from pydantic import BaseModel, Field, ConfigDict, AliasChoices
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime
+
+from app.schemas.plant import UserPlantResponse
+
+PlantStyle = Literal["fig", "pothos", "snake", "succulent", "flower", "fern"]
 
 
 class ReadingCreate(BaseModel):
@@ -40,6 +44,29 @@ class ReadingResponse(BaseModel):
         from_attributes = True
 
 
+class DeviceClaimRequest(BaseModel):
+    """扫码/手输认领设备：编号必填，签名可选（手输时无签名）"""
+    code: str = Field(..., max_length=64)
+    sig: Optional[str] = Field(None, max_length=16)
+
+
+class PotSetupRequest(BaseModel):
+    """花盆与植物信息保存：名称/位置可空，植物名为空表示清空该盆植物"""
+    name: Optional[str] = Field(None, min_length=1, max_length=64)
+    location: Optional[str] = Field(None, max_length=64)
+    plant_name: str = Field("", max_length=100)
+    plant_style: Optional[PlantStyle] = None
+    image_url: Optional[str] = Field(None, max_length=255)
+
+
+class DeviceQrResponse(BaseModel):
+    """设备二维码内容与当前植物信息"""
+    code: str
+    payload: str
+    plant_name: Optional[str] = None
+    plant_style: Optional[PlantStyle] = None
+
+
 class DeviceResponse(BaseModel):
     """设备列表里的每一项：设备信息 + 最新一条读数 + 是否需要浇水"""
     code: str
@@ -52,9 +79,24 @@ class DeviceResponse(BaseModel):
     latest: Optional[ReadingResponse] = None
     need_water: bool = False
     dry_threshold: float = 30.0
+    plant_style: Optional[PlantStyle] = None
+    online: bool = False
+    has_plant: bool = False
 
     class Config:
         from_attributes = True
+
+
+class DeviceClaimResponse(BaseModel):
+    """认领结果：claimed=False 表示这个花盆此前已经认领过"""
+    device: DeviceResponse
+    claimed: bool
+
+
+class DevicePotResponse(BaseModel):
+    """花盆保存结果：plant 为空表示当前是空盆"""
+    device: DeviceResponse
+    plant: Optional[UserPlantResponse] = None
 
 
 class LatestResponse(BaseModel):

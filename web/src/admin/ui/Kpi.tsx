@@ -3,6 +3,8 @@ import { AdminIcon } from "../icons";
 import { Sparkline } from "../charts/Sparkline";
 import { VIZ } from "../charts/geometry";
 import { CountUp } from "../../shared/components/CountUp";
+import { useAdminData } from "../data/store";
+import { KpiSkeleton } from "./Skeleton";
 
 export type KpiProps = {
   label: string;
@@ -14,12 +16,19 @@ export type KpiProps = {
   spark?: number[];
   sparkColor?: string;
   tone?: string;
+  /** Overrides the store-derived loading state (used by tests and previews). */
+  loading?: boolean;
 };
 
 /**
  * KPI card. Ported from the `kpi()` helper in
  * `legacy/admin/assets/js/views/overview.js`: the value is count-up animated
  * when a numeric `count` is given, the sparkline sits behind the number.
+ *
+ * Until the first sync settles the card shows a placeholder instead of its
+ * value. Reading that state from the store here — rather than taking a prop at
+ * every one of the ~35 call sites — is what keeps "not loaded yet" from being
+ * rendered as "¥0.00" anywhere in the console.
  */
 export function Kpi({
   label,
@@ -31,7 +40,15 @@ export function Kpi({
   spark,
   sparkColor = VIZ.leaf,
   tone,
+  loading,
 }: KpiProps): JSX.Element {
+  const { hydrated } = useAdminData();
+  const pending = loading ?? !hydrated;
+
+  if (pending) {
+    return <KpiSkeleton label={label} icon={icon} meta={typeof meta === "string" ? meta : ""} />;
+  }
+
   return (
     <div className={`kpi${tone ? ` kpi--${tone}` : ""}`}>
       <div className="kpi__top">

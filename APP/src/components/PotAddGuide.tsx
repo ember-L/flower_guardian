@@ -7,16 +7,17 @@ import { EmptyArt } from './PotArt';
 interface PotAddGuideProps {
   visible: boolean;
   onClose: () => void;
+  onScan: () => void;
   onOpenGarden: () => void;
 }
 
 const STEPS = [
-  { title: '给花盆上电', desc: '设备连上家里的 WiFi，指示灯常亮就说明已联网' },
-  { title: '等它自己出现', desc: '首次上报会自动建档，10 秒左右这里就有读数' },
-  { title: '在花园绑定植物', desc: '添加植物、起个名字，卡片就会显示它的状态' },
+  { title: '给花盆上电，LED 双闪', desc: '设备会开启配网热点，等待手机连接' },
+  { title: '用 App 扫花盆上的二维码', desc: '点下方“扫码添加花盆”，对准贴纸上的码即可' },
+  { title: '配网并选择植物', desc: '填好家里的 WiFi，再挑一个喜欢的花盆样式' },
 ];
 
-export function PotAddGuide({ visible, onClose, onOpenGarden }: PotAddGuideProps) {
+export function PotAddGuide({ visible, onClose, onScan, onOpenGarden }: PotAddGuideProps) {
   return (
     <Modal
       visible={visible}
@@ -32,7 +33,7 @@ export function PotAddGuide({ visible, onClose, onOpenGarden }: PotAddGuideProps
           <View style={styles.head}>
             <View style={styles.headText}>
               <Text style={styles.title}>添加你的第一盆</Text>
-              <Text style={styles.subtitle}>按下面三步操作，花盆会自动出现在首页</Text>
+              <Text style={styles.subtitle}>扫码认领花盆，按下面三步完成设置</Text>
             </View>
             <EmptyArt width={70} />
           </View>
@@ -50,16 +51,25 @@ export function PotAddGuide({ visible, onClose, onOpenGarden }: PotAddGuideProps
           ))}
 
           <Pressable
-            onPress={onOpenGarden}
+            onPress={onScan}
             accessibilityRole="button"
-            accessibilityLabel="去花园添加植物"
+            accessibilityLabel="扫码添加花盆"
             style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
           >
-            <Text style={styles.ctaText}>去花园添加植物</Text>
+            <Text style={styles.ctaText}>扫码添加花盆</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenGarden}
+            accessibilityRole="button"
+            accessibilityLabel="先看看花园"
+            style={({ pressed }) => [styles.secondary, pressed && styles.secondaryPressed]}
+          >
+            <Text style={styles.secondaryText}>先看看花园</Text>
           </Pressable>
 
           <Pressable onPress={onClose} accessibilityRole="button" style={styles.later}>
-            <Text style={styles.laterText}>稍后再说</Text>
+            <Text style={styles.laterText}>暂不添加</Text>
           </Pressable>
         </Pressable>
       </Pressable>
@@ -158,6 +168,24 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#ffffff',
+  },
+  secondary: {
+    marginTop: 10,
+    height: 48,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  secondaryPressed: {
+    backgroundColor: colors.divider,
+  },
+  secondaryText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.text,
   },
   later: {
     alignSelf: 'center',

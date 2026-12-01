@@ -4,13 +4,42 @@ import { AdminIcon } from "../icons";
 import { useAdminData } from "../data/store";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { Kpi } from "../ui/Kpi";
 import { ProductForm } from "../ui/ProductForm";
 import type { ProductFormValue } from "../ui/ProductForm";
+import { ImagePreview } from "../../shared/components/ImagePreview";
 import { Modal } from "../../shared/components/Modal";
 import { Pager } from "../../shared/components/Pager";
+import { mediaUrl } from "../data/api";
 import { dateTime, money, num, PRODUCT_STATUS } from "../data/util";
 import type { Product } from "../data/types";
+
+/* Live rows carry `/static/products/<slug>.jpg`, served by the API origin; a
+   relative path would 404 against the console origin, so resolve it through
+   `mediaUrl()`. A broken URL falls back to the first character instead of
+   leaving an empty cell. */
+function ProductThumb({ product, onZoom }: { product: Product; onZoom: (src: string, product: Product) => void }): JSX.Element {
+  const [failed, setFailed] = useState(false);
+  const src = mediaUrl(product.image_url);
+  if (!src || failed) {
+    return <span className="thumb-fallback">{product.name.slice(0, 1)}</span>;
+  }
+  return (
+    <button
+      className="thumb-btn"
+      type="button"
+      aria-label={`放大查看 ${product.name} 的图片`}
+      title="放大查看"
+      onClick={() => onZoom(src, product)}
+    >
+      <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+      <span className="thumb-btn__hint" aria-hidden="true">
+        <AdminIcon name="eye" size={13} />
+      </span>
+    </button>
+  );
+}
 
 /* The list state survives a route change, like the legacy module variables. */
 let query = "";
@@ -19,11 +48,12 @@ let page = 1;
 const PAGE_SIZE = 8;
 
 export function Products(): JSX.Element {
-  const { data, toast, saveProduct, removeProduct } = useAdminData();
+  const { data, toast, saveProduct, removeProduct, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [editing, setEditing] = useState<Product | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleting, setDeleting] = useState<Product | null>(null);
+  const [zoomed, setZoomed] = useState<{ src: string; product: Product } | null>(null);
 
   const active = data.products.filter((p) => p.status === "active").length;
   const lowStock = data.products.filter((p) => p.stock <= 20).length;
@@ -123,7 +153,7 @@ export function Products(): JSX.Element {
                 }}
               >
                 {label}
-                <span className="chip__count">{count}</span>
+                <span className="chip__count">{hydrated ? count : "–"}</span>
               </button>
             ))}
           </div>
@@ -152,18 +182,10 @@ export function Products(): JSX.Element {
                       <tr key={product.id}>
                         <td>
                           <div className="cell-main">
-                            {product.image_url ? (
-                              <img
-                                src={product.image_url}
-                                alt=""
-                                loading="lazy"
-                                onError={(event) => {
-                                  event.currentTarget.style.display = "none";
-                                }}
-                              />
-                            ) : (
-                              <span className="thumb-fallback">{product.name.slice(0, 1)}</span>
-                            )}
+                            <ProductThumb
+                              product={product}
+                              onZoom={(src, product) => setZoomed({ src, product })}
+                            />
                             <span>
                               <b>{product.name}</b>
                               <small>#{product.id}</small>
@@ -229,6 +251,8 @@ export function Products(): JSX.Element {
                 </tbody>
               </table>
             </div>
+          ) : !hydrated ? (
+            <ListSkeleton rows={6} leading={false} />
           ) : (
             <EmptyState icon="box" title="没有匹配的商品" size={30}>
               换一个关键词，或切换状态筛选。
@@ -310,6 +334,14 @@ export function Products(): JSX.Element {
           确定删除「{deleting?.name}」？历史订单里的商品名称与金额不会受影响。
         </p>
       </Modal>
+
+      <ImagePreview
+        open={Boolean(zoomed)}
+        src={zoomed?.src ?? null}
+        alt={zoomed ? `${zoomed.product.name} 的商品图片` : ""}
+        caption={zoomed ? `${zoomed.product.name} · #${zoomed.product.id}` : ""}
+        onClose={() => setZoomed(null)}
+      />
     </>
   );
 }

@@ -28,11 +28,12 @@ class Device(Base):
     id = Column(Integer, primary_key=True, index=True)
     code = Column(String(64), unique=True, index=True, nullable=False)  # 设备编号 FG-ESP32-001
     name = Column(String(64), default="未命名设备")
-    plant_name = Column(String(64), default="")          # 这盆花叫什么
+    plant_name = Column(String(100), default="")         # 这盆花叫什么（API 上限 100，历史库由 main.py 启动迁移放宽）
     location = Column(String(100), default="")           # 摆放位置（阳台/客厅…）
     firmware = Column(String(32), default="")            # 固件版本
     ip_address = Column(String(32), default="")          # 设备局域网 IP
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)  # 归属用户（可后续绑定）
+    plant_style = Column(String(16), nullable=True)  # 植物样式: fig/pothos/snake/succulent/flower/fern；空表示老数据或空盆
     last_seen = Column(DateTime, default=datetime.utcnow)
     created_at = Column(DateTime, default=datetime.utcnow)
 

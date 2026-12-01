@@ -7,6 +7,7 @@ export type RouteKey =
   | "stats"
   | "devices"
   | "deviceDetail"
+  | "deviceFlash"
   | "alerts"
   | "products"
   | "orders"
@@ -25,6 +26,7 @@ export const ROUTES: Record<RouteKey, RouteMeta> = {
   stats: { title: "数据统计", group: "工作台", iconName: "chart" },
   devices: { title: "花盆设备", group: "传感器", iconName: "cpu" },
   deviceDetail: { title: "设备详情", group: "传感器", iconName: "cpu" },
+  deviceFlash: { title: "固件烧录", group: "传感器", iconName: "cpu" },
   alerts: { title: "告警记录", group: "传感器", iconName: "bell" },
   products: { title: "商品管理", group: "经营", iconName: "box" },
   orders: { title: "订单管理", group: "经营", iconName: "receipt" },
@@ -39,7 +41,7 @@ export const ROUTES: Record<RouteKey, RouteMeta> = {
 
 export const NAV_GROUPS: { label: string; keys: RouteKey[] }[] = [
   { label: "工作台", keys: ["overview", "stats"] },
-  { label: "传感器", keys: ["devices", "alerts"] },
+  { label: "传感器", keys: ["devices", "deviceFlash", "alerts"] },
   { label: "经营", keys: ["products", "orders", "users", "plants"] },
   { label: "日志", keys: ["emailLogs", "smsLogs"] },
   { label: "系统", keys: ["configGroup", "configYolo", "apiDocs"] },
@@ -57,6 +59,9 @@ export const CONFIG_PAGES: { group: string; label: string; iconName: string }[] 
 
 export const CONFIG_GROUP_KEYS = CONFIG_PAGES.map((page) => page.group);
 
+/** Groups the sidebar renders as a disclosure row (18 entries do not fit 900px). */
+export const COLLAPSIBLE_NAV_GROUPS = new Set(["系统"]);
+
 /** Sidebar-only nav model: the config group expands into per-page entries. */
 export const SIDEBAR_NAV: (
   | { kind: "route"; key: RouteKey }
@@ -65,6 +70,7 @@ export const SIDEBAR_NAV: (
   { kind: "route", key: "overview" },
   { kind: "route", key: "stats" },
   { kind: "route", key: "devices" },
+  { kind: "route", key: "deviceFlash" },
   { kind: "route", key: "alerts" },
   { kind: "route", key: "products" },
   { kind: "route", key: "orders" },
@@ -82,6 +88,8 @@ export function pathForRoute(key: RouteKey): string {
   switch (key) {
     case "deviceDetail":
       return "/devices";
+    case "deviceFlash":
+      return "/devices/flash";
     case "emailLogs":
       return "/logs/email";
     case "smsLogs":
@@ -99,6 +107,7 @@ export function pathForRoute(key: RouteKey): string {
 export function routeKeyFromPath(pathname: string): RouteKey | "login" {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "login") return "login";
+  if (parts[0] === "devices" && parts[1] === "flash") return "deviceFlash";
   if (parts[0] === "devices" && parts[1]) return "deviceDetail";
   if (parts[0] === "logs") return parts[1] === "sms" ? "smsLogs" : "emailLogs";
   if (parts[0] === "config") {

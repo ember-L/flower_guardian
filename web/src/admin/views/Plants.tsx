@@ -3,8 +3,10 @@ import { AdminIcon } from "../icons";
 import { useAdminData } from "../data/store";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { Kpi } from "../ui/Kpi";
 import { PlantForm } from "../ui/PlantForm";
+import { ImagePreview } from "../../shared/components/ImagePreview";
 import { Modal } from "../../shared/components/Modal";
 import { Pager } from "../../shared/components/Pager";
 import { CARE_LEVEL, num } from "../data/util";
@@ -21,22 +23,36 @@ const PAGE_SIZE = 8;
 /* Live rows carry `/static/plants/<name>.jpg`, served by the API origin; demo
    rows carry `/assets/…` and pass through. A broken URL falls back to the
    first character instead of leaving an empty cell. */
-function PlantThumb({ plant }: { plant: Plant }): JSX.Element {
+function PlantThumb({ plant, onZoom }: { plant: Plant; onZoom: (src: string, plant: Plant) => void }): JSX.Element {
   const [failed, setFailed] = useState(false);
   const src = mediaUrl(plant.image_url);
   if (!src || failed) {
     return <span className="thumb-fallback">{plant.name.slice(0, 1)}</span>;
   }
-  return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  return (
+    <button
+      className="thumb-btn"
+      type="button"
+      aria-label={`放大查看 ${plant.name} 的图片`}
+      title="放大查看"
+      onClick={() => onZoom(src, plant)}
+    >
+      <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+      <span className="thumb-btn__hint" aria-hidden="true">
+        <AdminIcon name="eye" size={13} />
+      </span>
+    </button>
+  );
 }
 
 export function Plants(): JSX.Element {
-  const { data, toast, savePlant, removePlant, batchRemove } = useAdminData();
+  const { data, toast, savePlant, removePlant, batchRemove, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [editing, setEditing] = useState<Plant | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleting, setDeleting] = useState<Plant | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [zoomed, setZoomed] = useState<{ src: string; plant: Plant } | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
 
@@ -213,7 +229,10 @@ export function Plants(): JSX.Element {
                         </td>
                         <td>
                           <div className="cell-main">
-                            <PlantThumb plant={plant} />
+                            <PlantThumb
+                              plant={plant}
+                              onZoom={(src, item) => setZoomed({ src, plant: item })}
+                            />
                             <span>
                               <b>{plant.name}</b>
                               <small>
@@ -260,6 +279,8 @@ export function Plants(): JSX.Element {
                 </tbody>
               </table>
             </div>
+          ) : !hydrated ? (
+            <ListSkeleton rows={6} leading={false} />
           ) : (
             <EmptyState icon="leaf" title="没有匹配的植物" size={30}>
               换一个关键词或筛选条件。
@@ -373,6 +394,14 @@ export function Plants(): JSX.Element {
           选中的 {selected.size} 个植物条目会被永久删除（含关联展示），此操作不可撤销。
         </p>
       </Modal>
+
+      <ImagePreview
+        open={Boolean(zoomed)}
+        src={zoomed?.src ?? null}
+        alt={zoomed ? `${zoomed.plant.name} 的植物图片` : ""}
+        caption={zoomed ? `${zoomed.plant.name} · #${zoomed.plant.id}` : ""}
+        onClose={() => setZoomed(null)}
+      />
     </>
   );
 }

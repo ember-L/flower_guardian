@@ -4,6 +4,7 @@ import { AdminIcon } from "../icons";
 import { useAdminData } from "../data/store";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { Kpi } from "../ui/Kpi";
 import { Modal } from "../../shared/components/Modal";
 import { OrderDetail } from "../ui/OrderDetail";
@@ -18,7 +19,7 @@ let page = 1;
 const PAGE_SIZE = 8;
 
 export function Orders(): JSX.Element {
-  const { data, toast, saveOrder, batchRemove } = useAdminData();
+  const { data, toast, saveOrder, batchRemove, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -126,7 +127,7 @@ export function Orders(): JSX.Element {
             ))}
           </select>
           <span style={{ marginLeft: "auto", color: "var(--muted-2)", fontSize: "11.5px" }}>
-            共 {orders.length} 笔
+            共 {hydrated ? orders.length : "–"} 笔
           </span>
         </div>
         <div id="o-body">
@@ -215,6 +216,8 @@ export function Orders(): JSX.Element {
                 </tbody>
               </table>
             </div>
+          ) : !hydrated ? (
+            <ListSkeleton rows={6} leading={false} />
           ) : (
             <EmptyState icon="receipt" title="没有匹配的订单" size={30}>
               换一个关键词，或把状态切回「全部状态」。

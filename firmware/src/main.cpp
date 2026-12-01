@@ -27,11 +27,19 @@
 
 #include "board_pins.h"
 #include "wifi_config.h"
+#include "wifi_provision.h"
 
-#define FIRMWARE_VERSION "0.4.0"   // v0.4.0：电容式土壤湿度传感器（GPIO2 ADC）替代模拟值
+#define FIRMWARE_VERSION "0.5.0"   // v0.5.0：WiFi/服务器配置存入 NVS，支持 App 配网与 BOOT 长按重置
 
 // LED 引脚统一从"硬件地图" board_pins.h 取，不要在各文件里各写各的
 #define LED_PIN PIN_BUILTIN_LED
+
+// ---------------------------------------------------------------- 配网状态
+// BOOT 按键直接复用 board_pins.h 的 PIN_BOOT_BUTTON（GPIO0），不另写裸数字。
+bool provisioningMode = false;       // setup 成功开启 SoftAP 后置 true
+int wifiFailStreak = 0;              // 连续重连失败次数（2 次就进配网）
+unsigned long bootPressedAt = 0;     // BOOT 按下的起始时刻（0 表示未按）
+bool bootClearLatched = false;       // 已清配置，等松手后重启
 
 // ---------------------------------------------------------------- 状态变量
 bool wifiConnected = false;
@@ -99,12 +107,20 @@ String currentTimeStr() {
  *   "STA clear config failed"，表现就是永远连不上。
  */
 bool connectWiFi(unsigned long timeoutMs = 20000) {
+  // 凭据来自配网模块（NVS 优先，其次 wifi_config.h 的编译期默认值）。
+  // 没有 ssid 就别动 WiFi 状态：白等超时毫无意义，交给上层进配网。
+  const WifiConfig &cfg = provisionConfig();
+  if (cfg.ssid.length() == 0) {
+    Serial.println("未配置 WiFi，进入配网");
+    return false;
+  }
+
   WiFi.disconnect(true);   // 先彻底断开，清理上一次的连接状态
   delay(300);
 
-  Serial.printf("正在连接 WiFi：%s ", WIFI_SSID);
+  Serial.printf("正在连接 WiFi：%s ", cfg.ssid.c_str());
   WiFi.mode(WIFI_STA);                 // 工作站模式（连路由器），不是热点模式
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(cfg.ssid.c_str(), cfg.password.c_str());
 
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) {
@@ -574,11 +590,11 @@ void readSensors(float &soilMoisture, float &soilTemp, float &lightLux,float &ai
     }
   }
     // ---- 空气温湿度：SHT30 真实读数 ----
-  if (readSHT30(airTemp, airHum)) {
+  if (readSHT30(airtemp, airhum)) {
     sht30FailCount = 0;
   } else {
-    airTemp = -100.0f;   // 约定：-100 表示"没读到"，上报时写成 null
-    airHum  = -100.0f;
+    airtemp = -100.0f;   // 约定：-100 表示"没读到"，上报时写成 null
+    airhum  = -100.0f;
     if (++sht30FailCount >= SHT30_FAIL_RESET) {
       sht30Ready = false;
       sht30FailCount = 0;
@@ -595,7 +611,7 @@ int postReading(float soilMoisture, float soilTemp, float lightLux) {
   }
 
   HTTPClient http;
-  String url = "http://" + String(SERVER_HOST) + ":" + String(SERVER_PORT)
+  String url = "http://" + provisionConfig().host + ":" + String(provisionConfig().port)
              + "/api/devices/" + String(DEVICE_CODE) + "/readings";
 
   // 光照可能是 null（传感器没接时），先拼成字符串再塞进 JSON，
@@ -628,8 +644,8 @@ int postReading(float soilMoisture, float soilTemp, float lightLux) {
   } else {
     Serial.printf("上报失败 [%lu] 错误码 %d（%s）\n",
                   ++failCount, code, http.errorToString(code).c_str());
-    Serial.println("  → 若持续失败，检查：① 电脑防火墙是否放行 8001 端口");
-    Serial.println("    ② SERVER_HOST 是否为电脑当前 IP  ③ 手机热点是否开了 AP 隔离");
+    Serial.println("  → 若持续失败，检查：① 电脑防火墙是否放行该端口");
+    Serial.println("    ② 配网的后端地址/端口是否为电脑当前 IP  ③ 手机热点是否开了 AP 隔离");
   }
   http.end();
   return code;
@@ -652,7 +668,32 @@ void setup() {
   Serial.printf("PSRAM    : %.0f MB\n", ESP.getPsramSize() / 1048576.0);
   Serial.printf("CPU 频率 : %u MHz\n", ESP.getCpuFreqMHz());
   Serial.printf("设备编号 : %s\n", DEVICE_CODE);
-  Serial.printf("目标服务器: http://%s:%d\n", SERVER_HOST, SERVER_PORT);
+
+  // ---- 配网配置：NVS 优先，没有则用 wifi_config.h 的编译期默认值 ----
+  provisionConfigLoad();
+  Serial.printf("目标服务器: http://%s:%u\n", provisionConfig().host.c_str(),
+                (unsigned)provisionConfig().port);
+  Serial.printf("配网状态 : %s\n", provisionConfig().provisioned ? "已配置" : "未配置");
+
+  // ---- 启动状态机第一步：App 请求强制配网，或根本没有可用配置 ----
+  // 必须在传感器初始化和 WiFi.onEvent 之前：配网模式不读传感器、不连 STA。
+  if (provisionTakeForceFlag() || !provisionConfig().provisioned) {
+    Serial.println("[provision] entering provisioning mode");
+    if (provisioningBegin()) {
+      provisioningMode = true;
+      return;   // 之后全部交给 loop() 的配网分支
+    }
+    // force_ap 已被 provisionTakeForceFlag() 消费；重启前补回，否则这次强制配网请求会丢。
+    Serial.println("[provision] AP start failed, restarting");
+    provisionMarkForceAp();
+    Serial.flush();
+    delay(100);
+    ESP.restart();
+  }
+
+  // BOOT 按键（GPIO0）用来长按 3 秒重置配网；上拉输入，按下为 LOW。
+  // 不在 setup() 里判断上电时是否按住 BOOT —— ESP32-S3 那样会进 ROM 下载模式。
+  pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
 
   // ---- 传感器体检：启动先扫一遍 I2C 总线，确认 BH1750 在不在 ----
   // 这一步很有用：接错线、地址不对，开机日志立刻就能看出来，不用等到上报才发现
@@ -675,10 +716,22 @@ void setup() {
 
   WiFi.onEvent(onWiFiEvent);   // 注册事件回调（必须在 WiFi.begin 之前）
 
-  // 1. 连 WiFi
-  wifiConnected = connectWiFi();
+  // 1. 连 WiFi：最多 2 次 × 20 秒，两次之间隔 1 秒
+  for (int attempt = 1; attempt <= 2 && !wifiConnected; ++attempt) {
+    wifiConnected = connectWiFi(20000);
+    if (!wifiConnected && attempt < 2) {
+      delay(1000);
+    }
+  }
   if (wifiConnected) {
-    syncTime();   // 2. 校时
+    syncTime();   // 2. 校时（只有连上才有意义）
+  } else {
+    // 两次都失败：保留已保存的凭据，置 force_ap 后重启进 AP 配网
+    Serial.println("[provision] WiFi connect failed twice, entering provisioning mode");
+    provisionMarkForceAp();
+    Serial.flush();
+    delay(100);
+    ESP.restart();
   }
 
   Serial.println("------------------------------------");
@@ -897,8 +950,64 @@ void handleSerialCommands() {
   }
 }
 
+/**
+ * BOOT 长按 3 秒 —— 清空配网配置，松手后重启进入 AP 配网。
+ *
+ * R7：清配置后只置 bootClearLatched，不在这里重启。loop() 每轮看到 latch
+ *     就 delay(20) 后 return，因此按住期间绝不会落进下面的 WiFi 重连分支
+ *     （那时 ssid 已被清空，connectWiFi 会白等 15 秒）。松手才重启。
+ */
+void handleProvisionButton() {
+  int level = digitalRead(PIN_BOOT_BUTTON);
+
+  if (bootClearLatched) {
+    if (level == HIGH) {          // 松手：重启进配网
+      Serial.println("[provision] BOOT released, restarting");
+      delay(50);
+      ESP.restart();
+    }
+    return;                        // 还按着：什么也不做
+  }
+
+  if (level == LOW) {
+    if (bootPressedAt == 0) {
+      bootPressedAt = millis();
+    }
+    if (millis() - bootPressedAt >= 3000) {
+      provisionConfigClear();
+      Serial.println("[provision] config cleared by BOOT");
+      bootClearLatched = true;
+    }
+  } else {
+    bootPressedAt = 0;             // 没到 3 秒就松开：重新计时
+  }
+}
+
 void loop() {
   handleSerialCommands();   // 随时可以在串口监视器里敲命令调试
+
+  // ---- 0. 配网模式：只处理 HTTP 与状态灯，不读传感器、不上报 ----
+  if (provisioningMode || provisioningActive()) {
+    provisioningLoop();
+    delay(2);   // 让出 CPU，避免配网模式 100% 忙等（不影响 provisioningLoop 内的重启计时）
+    return;
+  }
+
+  // ---- 0.5 BOOT 长按重置配网（配网模式已在上面的 return 拦住）----
+  handleProvisionButton();
+  if (bootClearLatched) {
+    delay(20);   // R7：BOOT 仍按住，等松手重启，别掉进下面的 WiFi 重连
+    return;
+  }
+
+  // 已连上就同步状态并清零失败计数：connectWiFi 超时、但随后在 delay(15000) 期间
+  // 关联成功的场景下，下一轮会直接走到这里；若不在这里清零，残留的 1 次失败会让
+  // 之后任意一次偶发断开直接重启进配网。
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiConnected = true;
+    wifiFailStreak = 0;
+  }
+
   if (WiFi.status() != WL_CONNECTED) {
     if (wifiConnected) {
       Serial.println("!! WiFi 断开，准备重连");
@@ -906,7 +1015,15 @@ void loop() {
     }
     wifiConnected = connectWiFi(15000);
     if (!wifiConnected) {
-      // 连不上：LED 急促闪两下，然后等待下一轮（等 15 秒，不是死循环猛试）
+      // 连续 2 次都连不上：大概率换了路由器/密码，置 force_ap 重启进配网
+      if (++wifiFailStreak >= 2) {
+        Serial.println("[provision] WiFi reconnect failed twice, entering provisioning mode");
+        provisionMarkForceAp();
+        Serial.flush();
+        delay(100);
+        ESP.restart();
+      }
+      // 第 1 次失败：LED 急促闪两下，然后等待下一轮（等 15 秒，不是死循环猛试）
       for (int i = 0; i < 2; i++) {
         digitalWrite(LED_PIN, HIGH);
         delay(120);
@@ -916,6 +1033,7 @@ void loop() {
       delay(15000);
       return;
     }
+    wifiFailStreak = 0;   // 连上了就清零，避免历史失败累计
   }
 
   // ---- 1.5 传感器热插拔：没找到 BH1750 就隔 10 秒再找一次 ----
@@ -927,7 +1045,8 @@ void loop() {
     lastReportTime = millis();
 
     float soilMoisture, soilTemp, lightLux;
-    readSensors(soilMoisture, soilTemp, lightLux);
+    float airtemp, airhum;   // R8：readSensors 的空气温湿度出参（SHT30）
+    readSensors(soilMoisture, soilTemp, lightLux, airtemp, airhum);
 
     // 串口实时打印一次完整读数（调试/答辩演示时看这个最直观）
     // 注意：这里必须先把结果存进 String 变量再取 c_str()。

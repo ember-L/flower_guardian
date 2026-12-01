@@ -9,6 +9,7 @@ import { HBarChart } from "../charts/HBarChart";
 import { TrendChart } from "../charts/TrendChart";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ChartSkeleton, ListSkeleton } from "../ui/SkeletonBlocks";
 import { Kpi } from "../ui/Kpi";
 import { addDays, compactMoney, dayKey, downloadCsv, money, num, pad, toCsv } from "../data/util";
 import type { AdminData, OrderStatus } from "../data/types";
@@ -166,7 +167,7 @@ function rank(data: AdminData, from: string, to: string) {
 }
 
 export function Stats(): JSX.Element {
-  const { data, toast } = useAdminData();
+  const { data, toast, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [startInput, setStartInput] = useState(start);
   const [endInput, setEndInput] = useState(end);
@@ -374,7 +375,9 @@ export function Stats(): JSX.Element {
           </div>
         </div>
         <div className="card__body">
-          {range.labels.length ? (
+          {!hydrated ? (
+            <ChartSkeleton height={240} />
+          ) : range.labels.length ? (
             <TrendChart
               labels={range.labels}
               series={[
@@ -398,7 +401,7 @@ export function Stats(): JSX.Element {
           ) : (
             <EmptyState icon="chart" title="区间内没有订单" />
           )}
-          <div className="chart__legend">
+          <div className="chart__legend" hidden={!hydrated}>
             <span>
               <i />
               销售额
@@ -409,7 +412,10 @@ export function Stats(): JSX.Element {
             </span>
             <span>订单数 {num(range.order_count)} 笔</span>
           </div>
-          <div style={{ marginTop: "16px", borderTop: "1px solid var(--line)", paddingTop: "14px" }}>
+          <div
+            hidden={!hydrated}
+            style={{ marginTop: "16px", borderTop: "1px solid var(--line)", paddingTop: "14px" }}
+          >
             <div className="fieldset-title">订单数</div>
             {range.labels.length ? (
               <BarChart
@@ -435,11 +441,13 @@ export function Stats(): JSX.Element {
               <p>仅统计已完成与已发货订单 · 按销量降序</p>
             </div>
             <div className="card__actions">
-              <Badge plain>{ranking.length} 个商品</Badge>
+              <Badge plain>{hydrated ? `${ranking.length} 个商品` : "读取中"}</Badge>
             </div>
           </div>
           <div className="card__body">
-            {ranking.length ? (
+            {!hydrated ? (
+              <ListSkeleton rows={5} leading={false} />
+            ) : ranking.length ? (
               <>
                 <HBarChart
                   items={ranking.map((row, i) => ({
@@ -529,7 +537,9 @@ export function Stats(): JSX.Element {
             </div>
           </div>
           <div className="card__body">
-            {range.order_count ? (
+            {!hydrated ? (
+              <ChartSkeleton height={196} bars={8} />
+            ) : range.order_count ? (
               <BarChart
                 labels={range.hours.map((_, hour) => String(hour))}
                 values={range.hours}
@@ -563,7 +573,9 @@ export function Stats(): JSX.Element {
             </div>
           </div>
           <div className="card__body">
-            {statusItems.length ? (
+            {!hydrated ? (
+              <ChartSkeleton height={200} bars={6} />
+            ) : statusItems.length ? (
               <>
                 <DonutChart
                   items={statusItems}

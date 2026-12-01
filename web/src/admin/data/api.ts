@@ -9,6 +9,8 @@
  */
 
 import type {
+  AdminDeviceQr,
+  AdminFirmware,
   AdminUser,
   Alert,
   ConfigGroup,
@@ -117,6 +119,19 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
   }
+}
+
+/* Non-JSON endpoints (firmware binaries, QR sheet HTML) parse `detail`
+   themselves; keep the same message shape as `request()`. */
+async function errorFromResponse(res: Response, fallback: string): Promise<ApiError> {
+  const data = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+  const detail = data?.detail;
+  const message = Array.isArray(detail)
+    ? detail.map((d) => (d as { msg?: string }).msg).join("；")
+    : typeof detail === "string" && detail
+      ? detail
+      : fallback;
+  return new ApiError(message, res.status);
 }
 
 type RequestOptions = {
@@ -251,6 +266,48 @@ export const api = {
   sensorsOverview: (): Promise<unknown> => request<unknown>("/api/admin/devices/overview"),
   deleteDevice: (code: string): Promise<null> =>
     request<null>(`/api/admin/devices/${encodeURIComponent(code)}`, { method: "DELETE" }),
+
+  /* ── 固件烧录 / 设备二维码（二进制与 HTML 走独立 fetch）── */
+  firmware: (): Promise<{ items: AdminFirmware[] }> =>
+    request<{ items: AdminFirmware[] }>("/api/admin/firmware"),
+  deviceQr: (code: string): Promise<AdminDeviceQr> =>
+    request<AdminDeviceQr>(`/api/admin/devices/${encodeURIComponent(code)}/qr`),
+  /* 固件二进制：60s 超时，sha256 从 X-Firmware-Sha256 响应头带到烧录校验。 */
+  downloadFirmware: async (version: string): Promise<{ blob: Blob; sha256: string }> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60_000);
+    const headers: Record<string, string> = {};
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    try {
+      const res = await fetch(
+        `${apiBase()}/api/admin/firmware/${encodeURIComponent(version)}/download`,
+        { headers, signal: controller.signal },
+      );
+      if (!res.ok) throw await errorFromResponse(res, `固件下载失败（${res.status}）`);
+      return { blob: await res.blob(), sha256: res.headers.get("X-Firmware-Sha256") || "" };
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new ApiError("固件下载超时，请重试", 0);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+  /* 二维码贴纸：POST 编号数组，后端回 text/html。 */
+  qrSheet: async (codes: string[]): Promise<Blob> => {
+    const headers: Record<string, string> = { Accept: "text/html", "Content-Type": "application/json" };
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${apiBase()}/api/admin/qr-sheet`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ codes }),
+    });
+    if (!res.ok) throw await errorFromResponse(res, `二维码生成失败（${res.status}）`);
+    return res.blob();
+  },
 
   /* ── 批量删除（POST /api/admin/{plants|users|orders}/batch-delete）── */
   batchDelete: (kind: "plants" | "users" | "orders", ids: number[]): Promise<{ deleted: number }> =>

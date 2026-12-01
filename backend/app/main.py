@@ -71,8 +71,9 @@ with engine.connect() as conn:
 # 设备管理模块：create_all 不会为已有表补列，这里为 devices 表逐列补齐（PostgreSQL）
 # 阈值/标定/启停列；device_alerts 是新表，由上面 create_all 直接建出
 _DEVICE_COLUMNS = [
-    ("plant_name", "VARCHAR(64) DEFAULT ''"),
+    ("plant_name", "VARCHAR(100) DEFAULT ''"),
     ("user_id", "INTEGER REFERENCES users(id)"),
+    ("plant_style", "VARCHAR(16)"),
     ("report_interval", "INTEGER DEFAULT 10"),
     ("enabled", "BOOLEAN DEFAULT TRUE"),
     ("moisture_min", "FLOAT DEFAULT 35.0"),
@@ -99,6 +100,36 @@ try:
     logger.info("devices 表阈值/标定列已就绪")
 except Exception as e:
     logger.warning(f"devices 表列迁移失败（新库首次 create_all 后列已存在）: {e}")
+
+# 花盆二维码模块：user_plants 增加 device_code 列与唯一索引
+# （一台设备最多关联一条 UserPlant；老库需补列，新库 create_all 已建好）
+try:
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE user_plants ADD COLUMN IF NOT EXISTS device_code VARCHAR(64)"))
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_user_plants_device_code ON user_plants (device_code)"))
+    logger.info("user_plants 表 device_code 列与唯一索引已就绪")
+except Exception as e:
+    logger.warning(f"user_plants 表迁移失败（新库首次 create_all 后列已存在）: {e}")
+
+# 列宽迁移：历史库按旧模型建表，devices.plant_name 是 VARCHAR(64)、
+# user_plants.nickname/location 是 VARCHAR(50)，而 API 允许 100/64/64。
+# 写入超长值会触发 PostgreSQL StringDataRightTruncation（接口 500），
+# 因此启动时把列放宽。SQLite 不限制 VARCHAR 长度，直接跳过。
+# ALTER COLUMN 没有 IF EXISTS 语法（PG 不支持），故逐条独立事务执行并逐条容错。
+if engine.dialect.name == "postgresql":
+    for _table, _column, _length in (
+        ("devices", "plant_name", 100),
+        ("user_plants", "nickname", 64),
+        ("user_plants", "location", 64),
+    ):
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(
+                    f"ALTER TABLE {_table} ALTER COLUMN {_column} TYPE VARCHAR({_length})"
+                ))
+        except Exception as e:
+            logger.warning(f"列宽迁移失败 {_table}.{_column}: {e}")
+    logger.info("列宽迁移已就绪")
 
 # verificationpurpose 为 PG 原生 ENUM，新增枚举值需 ALTER TYPE（autocommit 下执行）
 try:

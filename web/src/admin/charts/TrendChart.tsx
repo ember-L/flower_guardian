@@ -33,6 +33,9 @@ export type TrendChartProps = {
   xTickCount?: number;
   smooth?: boolean;
   area?: boolean;
+  /** Renders the "no data" plate instead of an axis over an empty series. */
+  empty?: boolean;
+  emptyLabel?: string;
 };
 
 let uid = 0;
@@ -62,6 +65,8 @@ export function TrendChart({
   xTickCount = 6,
   smooth = true,
   area = true,
+  empty = false,
+  emptyLabel = "区间内没有数据",
 }: TrendChartProps): JSX.Element {
   const compact = useCompact();
   const W = compact ? 380 : 720;
@@ -91,6 +96,16 @@ export function TrendChart({
   const ticks = niceTicks(domainMin, domainMax, yTicks);
   const min = Math.min(...ticks);
   const max = Math.max(...ticks);
+  /* A narrow domain (0 → 1 on an all-zero series) yields ticks 0 / 0.5 / 1,
+     which a whole-number formatter rounds to "0 / 1 / 1". Drop a tick when its
+     *label* repeats the previous one — the grid line stays, the duplicate text
+     does not. */
+  const axisTicks = ticks.reduce<{ value: number; text: string }[]>((rows, tick) => {
+    const text = formatValue(tick, format);
+    if (rows.length && rows[rows.length - 1].text === text) return rows;
+    rows.push({ value: tick, text });
+    return rows;
+  }, []);
   const y = (v: number): number => scale(v, min, max, pad.t + ih, pad.t);
   const x = (i: number): number => scale(i, 0, Math.max(1, labels.length - 1), pad.l, pad.l + iw);
 
@@ -160,6 +175,19 @@ export function TrendChart({
           return { name: s.label, color: s.color, text };
         });
 
+  /* An all-zero series still gets an axis (0 / 0.5 / 1), which reads as "we
+     measured something and it was zero" — worse than admitting there is
+     nothing to plot. Callers pass `empty` once the first sync has settled. */
+  if (empty) {
+    return (
+      <div className={`chart${compact ? " is-compact" : ""}`} ref={boxRef}>
+        <div className="chart-empty" style={{ height: H }} role="img" aria-label={ariaLabel}>
+          <span>{emptyLabel}</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`chart${compact ? " is-compact" : ""}`} ref={boxRef}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} ref={svgRef}>
@@ -201,17 +229,17 @@ export function TrendChart({
           </>
         ) : null}
 
-        {ticks.map((tick) => (
-          <g key={`tick-${tick}`}>
+        {axisTicks.map((tick) => (
+          <g key={`tick-${tick.value}`}>
             <line
               className="chart__grid"
               x1={pad.l}
-              y1={y(tick).toFixed(1)}
+              y1={y(tick.value).toFixed(1)}
               x2={(pad.l + iw).toFixed(1)}
-              y2={y(tick).toFixed(1)}
+              y2={y(tick.value).toFixed(1)}
             />
-            <text className="chart__axis" x={pad.l - 8} y={(y(tick) + 3).toFixed(1)} textAnchor="end">
-              {formatValue(tick, format)}
+            <text className="chart__axis" x={pad.l - 8} y={(y(tick.value) + 3).toFixed(1)} textAnchor="end">
+              {tick.text}
             </text>
           </g>
         ))}

@@ -298,6 +298,7 @@ export const Icons = {
   CloudRain: (props: Omit<LucideProps, 'name'>) => <Icon name="cloud-rain" {...props} />,
   Snowflake: (props: Omit<LucideProps, 'name'>) => <Icon name="snowflake" {...props} />,
   Plus: (props: Omit<LucideProps, 'name'>) => <Icon name="plus" {...props} />,
+  Minus: (props: Omit<LucideProps, 'name'>) => <Icon name="minus" {...props} />,
   X: (props: Omit<LucideProps, 'name'>) => <Icon name="x" {...props} />,
   Check: (props: Omit<LucideProps, 'name'>) => <Icon name="check" {...props} />,
   BellOff: (props: Omit<LucideProps, 'name'>) => <Icon name="bell-off" {...props} />,

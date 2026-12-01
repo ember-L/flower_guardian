@@ -1,6 +1,8 @@
-from pydantic_settings import BaseSettings
-from typing import Optional
+import logging
 import os
+from typing import Optional
+
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
@@ -29,3 +31,10 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# 默认密钥只用于开发/测试：它写在公开仓库里，任何人都能据此伪造设备二维码签名。
+# 这里只告警不抛异常，避免破坏本地开发与测试启动；正式部署必须设置 SECRET_KEY。
+if settings.SECRET_KEY == "secret-key-change-in-production":
+    logging.getLogger(__name__).warning(
+        "SECRET_KEY 仍是默认值，二维码签名可被伪造；请在生产环境设置 SECRET_KEY"
+    )

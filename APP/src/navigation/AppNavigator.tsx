@@ -1,6 +1,6 @@
 // 导航配置 - 支持子页面跳转
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, Platform, TouchableOpacity, Text } from 'react-native';
+import { View, StyleSheet, Platform, TouchableOpacity, Text, BackHandler } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { colors, spacing } from '../constants/theme';
@@ -35,11 +35,13 @@ import { KnowledgeScreen } from '../screens/KnowledgeScreen';
 import { KnowledgeDetailScreen } from '../screens/KnowledgeDetailScreen';
 import { PlantDetailScreen } from '../screens/PlantDetailScreen';
 import { NotificationScreen } from '../screens/NotificationScreen';
+import { PotScanScreen } from '../screens/PotScanScreen';
+import { PotSetupScreen } from '../screens/PotSetupScreen';
 import { getCurrentUser, isAuthenticated, logout as authLogout, checkAuthStatus } from '../services/auth';
 import { SwipeBackWrapper } from '../components/SwipeBackWrapper';
 
 export type TabName = 'Identify' | 'Garden' | 'Encyclopedia' | 'Store' | 'Profile';
-export type SubPageName = 'Diagnosis' | 'Recommendation' | 'Reminder' | 'EncyclopediaDetail' | 'Diary' | 'StoreDetail' | 'Cart' | 'Checkout' | 'Orders' | 'OrderDetail' | 'DiagnosisHistory' | 'DiagnosisDetail' | 'Login' | 'Register' | 'ForgotPassword' | 'WriteDiary' | 'DiaryDetail' | 'GrowthCurve' | 'Address' | 'AddressEdit' | 'EmailVerify' | 'ConsultationList' | 'Consultation' | 'Knowledge' | 'KnowledgeDetail' | 'PlantDetail' | 'Notification' | null;
+export type SubPageName = 'Diagnosis' | 'Recommendation' | 'Reminder' | 'EncyclopediaDetail' | 'Diary' | 'StoreDetail' | 'Cart' | 'Checkout' | 'Orders' | 'OrderDetail' | 'DiagnosisHistory' | 'DiagnosisDetail' | 'Login' | 'Register' | 'ForgotPassword' | 'WriteDiary' | 'DiaryDetail' | 'GrowthCurve' | 'Address' | 'AddressEdit' | 'EmailVerify' | 'ConsultationList' | 'Consultation' | 'Knowledge' | 'KnowledgeDetail' | 'PlantDetail' | 'Notification' | 'PotScan' | 'PotSetup' | null;
 
 interface TabConfig {
   name: TabName;
@@ -183,6 +185,18 @@ export function AppNavigator() {
     }
   };
 
+  // Android 硬件返回：有子页面时先走页面内回退，避免直接退出 App
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!currentSubPage) return false;
+      handleGoBack();
+      return true;
+    });
+    return () => subscription.remove();
+    // handleGoBack 内部只读 ref + setState，这里按子页面/历史变化重新订阅即可
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSubPage, navHistory]);
+
   const renderContent = () => {
     // 渲染子页面
     if (currentSubPage === 'Diagnosis') {
@@ -239,6 +253,12 @@ export function AppNavigator() {
     if (currentSubPage === 'Notification') {
       return <NotificationScreen onGoBack={handleGoBack} onNavigate={handleNavigate} />;
     }
+    if (currentSubPage === 'PotScan') {
+      return <PotScanScreen onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
+    }
+    if (currentSubPage === 'PotSetup') {
+      return <PotSetupScreen route={{ params: navParams || {} }} onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
+    }
     if (currentSubPage === 'Login') {
       return (
         <LoginScreen
@@ -293,7 +313,7 @@ export function AppNavigator() {
     // 渲染主页面
     switch (currentTab) {
       case 'Identify':
-        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
+        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
       case 'Garden':
         return <GardenScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} onLogout={handleLogout} />;
       case 'Encyclopedia':
@@ -303,7 +323,7 @@ export function AppNavigator() {
       case 'Profile':
         return <ProfileScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onLogout={handleLogout} onRequireLogin={() => setCurrentSubPage('Login')} />;
       default:
-        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
+        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
     }
   };
 
@@ -362,6 +382,10 @@ export function AppNavigator() {
           return <PlantDetailScreen route={{ params }} onNavigate={handleNavigate} onTabChange={handleTabChange} />;
         case 'Notification':
           return <NotificationScreen onGoBack={handleGoBack} onNavigate={handleNavigate} />;
+        case 'PotScan':
+          return <PotScanScreen onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
+        case 'PotSetup':
+          return <PotSetupScreen route={{ params: params || {} }} onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
         case 'Login':
           return <LoginScreen onGoBack={handleGoBack} onLoginSuccess={handleLoginSuccess} onSwitchToRegister={() => setCurrentSubPage('Register')} onSwitchToForgotPassword={() => setCurrentSubPage('ForgotPassword')} />;
         case 'Register':
@@ -387,7 +411,7 @@ export function AppNavigator() {
     // 主 Tab 页面
     switch (tab) {
       case 'Identify':
-        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
+        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
       case 'Garden':
         return <GardenScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} onLogout={handleLogout} />;
       case 'Encyclopedia':
@@ -397,7 +421,7 @@ export function AppNavigator() {
       case 'Profile':
         return <ProfileScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onLogout={handleLogout} onRequireLogin={() => setCurrentSubPage('Login')} />;
       default:
-        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
+        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
     }
   };
 

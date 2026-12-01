@@ -5,25 +5,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, spacing } from '../constants/theme';
 import { Icons } from './Icon';
 import { PotArt, PotArtKind } from './PotArt';
-import type { Device } from '../services/deviceService';
+import { STYLE_KINDS } from '../utils/potStyle';
+import type { PotTone, PotView } from '../utils/potView';
 
-export type PotTone = 'ok' | 'warn' | 'off';
-
-// 卡片需要的展示数据，和后端字段解耦
-export interface PotView {
-  key: string;
-  kind: PotArtKind;
-  plantName: string;
-  nickname: string;
-  room: string;
-  status: string;
-  tone: PotTone;
-  moisture: string;
-  soilTemp: string;
-  light: string;
-  updated: string;
-  online: boolean;
-}
+// 展示数据与样式映射来自纯函数，首页与测试共用同一套规则
+export { kindFor, normalizeStyle } from '../utils/potStyle';
+export { potViewFromDevice } from '../utils/potView';
+export type { PotView, PotTone } from '../utils/potView';
 
 const ART_W = 200;
 const ART_H = Math.round(ART_W * (268 / 196));
@@ -32,6 +20,9 @@ const POT_ACCENT: Record<PotArtKind, string> = {
   fig: '#C57A55',
   pothos: '#D9D4C7',
   snake: '#9AA894',
+  succulent: '#B9AE96',
+  flower: '#D98F7A',
+  fern: '#8FA08A',
   empty: '#B9A99A',
 };
 
@@ -39,6 +30,9 @@ const POT_NAME: Record<PotArtKind, string> = {
   fig: '陶盆',
   pothos: '白瓷盆',
   snake: '灰陶盆',
+  succulent: '粗陶盆',
+  flower: '粉陶盆',
+  fern: '青灰盆',
   empty: '空盆',
 };
 
@@ -48,66 +42,9 @@ const TONE_COLOR: Record<PotTone, string> = {
   off: colors['text-tertiary'],
 };
 
-const KINDS: PotArtKind[] = ['fig', 'pothos', 'snake'];
+const KINDS: PotArtKind[] = STYLE_KINDS;
 
-function kindFor(name: string, index: number): PotArtKind {
-  if (name.indexOf('琴叶') >= 0 || name.indexOf('橡皮') >= 0) return 'fig';
-  if (name.indexOf('绿萝') >= 0) return 'pothos';
-  if (name.indexOf('虎尾') >= 0 || name.indexOf('虎皮') >= 0 || name.indexOf('兰') >= 0) return 'snake';
-  return KINDS[index % KINDS.length];
-}
-
-function fmtPercent(value?: number | null): string {
-  if (value === null || value === undefined) return '--';
-  return Math.round(value) + '%';
-}
-
-function fmtTemp(value?: number | null): string {
-  if (value === null || value === undefined) return '--';
-  return Number(value).toFixed(1) + '℃';
-}
-
-function fmtLux(value?: number | null): string {
-  if (value === null || value === undefined) return '--';
-  if (value >= 1000) return (value / 1000).toFixed(1) + 'k';
-  return String(Math.round(value));
-}
-
-function fmtAgo(minutes: number | null): string {
-  if (minutes === null) return '暂无数据';
-  if (minutes <= 0) return '刚刚更新';
-  if (minutes < 60) return minutes + ' 分钟前';
-  if (minutes < 1440) return Math.floor(minutes / 60) + ' 小时前';
-  return Math.floor(minutes / 1440) + ' 天前';
-}
-
-// 全部换算成卡片文案，判断在线与缺水状态
-export function potViewFromDevice(device: Device, index: number): PotView {
-  const plantName = (device.plant_name || device.name || '未命名植物').trim();
-  const kind = kindFor(plantName + ' ' + (device.name || ''), index);
-  const reading = device.latest || null;
-  const seen = device.last_seen ? new Date(device.last_seen).getTime() : 0;
-  const minutes = seen ? Math.max(0, Math.round((Date.now() - seen) / 60000)) : null;
-  const online = minutes !== null && minutes < 5;
-  const tone: PotTone = device.need_water ? 'warn' : online ? 'ok' : 'off';
-
-  return {
-    key: device.code,
-    kind,
-    plantName,
-    nickname: (device.name || device.code).trim(),
-    room: (device.location || '未设置位置').trim(),
-    status: device.need_water ? '该浇水了' : online ? '状态良好' : '设备离线',
-    tone,
-    moisture: fmtPercent(reading ? reading.soil_moisture : null),
-    soilTemp: fmtTemp(reading ? reading.soil_temp : null),
-    light: fmtLux(reading ? reading.light_lux : null),
-    updated: fmtAgo(minutes),
-    online,
-  };
-}
-
-// 未连接设备时的演示花盆，保证首页形态完整
+// 未连接设备时的演示花盆，覆盖六类植物轮廓
 export const DEMO_POTS: PotView[] = [
   {
     key: 'demo-fig',
@@ -148,6 +85,48 @@ export const DEMO_POTS: PotView[] = [
     moisture: '55%',
     soilTemp: '20.8℃',
     light: '3.4k',
+    updated: '演示数据',
+    online: false,
+  },
+  {
+    key: 'demo-succulent',
+    kind: 'succulent',
+    plantName: '多肉桃蛋',
+    nickname: '桃蛋',
+    room: '书房窗台',
+    status: '状态良好',
+    tone: 'ok',
+    moisture: '18%',
+    soilTemp: '21.6℃',
+    light: '12.4k',
+    updated: '演示数据',
+    online: false,
+  },
+  {
+    key: 'demo-flower',
+    kind: 'flower',
+    plantName: '月季',
+    nickname: '小月',
+    room: '南阳台',
+    status: '该浇水了',
+    tone: 'warn',
+    moisture: '34%',
+    soilTemp: '23.2℃',
+    light: '18.9k',
+    updated: '演示数据',
+    online: false,
+  },
+  {
+    key: 'demo-fern',
+    kind: 'fern',
+    plantName: '铁线蕨',
+    nickname: '小蕨',
+    room: '北窗台',
+    status: '状态良好',
+    tone: 'ok',
+    moisture: '61%',
+    soilTemp: '20.2℃',
+    light: '2.8k',
     updated: '演示数据',
     online: false,
   },

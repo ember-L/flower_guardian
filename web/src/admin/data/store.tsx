@@ -42,6 +42,12 @@ export type AdminDataValue = {
   data: AdminData;
   lastSync: number;
   syncing: boolean;
+  /**
+   * False until the first `loadLive()` settles. Views use it to tell "we have
+   * not loaded yet" apart from "the backend really has zero rows" — both used
+   * to render as an identical ¥0.00 dashboard.
+   */
+  hydrated: boolean;
   toasts: ToastItem[];
   toast: (message: string, tone?: ToastTone) => void;
   dismissToast: (id: number) => void;
@@ -225,6 +231,7 @@ export function useAdminDataStore(): AdminDataValue {
   const [admin, setAdmin] = useState<AdminUser>(EMPTY_ADMIN);
   const [lastSync, setLastSync] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timers = useRef<number[]>([]);
 
@@ -258,6 +265,7 @@ export function useAdminDataStore(): AdminDataValue {
     setData(EMPTY_DATA);
     setAdmin(EMPTY_ADMIN);
     setLastSync(0);
+    setHydrated(false);
   }, []);
 
   const loadLive = useCallback(async () => {
@@ -297,6 +305,7 @@ export function useAdminDataStore(): AdminDataValue {
       });
       setSignedIn(true);
       setLastSync(Date.now());
+      setHydrated(true);
       return true;
     } catch (error) {
       if (isAuthError(error)) signOut();
@@ -459,6 +468,7 @@ export function useAdminDataStore(): AdminDataValue {
       data,
       lastSync,
       syncing,
+      hydrated,
       toasts,
       toast,
       dismissToast,
@@ -483,6 +493,7 @@ export function useAdminDataStore(): AdminDataValue {
       data,
       lastSync,
       syncing,
+      hydrated,
       toasts,
       toast,
       dismissToast,

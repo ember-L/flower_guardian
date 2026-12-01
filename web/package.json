@@ -11,6 +11,7 @@
     "qa": "node qa/run.mjs"
   },
   "dependencies": {
+    "esptool-js": "^0.7.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.0"
@@ -20,6 +21,7 @@
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/w3c-web-serial": "^1.0.9",
     "@vitejs/plugin-react": "^4.3.4",
     "playwright": "^1.65.1",
     "typescript": "^5.7.2",

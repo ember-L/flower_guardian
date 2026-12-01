@@ -1,23 +1,31 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { AdminIcon } from "../icons";
 import { useAdminData } from "../data/store";
-import { deviceState, moistureHeatmap, sensorSummary } from "../data/selectors";
-import { Heatmap } from "../charts/Heatmap";
-import { Badge } from "../ui/Badge";
+import { deviceState, sensorSummary } from "../data/selectors";
 import { DeviceCard } from "../ui/DeviceCard";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { Kpi } from "../ui/Kpi";
+import { QrSheetModal } from "../components/QrSheetModal";
 import { Modal } from "../../shared/components/Modal";
+import { Pager } from "../../shared/components/Pager";
 
-/* The search box and the status filter survive a route change, like the legacy
-   module-level variables. */
+/* The search box, the status filter and the page survive a route change, like
+   the legacy module-level variables. */
 let query = "";
 let filter: "all" | "online" | "alarm" | "offline" = "all";
+let page = 1;
+
+/* Three cards per row at 1440px, four rows per page. Twenty devices used to be
+   one unbroken wall; paging keeps the first screen scannable. */
+const PAGE_SIZE = 12;
 
 export function Devices(): JSX.Element {
-  const { data, toast, createDevice } = useAdminData();
+  const { data, toast, createDevice, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [creating, setCreating] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
@@ -42,6 +50,13 @@ export function Devices(): JSX.Element {
       .filter(Boolean)
       .some((value) => String(value).toLowerCase().includes(q));
   });
+
+  /* Clamp so a filter change never leaves the user on a page that no longer
+     exists (20 devices → 1 page). */
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  if (page > pageCount) page = pageCount;
+  if (page < 1) page = 1;
+  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const rerender = (): void => setVersion((version) => version + 1);
 
@@ -84,6 +99,19 @@ export function Devices(): JSX.Element {
             <AdminIcon name="refresh" size={15} />
             刷新读数
           </button>
+          <Link className="btn btn--ghost" to="/devices/flash">
+            <AdminIcon name="cpu" size={15} />
+            烧录固件
+          </Link>
+          <button
+            className="btn btn--ghost"
+            type="button"
+            id="dev-qr-sheet"
+            onClick={() => setSheetOpen(true)}
+          >
+            <AdminIcon name="receipt" size={15} />
+            二维码贴纸
+          </button>
           <button className="btn" type="button" id="dev-new" onClick={() => setCreating(true)}>
             <AdminIcon name="plus" size={15} />
             接入设备
@@ -112,36 +140,19 @@ export function Devices(): JSX.Element {
         />
       </div>
 
-      <section className="card" style={{ marginBottom: "16px" }} aria-labelledby="heat-title">
+      <section className="card" aria-labelledby="dev-list-title">
         <div className="card__head">
           <div>
-            <h2 id="heat-title">土壤湿度分布</h2>
-            <p>每台设备最近 24 小时，按 2 小时归并 · 颜色越深湿度越高</p>
-          </div>
-          <div className="card__actions">
-            <Badge plain>{summary.total} 台设备</Badge>
-          </div>
-        </div>
-        <div className="card__body">
-          <Heatmap
-            rows={moistureHeatmap(data, now)}
-            cols={Array.from({ length: 12 }, (_, i) => `${String(i * 2).padStart(2, "0")}`)}
-            min={10}
-            max={80}
-            unit="%"
-            ariaLabel="各设备近 24 小时土壤湿度分布热力图"
-          />
-          <div className="chart__legend">
-            <span>
-              <i className="area" />
-              格内为该时段读数均值
-            </span>
-            <span>离线设备取最后一次上报前的 24 小时</span>
+            <h2 id="dev-list-title">设备列表</h2>
+            <p>
+              {hydrated
+                ? filter === "all" && !query
+                  ? `${rows.length} 台设备，按最近上报排序`
+                  : `筛选出 ${rows.length} 台，共 ${counts.all} 台`
+                : "正在读取设备…"}
+            </p>
           </div>
         </div>
-      </section>
-
-      <section className="card">
         <div className="toolbar">
           <div className="search">
             <AdminIcon name="search" />
@@ -154,6 +165,7 @@ export function Devices(): JSX.Element {
               aria-label="搜索设备"
               onChange={(event) => {
                 query = event.target.value.trim();
+                page = 1;
                 rerender();
               }}
             />
@@ -175,31 +187,46 @@ export function Devices(): JSX.Element {
                 aria-pressed={filter === key}
                 onClick={() => {
                   filter = key;
+                  page = 1;
                   rerender();
                 }}
               >
                 {label}
-                <span className="chip__count">{count}</span>
+                <span className="chip__count">{hydrated ? count : "–"}</span>
               </button>
             ))}
           </div>
-          <span style={{ marginLeft: "auto", color: "var(--muted-2)", fontSize: "11.5px" }}>
-            共 {data.devices.length} 台
+          <span className="toolbar__count">
+            {hydrated ? `${rows.length} / ${counts.all} 台` : "– / – 台"}
           </span>
         </div>
         <div className="card__body" id="device-list">
           {rows.length ? (
             <div className="device-grid">
-              {rows.map((device) => (
+              {pageRows.map((device) => (
                 <DeviceCard key={device.code} device={device} now={now} />
               ))}
             </div>
+          ) : !hydrated ? (
+            <ListSkeleton rows={4} />
           ) : (
             <EmptyState icon="cpu" title="没有匹配的设备">
               换一个关键词，或把筛选切回「全部」。新硬件接入后会出现在这里。
             </EmptyState>
           )}
         </div>
+        {rows.length ? (
+          <Pager
+            total={rows.length}
+            page={page}
+            size={PAGE_SIZE}
+            onPage={(next) => {
+              page = next;
+              rerender();
+              document.getElementById("device-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          />
+        ) : null}
       </section>
 
       <Modal
@@ -265,6 +292,8 @@ export function Devices(): JSX.Element {
           </div>
         </form>
       </Modal>
+
+      <QrSheetModal open={sheetOpen} onClose={() => setSheetOpen(false)} />
     </>
   );
 }

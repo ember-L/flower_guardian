@@ -21,6 +21,7 @@ import { TrendChart } from "../charts/TrendChart";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
 import { Kpi } from "../ui/Kpi";
+import { ChartSkeleton, ListSkeleton } from "../ui/SkeletonBlocks";
 import { compactMoney, dateTime, DEVICE_STATE, money, num, ORDER_STATUS, relative } from "../data/util";
 
 /* The range survives a route change: the legacy module kept it in a module
@@ -36,7 +37,7 @@ const STATUS_ITEMS = [
 ] as const;
 
 export function Overview(): JSX.Element {
-  const { data, toast } = useAdminData();
+  const { data, toast, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
 
   const now = Date.now();
@@ -103,6 +104,7 @@ export function Overview(): JSX.Element {
       </div>
 
       <div className="kpis" style={{ marginTop: "16px" }}>
+        {/* Each Kpi renders its own placeholder until the first sync settles. */}
         <Kpi
           label="销售额合计"
           value={compactMoney(overview.total_sales)}
@@ -173,7 +175,13 @@ export function Overview(): JSX.Element {
             </div>
           </div>
           <div className="card__body">
+            {!hydrated ? (
+              <ChartSkeleton height={240} />
+            ) : (
+            <>
             <TrendChart
+              empty={peakValue === 0}
+              emptyLabel={`近 ${range} 天没有销售记录`}
               labels={trend.labels}
               series={[
                 { key: "sales", label: "销售额", values: trend.sales, color: VIZ.leaf, format: money },
@@ -216,6 +224,8 @@ export function Overview(): JSX.Element {
                 {peakLabel ? ` · ${peakLabel.slice(5)}` : ""}
               </span>
             </div>
+            </>
+            )}
           </div>
         </section>
 
@@ -233,7 +243,8 @@ export function Overview(): JSX.Element {
             </div>
           </div>
           <div className="card__body">
-            <div className="sensor-summary">
+            {!hydrated ? <ListSkeleton rows={4} /> : null}
+            <div className="sensor-summary" hidden={!hydrated}>
               <div className="sensor-summary__gauge">
                 <RingGauge
                   value={summary.online}
@@ -269,7 +280,10 @@ export function Overview(): JSX.Element {
                 />
               </div>
             </div>
-            <div style={{ marginTop: "14px", paddingTop: "12px", borderTop: "1px solid var(--line)" }}>
+            <div
+              hidden={!hydrated}
+              style={{ marginTop: "14px", paddingTop: "12px", borderTop: "1px solid var(--line)" }}
+            >
               <div className="fieldset-title">需要关注</div>
               <div style={{ display: "grid", gap: "9px", marginTop: "10px" }}>
                 {attention.length ? (
@@ -318,7 +332,9 @@ export function Overview(): JSX.Element {
             </div>
           </div>
           <div className="card__body">
-            {statusItems.length ? (
+            {!hydrated ? (
+              <ListSkeleton rows={4} />
+            ) : statusItems.length ? (
               <>
                 <DonutChart
                   items={statusItems}
@@ -358,7 +374,9 @@ export function Overview(): JSX.Element {
             </div>
           </div>
           <div className="card__body">
-            {alerts.length ? (
+            {!hydrated ? (
+              <ListSkeleton rows={4} />
+            ) : alerts.length ? (
               <div style={{ display: "grid", gap: "2px" }}>
                 {alerts.slice(0, 4).map((alert) => (
                   <div
@@ -409,7 +427,9 @@ export function Overview(): JSX.Element {
           </div>
         </div>
         <div className="card__body card__body--flush">
-          {recent.length ? (
+          {!hydrated ? (
+            <ListSkeleton rows={6} leading={false} />
+          ) : recent.length ? (
             <div className="table-wrap">
               <table className="table" style={{ minWidth: "620px" }}>
                 <thead>

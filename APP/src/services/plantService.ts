@@ -57,6 +57,7 @@ export interface UserPlant {
   location?: string;
   acquired_from?: string;
   notes?: string;
+  device_code?: string | null;
   created_at: string;
 }
 

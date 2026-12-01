@@ -3,6 +3,7 @@ import { AdminIcon } from "../icons";
 import { useAdminData } from "../data/store";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { Kpi } from "../ui/Kpi";
 import { Modal } from "../../shared/components/Modal";
 import { Pager } from "../../shared/components/Pager";
@@ -16,7 +17,7 @@ const PAGE_SIZE = 10;
 const initials = (name: string): string => String(name || "?").trim().slice(0, 1).toUpperCase();
 
 export function Users(): JSX.Element {
-  const { data, batchRemove } = useAdminData();
+  const { data, batchRemove, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -106,7 +107,7 @@ export function Users(): JSX.Element {
             />
           </div>
           <span style={{ marginLeft: "auto", color: "var(--muted-2)", fontSize: "11.5px" }}>
-            共 {data.users.length} 位
+            共 {hydrated ? data.users.length : "–"} 位
           </span>
         </div>
         <div id="u-body">
@@ -202,6 +203,8 @@ export function Users(): JSX.Element {
                 </tbody>
               </table>
             </div>
+          ) : !hydrated ? (
+            <ListSkeleton rows={6} leading={false} />
           ) : (
             <EmptyState icon="users" title="没有匹配的用户" size={30}>
               换一个关键词再试。

@@ -4,6 +4,7 @@ import { AdminIcon } from "../icons";
 import { useAdminData } from "../data/store";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { Kpi } from "../ui/Kpi";
 import { dateTime, num, relative } from "../data/util";
 import type { Alert } from "../data/types";
@@ -29,7 +30,7 @@ function metricValue(alert: Alert, value: number | null = alert.value): string {
 }
 
 export function Alerts(): JSX.Element {
-  const { data, toast, acknowledgeAlert } = useAdminData();
+  const { data, toast, acknowledgeAlert, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [pending, setPending] = useState<number[]>([]);
 
@@ -87,7 +88,7 @@ export function Alerts(): JSX.Element {
                 }}
               >
                 {label}
-                <span className="chip__count">{count}</span>
+                <span className="chip__count">{hydrated ? count : "–"}</span>
               </button>
             ))}
           </div>
@@ -178,6 +179,8 @@ export function Alerts(): JSX.Element {
                 </tbody>
               </table>
             </div>
+          ) : !hydrated ? (
+            <ListSkeleton rows={6} leading={false} />
           ) : (
             <EmptyState icon="check" title={filter === "open" ? "没有待处理告警" : "没有匹配的记录"} size={30}>
               {filter === "open" ? "所有设备最近读数都在阈值内。" : "切换筛选条件再试。"}

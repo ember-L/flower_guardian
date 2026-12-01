@@ -38,11 +38,12 @@ class UserPlant(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"))
     plant_id = Column(Integer, ForeignKey("plants.id"))  # 关联基础植物表
+    device_code = Column(String(64), unique=True, index=True, nullable=True)  # 关联花盆设备编号（唯一）
     plant_name = Column(String(100), nullable=False)
     plant_type = Column(String(50))
-    nickname = Column(String(50))  # 用户给植物起的名字
+    nickname = Column(String(64))  # 用户给植物起的名字（与 devices.name 同步，API 上限 64）
     image_url = Column(String(255))
-    location = Column(String(50))
+    location = Column(String(64))  # 摆放位置（API 上限 64，历史库由 main.py 启动迁移放宽）
     acquired_from = Column(String(50), default="manual")  # 来源: recommendation/garden/manual
     notes = Column(Text)  # 备注
     created_at = Column(DateTime, default=datetime.utcnow)

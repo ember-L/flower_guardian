@@ -45,6 +45,7 @@ class UserPlantCreate(BaseModel):
 class UserPlantResponse(UserPlantCreate):
     id: int
     user_id: int
+    device_code: Optional[str] = None
     created_at: datetime
 
     class Config:

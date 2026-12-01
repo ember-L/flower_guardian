@@ -5,6 +5,7 @@ import { Alerts } from "./views/Alerts";
 import { ApiDocs } from "./views/ApiDocs";
 import { ConfigGroup } from "./views/ConfigGroup";
 import { DeviceDetail } from "./views/DeviceDetail";
+import { DeviceFlash } from "./views/DeviceFlash";
 import { Devices } from "./views/Devices";
 import { EmailLogs } from "./views/EmailLogs";
 import { LoginPage } from "./views/LoginPage";
@@ -35,6 +36,7 @@ export const router = createHashRouter([
           { path: "overview", element: <Overview /> },
           { path: "stats", element: <Stats /> },
           { path: "devices", element: <Devices /> },
+          { path: "devices/flash", element: <DeviceFlash /> },
           { path: "devices/:code", element: <DeviceDetail /> },
           { path: "alerts", element: <Alerts /> },
           { path: "products", element: <Products /> },

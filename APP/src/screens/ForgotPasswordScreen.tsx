@@ -48,7 +48,11 @@ export function ForgotPasswordScreen({ onGoBack, onResetSuccess }: ForgotPasswor
       startCountdown(60);
       Alert.alert('发送成功', '验证码已发送到您的邮箱');
     } catch (error: any) {
-      Alert.alert('发送失败', getApiErrorMessage(error, '发送失败，请稍后重试'));
+      if (error?.response?.status === 404) {
+        Alert.alert('发送失败', '该邮箱未注册，请检查邮箱地址，或先注册账号');
+      } else {
+        Alert.alert('发送失败', getApiErrorMessage(error, '发送失败，请稍后重试'));
+      }
     } finally {
       sendRef.current = false;
       setLoading(false);

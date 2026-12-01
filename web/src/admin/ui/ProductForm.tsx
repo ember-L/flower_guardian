@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { mediaUrl } from "../data/api";
 import { Field } from "../../shared/components/Field";
 import { Modal } from "../../shared/components/Modal";
 import type { Plant, Product } from "../data/types";
@@ -118,14 +119,30 @@ export function ProductForm({
             </select>
           </div>
         </div>
-        <Field
-          label="图片地址"
-          name="image_url"
-          value={imageUrl}
-          onChange={setImageUrl}
-          placeholder="https://… 或 ../assets/xxx.jpg"
-          hint="留空时用商品名称首字生成占位缩略图。"
-        />
+        <div className="field">
+          <label htmlFor="f-image_url">图片地址</label>
+          <div className="media-picker">
+            <span className="media-picker__frame">
+              {mediaUrl(imageUrl) ? (
+                <img src={mediaUrl(imageUrl) as string} alt="商品图片预览" />
+              ) : (
+                <span className="thumb-fallback">{name.trim().slice(0, 1) || "商"}</span>
+              )}
+            </span>
+            <input
+              className="input"
+              id="f-image_url"
+              name="image_url"
+              type="text"
+              value={imageUrl}
+              placeholder="/static/products/monstera.jpg"
+              onChange={(event) => setImageUrl(event.target.value)}
+            />
+          </div>
+          <div className="field__hint">
+            填后端静态路径（/static/products/xxx.jpg）或完整 https 地址；留空时用商品名称首字生成占位缩略图。
+          </div>
+        </div>
         <div className="field">
           <label htmlFor="f-description">商品描述</label>
           <textarea

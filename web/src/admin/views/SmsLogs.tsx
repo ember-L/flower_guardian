@@ -22,7 +22,7 @@ export function SmsLogs(): JSX.Element {
   const [data, setData] = useState<LogList<SmsLog> | null>(null);
   const [status, setStatus] = useState<"" | "success" | "failed">("");
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -123,7 +123,7 @@ export function SmsLogs(): JSX.Element {
                 onClick={() => setStatus(key as "" | "success" | "failed")}
               >
                 {label}
-                <span className="chip__count">{num(count)}</span>
+                <span className="chip__count">{loading ? "–" : num(count)}</span>
               </button>
             ))}
           </div>

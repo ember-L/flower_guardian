@@ -274,3 +274,24 @@ export type PlantInput = {
 };
 
 export type OrderPatch = { status: OrderStatus };
+
+/* ── 固件烧录 / 设备二维码（后端 app/schemas/admin_firmware.py、admin_qr.py）── */
+
+export type AdminFirmware = {
+  version: string;
+  file: string;
+  size: number;
+  sha256: string;
+  built_at: string;
+  chip: string;
+  flash_size: string;
+  notes: string;
+};
+
+export type AdminDeviceQr = {
+  code: string;
+  payload: string;
+  png_data_uri: string;
+  plant_name: string | null;
+  plant_style: string | null;
+};

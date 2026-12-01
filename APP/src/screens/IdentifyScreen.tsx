@@ -63,7 +63,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface IdentifyScreenProps extends Partial<NavigationProps> {}
 
-export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: IdentifyScreenProps) {
+export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, onRequireLogin }: IdentifyScreenProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [showPlantCard, setShowPlantCard] = useState(false);
   const [recognitionResult, setRecognitionResult] = useState<RecognitionResult | null>(null);
@@ -591,6 +591,16 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
                 setPotIndex((potIndex + 1) % pots.length);
               }}
               onOpen={() => {
+                const pot = pots.length > 0 ? pots[potIndex] || EMPTY_POT : EMPTY_POT;
+                // 已认领但还没选植物的花盆：带设备编号去设置页
+                if (pot.kind === 'empty' && /^FG-/i.test(pot.key)) {
+                  if (!isLoggedIn) {
+                    onRequireLogin?.();
+                    return;
+                  }
+                  onNavigate?.('PotSetup', { code: pot.key, step: 3 });
+                  return;
+                }
                 if (pots.length === 0) {
                   setShowPotGuide(true);
                   return;
@@ -922,6 +932,14 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange }: Identify
       <PotAddGuide
         visible={showPotGuide}
         onClose={() => setShowPotGuide(false)}
+        onScan={() => {
+          setShowPotGuide(false);
+          if (isLoggedIn) {
+            onNavigate?.('PotScan');
+          } else {
+            onRequireLogin?.();
+          }
+        }}
         onOpenGarden={() => {
           setShowPotGuide(false);
           if (onTabChange) onTabChange('Garden');

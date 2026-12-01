@@ -8,7 +8,9 @@ import { TrendChart } from "../charts/TrendChart";
 import { VIZ } from "../charts/geometry";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { ListSkeleton } from "../ui/SkeletonBlocks";
 import { Field } from "../../shared/components/Field";
+import { DeviceQrModal } from "../components/DeviceQrModal";
 import { Modal } from "../../shared/components/Modal";
 import { dateTime, DEVICE_STATE, downloadCsv, num, relative, timeOnly, toCsv } from "../data/util";
 import type { Reading, Thresholds } from "../data/types";
@@ -37,9 +39,10 @@ const daylightNow = (): boolean => {
 export function DeviceDetail(): JSX.Element {
   const params = useParams();
   const code = decodeURIComponent(params.code ?? "");
-  const { data, toast, saveDevice, loadDevice } = useAdminData();
+  const { data, toast, saveDevice, loadDevice, hydrated } = useAdminData();
   const [, setVersion] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editLocation, setEditLocation] = useState("");
   const [thresholds, setThresholds] = useState<Thresholds | null>(null);
@@ -63,6 +66,30 @@ export function DeviceDetail(): JSX.Element {
 
   const device = data.devices.find((row) => row.code === code);
   const rerender = (): void => setVersion((version) => version + 1);
+
+  if (!device && !hydrated) {
+    return (
+      <>
+        <div className="page-head">
+          <div className="page-head__main">
+            <h1>设备详情</h1>
+            <p>正在加载设备 {code} 的档案与近 24 小时读数…</p>
+          </div>
+          <div className="page-head__actions">
+            <Link className="btn btn--ghost" to="/devices">
+              <AdminIcon name="arrowLeft" size={15} />
+              返回设备列表
+            </Link>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card__body">
+            <ListSkeleton rows={5} />
+          </div>
+        </div>
+      </>
+    );
+  }
 
   if (!device) {
     return (
@@ -238,6 +265,19 @@ export function DeviceDetail(): JSX.Element {
             导出读数
           </button>
           <button
+            className="btn btn--ghost"
+            type="button"
+            id="dd-qr"
+            onClick={() => setQrOpen(true)}
+          >
+            <AdminIcon name="layout" size={15} />
+            二维码
+          </button>
+          <Link className="btn btn--ghost" to={"/devices/flash?code=" + encodeURIComponent(device.code)}>
+            <AdminIcon name="cpu" size={15} />
+            重新烧录
+          </Link>
+          <button
             className="btn"
             type="button"
             id="dd-refresh"
@@ -252,19 +292,16 @@ export function DeviceDetail(): JSX.Element {
         </div>
       </div>
 
-      <section className="device-hero" style={{ marginTop: "16px" }}>
+      <section className="device-hero" style={{ marginTop: "16px" }} aria-label="设备状态">
         <span className="device-hero__icon">
           <AdminIcon name={state === "offline" ? "wifiOff" : "cpu"} size={22} />
         </span>
-        <div>
-          <h2>
-            {device.code} <Badge tone={DEVICE_STATE[state].tone}>{DEVICE_STATE[state].label}</Badge>
-          </h2>
+        <div className="device-hero__state">
+          <div className="device-hero__state-line">
+            <b>{device.code}</b>
+            <Badge tone={DEVICE_STATE[state].tone}>{DEVICE_STATE[state].label}</Badge>
+          </div>
           <div className="device-hero__meta">
-            <span>
-              <AdminIcon name="leaf" size={13} />
-              {device.name}
-            </span>
             <span>
               <AdminIcon name="cpu" size={13} />
               固件 {device.firmware || "—"}
@@ -501,191 +538,6 @@ export function DeviceDetail(): JSX.Element {
               </div>
             </div>
           </section>
-          <SummaryCard rows={window24} />
-        </div>
-
-        <section className="card" aria-labelledby="dd-threshold-title">
-          <div className="card__head">
-            <div>
-              <h2 id="dd-threshold-title">阈值与告警</h2>
-              <p>越界后在告警页生成记录</p>
-            </div>
-          </div>
-          <div className="card__body">
-            <form
-              className="threshold-form"
-              id="dd-threshold-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveThresholds();
-              }}
-            >
-              <div className="fieldset-title">土壤湿度（%）</div>
-              <div className="form-row">
-                <Field
-                  label="下限"
-                  name="moistureMin"
-                  type="number"
-                  value={String(form.moistureMin)}
-                  onChange={(value) => setThresholds({ ...form, moistureMin: Number(value) })}
-                  min={0}
-                  max={100}
-                  step={1}
-                  icon={<AdminIcon name="droplet" size={13} />}
-                />
-                <Field
-                  label="上限"
-                  name="moistureMax"
-                  type="number"
-                  value={String(form.moistureMax)}
-                  onChange={(value) => setThresholds({ ...form, moistureMax: Number(value) })}
-                  min={0}
-                  max={100}
-                  step={1}
-                  icon={<AdminIcon name="droplet" size={13} />}
-                />
-              </div>
-              <div className="fieldset-title">土壤温度（℃）</div>
-              <div className="form-row">
-                <Field
-                  label="下限"
-                  name="tempMin"
-                  type="number"
-                  value={String(form.tempMin)}
-                  onChange={(value) => setThresholds({ ...form, tempMin: Number(value) })}
-                  min={-10}
-                  max={60}
-                  step={0.5}
-                  icon={<AdminIcon name="thermometer" size={13} />}
-                />
-                <Field
-                  label="上限"
-                  name="tempMax"
-                  type="number"
-                  value={String(form.tempMax)}
-                  onChange={(value) => setThresholds({ ...form, tempMax: Number(value) })}
-                  min={-10}
-                  max={60}
-                  step={0.5}
-                  icon={<AdminIcon name="thermometer" size={13} />}
-                />
-              </div>
-              <div className="fieldset-title">空气温度（℃）</div>
-              <div className="form-row">
-                <Field
-                  label="下限"
-                  name="airTempMin"
-                  type="number"
-                  value={String(form.airTempMin)}
-                  onChange={(value) => setThresholds({ ...form, airTempMin: Number(value) })}
-                  min={-10}
-                  max={60}
-                  step={0.5}
-                  icon={<AdminIcon name="thermometer" size={13} />}
-                />
-                <Field
-                  label="上限"
-                  name="airTempMax"
-                  type="number"
-                  value={String(form.airTempMax)}
-                  onChange={(value) => setThresholds({ ...form, airTempMax: Number(value) })}
-                  min={-10}
-                  max={60}
-                  step={0.5}
-                  icon={<AdminIcon name="thermometer" size={13} />}
-                />
-              </div>
-              <div className="fieldset-title">空气湿度（%）</div>
-              <div className="form-row">
-                <Field
-                  label="下限"
-                  name="airHumidityMin"
-                  type="number"
-                  value={String(form.airHumidityMin)}
-                  onChange={(value) => setThresholds({ ...form, airHumidityMin: Number(value) })}
-                  min={0}
-                  max={100}
-                  step={1}
-                  icon={<AdminIcon name="droplet" size={13} />}
-                />
-                <Field
-                  label="上限"
-                  name="airHumidityMax"
-                  type="number"
-                  value={String(form.airHumidityMax)}
-                  onChange={(value) => setThresholds({ ...form, airHumidityMax: Number(value) })}
-                  min={0}
-                  max={100}
-                  step={1}
-                  icon={<AdminIcon name="droplet" size={13} />}
-                />
-              </div>
-              <div className="fieldset-title">光照（lx）</div>
-              <div className="form-row">
-                <Field
-                  label="下限"
-                  name="luxMin"
-                  type="number"
-                  value={String(form.luxMin)}
-                  onChange={(value) => setThresholds({ ...form, luxMin: Number(value) })}
-                  min={0}
-                  step={50}
-                  icon={<AdminIcon name="sun" size={13} />}
-                />
-                <Field
-                  label="上限"
-                  name="luxMax"
-                  type="number"
-                  value={String(form.luxMax)}
-                  onChange={(value) => setThresholds({ ...form, luxMax: Number(value) })}
-                  min={0}
-                  step={500}
-                  icon={<AdminIcon name="sun" size={13} />}
-                />
-              </div>
-              <div className="field__hint" style={{ marginTop: "-6px" }}>
-                光照阈值只在 06:00–20:00 判定，夜间不因低于下限而告警。
-              </div>
-              <div className="switch-row">
-                <span>
-                  <b>启用阈值告警</b>
-                  <small>关闭后仍记录读数，只是不生成告警</small>
-                </span>
-                <label className="switch">
-                  <input
-                    type="checkbox"
-                    name="alarm"
-                    checked={form.alarm}
-                    aria-label="启用阈值告警"
-                    onChange={(event) =>
-                      setThresholds({ ...form, alarm: event.target.checked })
-                    }
-                  />
-                  <i />
-                </label>
-              </div>
-              <button className="btn" type="submit">
-                <AdminIcon name="check" size={15} />
-                保存阈值
-              </button>
-            </form>
-            {deviceAlerts.length ? (
-              <div className="note" style={{ borderStyle: "solid", background: "var(--coral-soft)", borderColor: "var(--pink-mist)" }}>
-                <AdminIcon name="alert" size={14} />
-                <span>
-                  当前有 {deviceAlerts.length} 条待处理告警，可在
-                  <Link to="/alerts" style={{ color: "var(--danger)", textDecoration: "underline" }}>
-                    告警记录
-                  </Link>
-                  确认。
-                </span>
-              </div>
-            ) : null}
-          </div>
-        </section>
-      </div>
-
-      <div className="grid-2" style={{ marginTop: "16px" }}>
         <section className="card" aria-labelledby="dd-recent-title">
           <div className="card__head">
             <div>
@@ -748,8 +600,52 @@ export function DeviceDetail(): JSX.Element {
             )}
           </div>
         </section>
+        <section className="card" aria-labelledby="dd-proto-title">
+          <div className="card__head">
+            <div>
+              <h2 id="dd-proto-title">上报协议</h2>
+              <p>
+                固件 <code>postReading()</code> 每 10 秒调用
+              </p>
+            </div>
+          </div>
+          <div className="card__body">
+            <div
+              className="mono"
+              style={{
+                fontFamily: "var(--font-mono)",
+                fontSize: "11px",
+                background: "var(--surface-2)",
+                border: "1px solid var(--line)",
+                borderRadius: "10px",
+                padding: "10px 12px",
+                overflowX: "auto",
+                whiteSpace: "pre",
+                lineHeight: 1.7,
+              }}
+            >
+              {`POST /api/devices/${device.code}/readings
+Content-Type: application/json
+
+{
+  "soil_moisture": ${latest?.soil_moisture ?? 0},
+  "soil_temp": ${latest?.soil_temp ?? 0},
+  "air_temp": ${latest?.air_temp == null ? "null" : latest.air_temp},
+  "air_humidity": ${latest?.air_humidity == null ? "null" : latest.air_humidity},
+  "light_lux": ${latest?.light_lux == null ? "null" : latest.light_lux},
+  "firmware": "${device.firmware || "0.4.0"}",
+  "ip_address": "${device.ip_address || ""}"
+}`}
+            </div>
+            <div className="field__hint" style={{ marginTop: "8px" }}>
+              成功判定 200 / 201；其他状态码会让板载 LED 急闪三下。WiFi 未连接时跳过本次上报。
+            </div>
+          </div>
+        </section>
+        </div>
 
         <div className="stack">
+          <SummaryCard rows={window24} />
           <section className="card" aria-labelledby="dd-cal-title">
             <div className="card__head">
               <div>
@@ -837,50 +733,201 @@ export function DeviceDetail(): JSX.Element {
             </div>
           </section>
 
-          <section className="card" aria-labelledby="dd-proto-title">
-            <div className="card__head">
-              <div>
-                <h2 id="dd-proto-title">上报协议</h2>
-                <p>
-                  固件 <code>postReading()</code> 每 10 秒调用
-                </p>
-              </div>
-            </div>
-            <div className="card__body">
-              <div
-                className="mono"
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "11px",
-                  background: "var(--surface-2)",
-                  border: "1px solid var(--line)",
-                  borderRadius: "10px",
-                  padding: "10px 12px",
-                  overflowX: "auto",
-                  whiteSpace: "pre",
-                  lineHeight: 1.7,
-                }}
-              >
-                {`POST /api/devices/${device.code}/readings
-Content-Type: application/json
-
-{
-  "soil_moisture": ${latest?.soil_moisture ?? 0},
-  "soil_temp": ${latest?.soil_temp ?? 0},
-  "air_temp": ${latest?.air_temp == null ? "null" : latest.air_temp},
-  "air_humidity": ${latest?.air_humidity == null ? "null" : latest.air_humidity},
-  "light_lux": ${latest?.light_lux == null ? "null" : latest.light_lux},
-  "firmware": "${device.firmware || "0.4.0"}",
-  "ip_address": "${device.ip_address || ""}"
-}`}
-              </div>
-              <div className="field__hint" style={{ marginTop: "8px" }}>
-                成功判定 200 / 201；其他状态码会让板载 LED 急闪三下。WiFi 未连接时跳过本次上报。
-              </div>
-            </div>
-          </section>
         </div>
       </div>
+
+      <section className="card" aria-labelledby="dd-threshold-title">
+        <div className="card__head">
+          <div>
+            <h2 id="dd-threshold-title">阈值与告警</h2>
+            <p>越界后在告警页生成记录</p>
+          </div>
+        </div>
+        <div className="card__body">
+          <form
+            className="threshold-form"
+            id="dd-threshold-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveThresholds();
+            }}
+          >
+            <div className="threshold-grid">
+            <div className="threshold-group">
+            <div className="fieldset-title">土壤湿度（%）</div>
+            <div className="form-row">
+              <Field
+                label="下限"
+                name="moistureMin"
+                type="number"
+                value={String(form.moistureMin)}
+                onChange={(value) => setThresholds({ ...form, moistureMin: Number(value) })}
+                min={0}
+                max={100}
+                step={1}
+                icon={<AdminIcon name="droplet" size={13} />}
+              />
+              <Field
+                label="上限"
+                name="moistureMax"
+                type="number"
+                value={String(form.moistureMax)}
+                onChange={(value) => setThresholds({ ...form, moistureMax: Number(value) })}
+                min={0}
+                max={100}
+                step={1}
+                icon={<AdminIcon name="droplet" size={13} />}
+              />
+            </div>
+            </div>
+            <div className="threshold-group">
+            <div className="fieldset-title">土壤温度（℃）</div>
+            <div className="form-row">
+              <Field
+                label="下限"
+                name="tempMin"
+                type="number"
+                value={String(form.tempMin)}
+                onChange={(value) => setThresholds({ ...form, tempMin: Number(value) })}
+                min={-10}
+                max={60}
+                step={0.5}
+                icon={<AdminIcon name="thermometer" size={13} />}
+              />
+              <Field
+                label="上限"
+                name="tempMax"
+                type="number"
+                value={String(form.tempMax)}
+                onChange={(value) => setThresholds({ ...form, tempMax: Number(value) })}
+                min={-10}
+                max={60}
+                step={0.5}
+                icon={<AdminIcon name="thermometer" size={13} />}
+              />
+            </div>
+            </div>
+            <div className="threshold-group">
+            <div className="fieldset-title">空气温度（℃）</div>
+            <div className="form-row">
+              <Field
+                label="下限"
+                name="airTempMin"
+                type="number"
+                value={String(form.airTempMin)}
+                onChange={(value) => setThresholds({ ...form, airTempMin: Number(value) })}
+                min={-10}
+                max={60}
+                step={0.5}
+                icon={<AdminIcon name="thermometer" size={13} />}
+              />
+              <Field
+                label="上限"
+                name="airTempMax"
+                type="number"
+                value={String(form.airTempMax)}
+                onChange={(value) => setThresholds({ ...form, airTempMax: Number(value) })}
+                min={-10}
+                max={60}
+                step={0.5}
+                icon={<AdminIcon name="thermometer" size={13} />}
+              />
+            </div>
+            </div>
+            <div className="threshold-group">
+            <div className="fieldset-title">空气湿度（%）</div>
+            <div className="form-row">
+              <Field
+                label="下限"
+                name="airHumidityMin"
+                type="number"
+                value={String(form.airHumidityMin)}
+                onChange={(value) => setThresholds({ ...form, airHumidityMin: Number(value) })}
+                min={0}
+                max={100}
+                step={1}
+                icon={<AdminIcon name="droplet" size={13} />}
+              />
+              <Field
+                label="上限"
+                name="airHumidityMax"
+                type="number"
+                value={String(form.airHumidityMax)}
+                onChange={(value) => setThresholds({ ...form, airHumidityMax: Number(value) })}
+                min={0}
+                max={100}
+                step={1}
+                icon={<AdminIcon name="droplet" size={13} />}
+              />
+            </div>
+            </div>
+            <div className="threshold-group">
+            <div className="fieldset-title">光照（lx）</div>
+            <div className="form-row">
+              <Field
+                label="下限"
+                name="luxMin"
+                type="number"
+                value={String(form.luxMin)}
+                onChange={(value) => setThresholds({ ...form, luxMin: Number(value) })}
+                min={0}
+                step={50}
+                icon={<AdminIcon name="sun" size={13} />}
+              />
+              <Field
+                label="上限"
+                name="luxMax"
+                type="number"
+                value={String(form.luxMax)}
+                onChange={(value) => setThresholds({ ...form, luxMax: Number(value) })}
+                min={0}
+                step={500}
+                icon={<AdminIcon name="sun" size={13} />}
+              />
+            </div>
+            <div className="field__hint">
+              光照阈值只在 06:00–20:00 判定，夜间不因低于下限而告警。
+            </div>
+            </div>
+            </div>
+            <div className="switch-row">
+              <span>
+                <b>启用阈值告警</b>
+                <small>关闭后仍记录读数，只是不生成告警</small>
+              </span>
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  name="alarm"
+                  checked={form.alarm}
+                  aria-label="启用阈值告警"
+                  onChange={(event) =>
+                    setThresholds({ ...form, alarm: event.target.checked })
+                  }
+                />
+                <i />
+              </label>
+            </div>
+            <button className="btn" type="submit">
+              <AdminIcon name="check" size={15} />
+              保存阈值
+            </button>
+          </form>
+          {deviceAlerts.length ? (
+            <div className="note" style={{ borderStyle: "solid", background: "var(--coral-soft)", borderColor: "var(--pink-mist)" }}>
+              <AdminIcon name="alert" size={14} />
+              <span>
+                当前有 {deviceAlerts.length} 条待处理告警，可在
+                <Link to="/alerts" style={{ color: "var(--danger)", textDecoration: "underline" }}>
+                  告警记录
+                </Link>
+                确认。
+              </span>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
 
       <Modal
         open={editing}
@@ -941,6 +988,13 @@ Content-Type: application/json
           </div>
         </form>
       </Modal>
+
+      <DeviceQrModal
+        open={qrOpen}
+        code={device.code}
+        plantName={device.plant_name}
+        onClose={() => setQrOpen(false)}
+      />
     </>
   );
 }

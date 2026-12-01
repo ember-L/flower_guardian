@@ -19,18 +19,26 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, func, or_
+from sqlalchemy import desc, func, or_, update
 from typing import List, Optional
 from datetime import datetime, timedelta
 
 from app.core.database import get_db
+from app.core.device_qr import (
+    build_qr_payload, is_valid_device_code, normalize_device_code, verify_device_signature,
+)
 from app.core.security import get_current_user, get_current_user_optional
 from app.models.device import Device, SensorReading, DeviceAlert, DRY_THRESHOLD
+from app.models.plant import Plant, UserPlant
 from app.models.user import User
+from app.schemas.plant import UserPlantResponse
 from app.schemas.device import (
     ReadingCreate, ReadingResponse, DeviceResponse,
     LatestResponse, DeviceBindRequest,
+    DeviceClaimRequest, DeviceClaimResponse, DeviceQrResponse,
+    PotSetupRequest, DevicePotResponse,
     ThresholdPayload, CalibrationPayload,
     AdminDeviceCreate, AdminDeviceUpdate, AdminDeviceResponse, AdminDeviceListResponse,
     DeviceOverviewResponse, DeviceAlertResponse, DeviceAlertListResponse,
@@ -63,6 +71,54 @@ def get_current_admin_user(current_user: User = Depends(get_current_user), db: S
     return current_user
 
 
+def _is_online(device: Device) -> bool:
+    """last_seen 距今不超过 ONLINE_WINDOW_SECONDS 秒视为在线；从未上报视为离线。"""
+    if device.last_seen is None:
+        return False
+    return (datetime.utcnow() - device.last_seen).total_seconds() <= ONLINE_WINDOW_SECONDS
+
+
+def _has_plant(device: Device) -> bool:
+    """有植物名或有样式才算有植物；预建档空花盆两者都为空。"""
+    return bool((device.plant_name or "").strip()) or bool(device.plant_style)
+
+
+# 首页插画只认这六个样式；历史库里其他值在读取边界归一为 None，
+# 否则 DeviceResponse/DeviceQrResponse 的 Literal 校验会抛 500。
+_PLANT_STYLE_VALUES = frozenset({"fig", "pothos", "snake", "succulent", "flower", "fern"})
+
+
+def _normalize_style(value: Optional[str]) -> Optional[str]:
+    """把数据库里的 plant_style 收敛到六个合法值，其余一律视为空。"""
+    if value in _PLANT_STYLE_VALUES:
+        return value
+    return None
+
+
+def _device_response(db: Session, device: Device) -> DeviceResponse:
+    """单台设备的响应：与列表口径一致（最新读数、是否缺水）+ 在线/空盆/样式。"""
+    latest = (db.query(SensorReading)
+              .filter(SensorReading.device_code == device.code)
+              .order_by(desc(SensorReading.created_at))
+              .first())
+    return DeviceResponse(
+        code=device.code,
+        name=device.name or "",
+        plant_name=device.plant_name or "",
+        location=device.location or "",
+        firmware=device.firmware or "",
+        ip_address=device.ip_address or "",
+        last_seen=device.last_seen,
+        latest=ReadingResponse.model_validate(latest) if latest else None,
+        need_water=bool(latest and latest.soil_moisture is not None
+                        and latest.soil_moisture < DRY_THRESHOLD),
+        dry_threshold=DRY_THRESHOLD,
+        plant_style=_normalize_style(device.plant_style),
+        online=_is_online(device),
+        has_plant=_has_plant(device),
+    )
+
+
 @router.post("/{code}/readings", response_model=ReadingResponse, status_code=201)
 async def post_reading(code: str, request: Request, db: Session = Depends(get_db)):
     """
@@ -72,6 +128,12 @@ async def post_reading(code: str, request: Request, db: Session = Depends(get_db
     （如 "soil_moisture":nan），属于非法 JSON，标准解析会 422。
     这里改用宽容解析：NaN/Infinity 一律转 null，坏行不丢整条数据。
     """
+    # 编号统一规范化：小写/带空格的路径参数也落到同一行大写 Device 上，
+    # 避免同一台设备出现大小写两条档案、读数各记一边。
+    code = normalize_device_code(code)
+    if not is_valid_device_code(code):
+        raise HTTPException(status_code=400, detail="设备编号格式不正确")
+
     raw = await request.body()
     text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
     data = None
@@ -170,8 +232,227 @@ def list_devices(
             need_water=bool(latest and latest.soil_moisture is not None
                             and latest.soil_moisture < DRY_THRESHOLD),
             dry_threshold=DRY_THRESHOLD,
+            plant_style=_normalize_style(d.plant_style),
+            online=_is_online(d),
+            has_plant=_has_plant(d),
         ))
     return result
+
+
+@router.post("/claim", response_model=DeviceClaimResponse)
+def claim_device(
+    payload: DeviceClaimRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """扫码/手输认领花盆：未建档则预建档并绑定，已绑定本人则幂等，他人则 403。"""
+    code = normalize_device_code(payload.code)
+    if not is_valid_device_code(code):
+        raise HTTPException(status_code=400, detail="设备编号格式不正确")
+    if payload.sig:
+        if not verify_device_signature(code, payload.sig):
+            raise HTTPException(status_code=400, detail="二维码校验失败，请手动输入设备编号")
+
+    device = db.query(Device).filter(Device.code == code).first()
+
+    if device is None:
+        device = Device(
+            code=code,
+            name=f"花盆 {code}",
+            plant_name="",
+            plant_style=None,
+            user_id=current_user.id,
+            created_at=datetime.utcnow(),
+        )
+        db.add(device)
+        try:
+            db.flush()
+        except IntegrityError:
+            # 并发认领：另一个请求先建档，回滚后按已有设备处理
+            db.rollback()
+            device = db.query(Device).filter(Device.code == code).first()
+            if device is None:
+                raise HTTPException(status_code=400, detail="设备认领失败，请重试")
+        else:
+            # 新认领的花盆尚未上报过，显式置空避免默认值造成“刚认领就在线”
+            device.last_seen = None
+            db.commit()
+            return DeviceClaimResponse(device=_device_response(db, device), claimed=True)
+
+    if device.user_id is None:
+        # 条件 UPDATE 原子绑定：只有 user_id 仍为 NULL 时才写入。
+        # 若两个请求并发读到 None，只有一个能把该行从 NULL 改成自己（rowcount=1），
+        # 另一个 rowcount=0，必须重查最新状态再按既有所有权规则处理，不能覆盖赢家。
+        result = db.execute(
+            update(Device)
+            .where(Device.code == code, Device.user_id.is_(None))
+            .values(user_id=current_user.id)
+        )
+        bound = result.rowcount
+        db.commit()
+        if bound:
+            # commit 已 expire 实例；显式 refresh 确保响应来自重新加载后的行
+            db.refresh(device)
+            claimed = True
+        else:
+            device = db.query(Device).filter(Device.code == code).first()
+            if device is None:
+                raise HTTPException(status_code=404, detail="设备不存在")
+            if device.user_id == current_user.id:
+                claimed = False
+            else:
+                raise HTTPException(status_code=403, detail="该花盆已绑定到其他账号")
+    elif device.user_id == current_user.id:
+        claimed = False
+    else:
+        raise HTTPException(status_code=403, detail="该花盆已绑定到其他账号")
+
+    return DeviceClaimResponse(device=_device_response(db, device), claimed=claimed)
+
+
+def _retry_pot_save(
+    db: Session,
+    code: str,
+    payload: PotSetupRequest,
+    current_user: User,
+) -> DevicePotResponse:
+    """唯一键冲突回滚后的单次重试：重查设备与植物，仍冲突则 409。"""
+    device = db.query(Device).filter(Device.code == code).first()
+    plant_name = (payload.plant_name or "").strip()
+    if device is None:
+        raise HTTPException(status_code=409, detail="该花盆已被其他植物占用")
+    existing = db.query(UserPlant).filter(UserPlant.device_code == code).first()
+    if existing is None or existing.user_id != current_user.id:
+        raise HTTPException(status_code=409, detail="该花盆已被其他植物占用")
+
+    if payload.name is not None:
+        device.name = payload.name
+    if payload.location is not None:
+        device.location = payload.location
+    base_plant = (
+        db.query(Plant)
+        .filter(func.lower(Plant.name) == plant_name.lower())
+        .first()
+    )
+    device.plant_name = plant_name
+    device.plant_style = payload.plant_style
+    existing.plant_name = plant_name
+    existing.plant_type = None
+    existing.plant_id = base_plant.id if base_plant else None
+    existing.nickname = device.name
+    existing.location = device.location
+    existing.acquired_from = "device"
+    if payload.image_url is not None:
+        existing.image_url = payload.image_url
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="该花盆已被其他植物占用")
+    db.refresh(existing)
+    return DevicePotResponse(
+        device=_device_response(db, device),
+        plant=UserPlantResponse.model_validate(existing),
+    )
+
+
+@router.post("/{code}/pot", response_model=DevicePotResponse)
+def save_pot(
+    code: str,
+    payload: PotSetupRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """保存花盆与植物信息：植物名为空表示清空成空盆。"""
+    device = db.query(Device).filter(Device.code == normalize_device_code(code)).first()
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    if device.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="该花盆已绑定到其他账号")
+
+    plant_name = (payload.plant_name or "").strip()
+    plant_style = payload.plant_style
+
+    plant = None
+    if plant_name:
+        # device_code 唯一索引保证至多一行；若这行属于别人，说明数据不一致，
+        # 必须在改动 Device 之前拒绝，绝不能覆盖他人的植物。
+        plant = (
+            db.query(UserPlant)
+            .filter(UserPlant.device_code == device.code)
+            .first()
+        )
+        if plant is not None and plant.user_id != current_user.id:
+            raise HTTPException(status_code=409, detail="该花盆已被其他植物占用")
+
+    if payload.name is not None:
+        device.name = payload.name
+    if payload.location is not None:
+        device.location = payload.location
+
+    if not plant_name:
+        # 空盆：清空设备上的植物字段，并删除本设备关联的植物记录
+        device.plant_name = ""
+        device.plant_style = None
+        linked = (
+            db.query(UserPlant)
+            .filter(UserPlant.device_code == device.code,
+                    UserPlant.user_id == current_user.id)
+            .all()
+        )
+        for row in linked:
+            db.delete(row)
+        db.commit()
+        return DevicePotResponse(device=_device_response(db, device), plant=None)
+
+    device.plant_name = plant_name
+    device.plant_style = plant_style
+
+    base_plant = (
+        db.query(Plant)
+        .filter(func.lower(Plant.name) == plant_name.lower())
+        .first()
+    )
+    plant_id = base_plant.id if base_plant else None
+
+    if plant is None:
+        plant = UserPlant(
+            user_id=current_user.id,
+            plant_id=plant_id,
+            device_code=device.code,
+            plant_name=plant_name,
+            plant_type=None,
+            nickname=device.name,
+            image_url=payload.image_url,
+            location=device.location,
+            acquired_from="device",
+        )
+        db.add(plant)
+    else:
+        # 保留 id 与历史关联，只刷新本次可编辑字段
+        plant.plant_name = plant_name
+        plant.plant_type = None
+        plant.plant_id = plant_id
+        plant.nickname = device.name
+        plant.location = device.location
+        plant.acquired_from = "device"
+        if payload.image_url is not None:
+            # 二次保存未带图时不能清掉已有识别图
+            plant.image_url = payload.image_url
+
+    try:
+        db.commit()
+    except IntegrityError:
+        # device_code 唯一索引冲突：可能是并发保存，回滚后重查一次再更新
+        db.rollback()
+        return _retry_pot_save(db, normalize_device_code(code), payload, current_user)
+
+    db.refresh(plant)
+    return DevicePotResponse(
+        device=_device_response(db, device),
+        plant=UserPlantResponse.model_validate(plant),
+    )
 
 
 @router.get("/{code}/latest", response_model=LatestResponse)
@@ -221,6 +502,10 @@ def bind_device(
     抢过来或把设备塞给别人。现在强制写成 current_user.id，
     并且已被其他账号绑定的设备不允许再抢。
     """
+    code = normalize_device_code(code)
+    if not is_valid_device_code(code):
+        raise HTTPException(status_code=400, detail="设备编号格式不正确")
+
     device = db.query(Device).filter(Device.code == code).first()
     if device is None:
         raise HTTPException(status_code=404, detail="设备不存在，请先让设备上电上报一次")
@@ -239,6 +524,41 @@ def bind_device(
         device.name = payload.name
     db.commit()
     return {"message": "绑定成功", "code": device.code, "plant_name": device.plant_name}
+
+
+@router.delete("/{code}/bind")
+def unbind_device(
+    code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """解绑花盆：植物与历史读数都保留，只断开设备关联。"""
+    device = db.query(Device).filter(Device.code == normalize_device_code(code)).first()
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    if device.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="该花盆已绑定到其他账号")
+
+    # 只清理当前账号自己的关联；历史脏数据里别人的关联不能顺手抹掉
+    linked = (
+        db.query(UserPlant)
+        .filter(UserPlant.device_code == device.code,
+                UserPlant.user_id == current_user.id)
+        .all()
+    )
+    for plant in linked:
+        # 只解除关联，不删除植物；之后它作为手动植物继续存在
+        plant.device_code = None
+
+    device.user_id = None
+    device.plant_name = ""
+    device.plant_style = None
+    # 位置是这盆花的隐私信息（如"主卧"），解绑后必须一并清掉；
+    # 名称只是设备自己的标签，按设计保留。
+    device.location = ""
+    # 名称保留；SensorReading 不删除，重新认领后仍有历史曲线
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/mobile", response_class=HTMLResponse, include_in_schema=False)
@@ -336,6 +656,47 @@ setInterval(load,5000);
 </html>""")
 
 
+@router.get("/{code}", response_model=DeviceResponse)
+def get_device(
+    code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """单台花盆详情：本人可看，他人 403，不存在 404。"""
+    device = db.query(Device).filter(Device.code == normalize_device_code(code)).first()
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    if device.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="无权查看该花盆")
+    return _device_response(db, device)
+
+
+@router.get("/{code}/qr", response_model=DeviceQrResponse)
+def get_device_qr(
+    code: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """出示花盆二维码：payload 必须与 build_qr_payload 完全一致。"""
+    device = db.query(Device).filter(Device.code == normalize_device_code(code)).first()
+    if device is None:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    if device.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="无权查看该花盆")
+    try:
+        payload = build_qr_payload(device.code)
+    except ValueError:
+        # 历史库里的非法编号不能 500，明确提示无法生成
+        raise HTTPException(status_code=400, detail="设备编号格式不正确，无法生成二维码")
+    return DeviceQrResponse(
+        code=device.code,
+        payload=payload,
+        # 与 _has_plant 同口径：纯空白名视为空盆；非法历史样式归一为 None
+        plant_name=(device.plant_name or "").strip() or None,
+        plant_style=_normalize_style(device.plant_style),
+    )
+
+
 # ══════════════════════════════════════════════════════════════════════════
 # 管理后台"设备管理"模块（移植自阈值告警/标定方案）
 # ── 阈值口径与前端一致：湿度、土温越界即告警；光照只在 06:00–20:00 判定下限；
@@ -381,7 +742,7 @@ def _reading(device: Device, row: SensorReading) -> ReadingResponse:
     )
 
 
-def _is_online(device: Device, now: datetime) -> bool:
+def _is_online_at(device: Device, now: datetime) -> bool:
     return bool(device.last_seen) and (now - device.last_seen).total_seconds() <= ONLINE_WINDOW_SECONDS
 
 
@@ -396,7 +757,7 @@ def _admin_device(device: Device, latest: SensorReading = None) -> AdminDeviceRe
         ip_address=device.ip_address or None,
         report_interval=device.report_interval or 10,
         enabled=bool(device.enabled),
-        online=_is_online(device, datetime.utcnow()),
+        online=_is_online_at(device, datetime.utcnow()),
         last_seen=device.last_seen,
         created_at=device.created_at,
         updated_at=device.updated_at,
@@ -716,7 +1077,7 @@ def devices_overview(
     _sync_offline_alerts(db, devices)
 
     now = datetime.utcnow()
-    online = [d for d in devices if _is_online(d, now)]
+    online = [d for d in devices if _is_online_at(d, now)]
     unacknowledged = db.query(DeviceAlert).filter(DeviceAlert.acknowledged.is_(False)).count()
 
     return DeviceOverviewResponse(
@@ -733,7 +1094,10 @@ def admin_create_device(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin_user),
 ):
-    code = payload.code.strip()
+    # 与扫码/认领同一套规范化：后台用小写编号建档也不会产生重复档案
+    code = normalize_device_code(payload.code)
+    if not is_valid_device_code(code):
+        raise HTTPException(status_code=400, detail="设备编号格式不正确")
     if db.query(Device).filter(Device.code == code).first():
         raise HTTPException(status_code=400, detail="设备编号已存在")
 
