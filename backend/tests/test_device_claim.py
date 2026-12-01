@@ -224,6 +224,31 @@ def test_list_includes_new_fields(ctx):
     assert item["plant_style"] is None
 
 
+def test_list_excludes_unclaimed_devices(ctx):
+    """未认领的硬件不出现在登录用户的列表里，否则后台批量出码后首页会被空盆刷屏。"""
+    unclaimed = f"{ctx.code}-U"
+    ctx.db.add(Device(code=unclaimed, name="未认领", plant_name=""))
+    ctx.db.commit()
+    try:
+        listing = client.get("/api/devices", headers=auth(ctx.t1))
+        assert listing.status_code == 200
+        assert all(item["code"] != unclaimed for item in listing.json())
+
+        # 未登录的调试口径保持不变：仍能看到全部设备
+        anonymous = client.get("/api/devices")
+        assert anonymous.status_code == 200
+        assert any(item["code"] == unclaimed for item in anonymous.json())
+    finally:
+        # 测试库是真实 PostgreSQL，committed 的行不会被 ctx 回滚，必须自己清理
+        device = ctx.db.query(Device).filter(Device.code == unclaimed).first()
+        if device is not None:
+            ctx.db.query(DeviceAlert).filter(DeviceAlert.device_id == device.id).delete(
+                synchronize_session=False
+            )
+            ctx.db.query(Device).filter(Device.id == device.id).delete()
+        ctx.db.commit()
+
+
 def test_dirty_plant_style_is_normalized(ctx):
     """历史库里的非法样式不能触发 Pydantic 500，列表与详情都应归一为 null。"""
     ctx.db.add(Device(

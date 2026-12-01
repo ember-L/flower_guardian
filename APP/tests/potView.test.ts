@@ -4,7 +4,7 @@ import test from "node:test";
 // @ts-ignore
 import assert from "node:assert/strict";
 // @ts-ignore
-import { potViewFromDevice } from "../src/utils/potView.ts";
+import { potViewFromDevice, potViewsFromDevices } from "../src/utils/potView.ts";
 
 const base = {
   code: "FG-ESP32-001", name: "花盆 FG-ESP32-001", plant_name: "", plant_style: null,
@@ -29,6 +29,19 @@ test("device.online=false wins over fresh last_seen", () => {
   const naive = new Date(Date.now() - 60 * 1000).toISOString().replace("Z", "");
   const view = potViewFromDevice({ ...base, last_seen: naive, online: false } as any, 0);
   assert.equal(view.online, false);
+});
+
+test("plant-less devices are filtered out of the pot list", () => {
+  // 复现线上：1 台真实绿萝 + 2 台联调遗留的 FG-SIM-*（已认领但没设置植物）
+  const devices = [
+    { ...base, plant_name: "绿萝", plant_style: "pothos" },
+    { ...base, code: "FG-SIM-KUJQ" },
+    { ...base, code: "FG-SIM-9LC8" },
+  ];
+  const pots = potViewsFromDevices(devices as any);
+  assert.equal(pots.length, 1);
+  assert.equal(pots[0].key, "FG-ESP32-001");
+  assert.equal(potViewsFromDevices([] as any).length, 0);
 });
 
 test("style wins over name and invalid style falls back", () => {

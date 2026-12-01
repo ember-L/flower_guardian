@@ -15,6 +15,8 @@ class Product(Base):
     image_url = Column(String(500))
     plant_id = Column(Integer, ForeignKey("plants.id"), nullable=True)
     status = Column(String(20), default="active")  # active, inactive
+    category = Column(String(40), nullable=True, index=True)  # 观叶绿植 / 开花植物 / 多肉植物 / 园艺工具 / 花盆花器
+    tags = Column(String(200), nullable=True)  # 逗号分隔的卖点标签，如「耐旱,净化空气」
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -212,22 +212,30 @@ adb connect <手机IP>:5555
 
 ### API 地址配置
 
-修改 `src/services/config.ts`：
+开发模式默认无需修改源码：App 会自动读取运行 Metro 的电脑 IP，拼成
+`http://<电脑IP>:8000`；Android 模拟器会自动把 `localhost` 换成 `10.0.2.2`。
 
-```typescript
-// 开发环境（使用电脑 IP）
-export const API_BASE_URL = 'http://192.168.1.100:8000';
+需要指定其他后端时，在 `APP/.env.local` 中覆盖（该文件不提交）：
 
-// 生产环境
-export const API_BASE_URL = 'https://your-domain.com';
+```bash
+# 必须是纯 origin，不带 /api，也不要带尾斜杠
+EXPO_PUBLIC_API_BASE_URL=http://192.168.1.100:8000
+
+# 可选：自动推导主机时使用的端口，默认 8000
+EXPO_PUBLIC_API_PORT=8000
 ```
+
+优先级：`EXPO_PUBLIC_API_BASE_URL` > 开发机 Metro 地址 > 兜底地址。
+自动推导只适用于 Metro 的 LAN 模式；使用 `--tunnel` 或远程 Metro 时请在 `.env.local` 显式指定。
+修改 `.env.local` 后需重启 Metro（`npx expo start -c`）；release 包在构建时固化该值，
+需在构建环境（如 EAS 环境变量）中配置。
 
 | 运行环境 | API 地址 |
 |---------|----------|
-| iOS 模拟器 | Mac 局域网 IP |
-| iOS 真机 | 后端服务器实际 IP 或域名 |
-| Android 模拟器 | `10.0.2.2` 访问主机 localhost |
-| Android 真机 | 后端服务器实际 IP 或域名 |
+| iOS 模拟器 | 自动取 Mac 的局域网 IP，或用 `.env.local` 指定 |
+| iOS 真机 | 自动取 Mac 的局域网 IP，或后端服务器实际 IP/域名 |
+| Android 模拟器 | 自动映射到 `10.0.2.2`（主机 localhost） |
+| Android 真机 | 自动取电脑局域网 IP，或后端服务器实际 IP/域名 |
 
 ### 应用图标配置
 

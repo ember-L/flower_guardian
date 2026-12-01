@@ -101,6 +101,20 @@ try:
 except Exception as e:
     logger.warning(f"devices 表列迁移失败（新库首次 create_all 后列已存在）: {e}")
 
+# 商城模块：products 增加分类与标签列（create_all 不会为已有表补列）
+_PRODUCT_COLUMNS = [
+    ("category", "VARCHAR(40)"),
+    ("tags", "VARCHAR(200)"),
+]
+try:
+    with engine.connect() as conn:
+        for _col, _def in _PRODUCT_COLUMNS:
+            conn.execute(text(f"ALTER TABLE products ADD COLUMN IF NOT EXISTS {_col} {_def}"))
+        conn.commit()
+    logger.info("products 表分类/标签列已就绪")
+except Exception as e:
+    logger.warning(f"products 表列迁移失败（新库首次 create_all 后列已存在）: {e}")
+
 # 花盆二维码模块：user_plants 增加 device_code 列与唯一索引
 # （一台设备最多关联一条 UserPlant；老库需补列，新库 create_all 已建好）
 try:
@@ -202,11 +216,13 @@ def setup_scheduler():
 async def lifespan(app: FastAPI):
     # 启动时初始化植物数据
     from app.db.seed_plants import seed_plants
+    from app.db.seed_products import seed_products
     from app.db.seed_admin import seed_admin_user
     from app.core.database import SessionLocal
     db = SessionLocal()
     try:
         seed_plants(db)
+        seed_products(db)
         seed_admin_user(db)
     finally:
         db.close()

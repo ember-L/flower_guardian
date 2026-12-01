@@ -13,7 +13,7 @@ interface PotAddGuideProps {
 
 const STEPS = [
   { title: '给花盆上电，LED 双闪', desc: '设备会开启配网热点，等待手机连接' },
-  { title: '用 App 扫花盆上的二维码', desc: '点下方“扫码添加花盆”，对准贴纸上的码即可' },
+  { title: '用 App 扫码认领花盆', desc: '点下方“扫码添加花盆”，扫花盆随附的二维码即可' },
   { title: '配网并选择植物', desc: '填好家里的 WiFi，再挑一个喜欢的花盆样式' },
 ];
 

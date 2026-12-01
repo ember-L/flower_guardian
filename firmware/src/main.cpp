@@ -26,10 +26,11 @@
 #include <time.h>
 
 #include "board_pins.h"
+#include "device_identity.h"
 #include "wifi_config.h"
 #include "wifi_provision.h"
 
-#define FIRMWARE_VERSION "0.5.0"   // v0.5.0：WiFi/服务器配置存入 NVS，支持 App 配网与 BOOT 长按重置
+#define FIRMWARE_VERSION "0.6.0"   // v0.6.0：设备编号存入 NVS，支持串口 setcode 现场写号
 
 // LED 引脚统一从"硬件地图" board_pins.h 取，不要在各文件里各写各的
 #define LED_PIN PIN_BUILTIN_LED
@@ -612,7 +613,7 @@ int postReading(float soilMoisture, float soilTemp, float lightLux) {
 
   HTTPClient http;
   String url = "http://" + provisionConfig().host + ":" + String(provisionConfig().port)
-             + "/api/devices/" + String(DEVICE_CODE) + "/readings";
+             + "/api/devices/" + deviceCode() + "/readings";
 
   // 光照可能是 null（传感器没接时），先拼成字符串再塞进 JSON，
   // 这样"有值"和"没值"能共用同一段拼接代码
@@ -657,6 +658,10 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   delay(500);   // 给串口一点时间初始化
 
+  // 设备身份：NVS 写过号就用 NVS，否则回退 wifi_config.h 的编译期默认值。
+  // 必须赶在第一条日志之前完成，后面所有日志/上报/配网用的都是同一个编号。
+  deviceCodeInit();
+
   Serial.println();
   Serial.println("====================================");
   Serial.printf("  护花使者 固件 v%s 启动\n", FIRMWARE_VERSION);
@@ -667,7 +672,7 @@ void setup() {
   Serial.printf("Flash    : %.0f MB\n", ESP.getFlashChipSize() / 1048576.0);
   Serial.printf("PSRAM    : %.0f MB\n", ESP.getPsramSize() / 1048576.0);
   Serial.printf("CPU 频率 : %u MHz\n", ESP.getCpuFreqMHz());
-  Serial.printf("设备编号 : %s\n", DEVICE_CODE);
+  Serial.printf("设备编号: %s (%s)\n", deviceCode().c_str(), deviceCodeIsProvisioned() ? "NVS" : "编译期默认");
 
   // ---- 配网配置：NVS 优先，没有则用 wifi_config.h 的编译期默认值 ----
   provisionConfigLoad();
@@ -888,6 +893,8 @@ void pinDiagnostic() {
  *   scan          扫描默认 I2C 引脚(41/42)
  *   scan 41 42    扫描指定的 SDA/SCL 引脚
  *   pins          引脚连通性自检（查短接 / 查空闲电平）
+ *   setcode <CODE> 写入设备编号（存 NVS，重启生效）
+ *   getcode       查看当前设备编号
  *   help          显示帮助
  */
 void handleSerialCommands() {
@@ -897,6 +904,9 @@ void handleSerialCommands() {
     if (c == '\n' || c == '\r') {
       line.trim();
       if (line.length() > 0) {
+        // 命令名统一按小写比较；参数仍从原始 line 取，保留用户输入的大小写。
+        String lower = line;
+        lower.toLowerCase();
         if (line == "scan") {
           i2cScan(PIN_I2C_SDA, PIN_I2C_SCL);
         } else if (line.startsWith("scan ")) {
@@ -929,6 +939,33 @@ void handleSerialCommands() {
         } else if (line == "cal show") {
           Serial.printf("当前标定：空气(全干)=%d  水(全湿)=%d  → 存在 Flash(NVS)\n",
                         soilAirRaw, soilWaterRaw);
+        } else if (lower == "getcode") {
+          // 查看当前设备编号：NVS 写过号显示写号值，否则显示编译期默认值
+          Serial.printf("OK GETCODE %s\n", deviceCode().c_str());
+        } else if (lower == "setcode" || lower.startsWith("setcode ")) {
+          // 写号：setcode <CODE>。参数从原始 line 取，大小写交给 deviceCodeSet 统一转大写。
+          // 只接受恰好一个参数：多个参数（空格/制表符分隔）直接判非法，避免把半截编号写进去。
+          String arg = line.substring(8);
+          arg.trim();
+          if (arg.length() == 0) {
+            Serial.println("ERR SETCODE MISSING_CODE");
+          } else if (arg.indexOf(' ') >= 0 || arg.indexOf('\t') >= 0) {
+            Serial.println("ERR SETCODE INVALID_CODE");
+          } else {
+            String error;
+            if (deviceCodeSet(arg, error)) {
+              Serial.printf("OK SETCODE %s\n", deviceCode().c_str());
+              Serial.flush();
+              delay(500);
+              ESP.restart();   // 重启后新编号才会在所有模块（上报/配网/HTML）生效
+            } else if (error == "INVALID_CODE") {
+              Serial.println("ERR SETCODE INVALID_CODE");
+            } else if (error == "MISSING_CODE") {
+              Serial.println("ERR SETCODE MISSING_CODE");
+            } else {
+              Serial.println("ERR SETCODE NVS_WRITE_FAILED");
+            }
+          }
         } else if (line == "help") {
           Serial.println("可用命令：");
           Serial.println("  scan / scan <sda> <scl>   扫描 I2C 总线设备");
@@ -937,6 +974,8 @@ void handleSerialCommands() {
           Serial.println("  cal air                   标定土壤[全干]点（探针放空气里）");
           Serial.println("  cal water                 标定土壤[全湿]点（探针插水里）");
           Serial.println("  cal show                  查看当前标定值");
+          Serial.println("  setcode <CODE>            写入设备编号（存 NVS，重启生效）");
+          Serial.println("  getcode                   查看当前设备编号");
           Serial.println("  help                      显示本帮助");
         } else {
           Serial.printf("未知命令 '%s'，输入 help 查看可用命令\n", line.c_str());
@@ -945,7 +984,7 @@ void handleSerialCommands() {
       line = "";
     } else {
       line += c;
-      if (line.length() > 64) line = "";   // 防止缓冲区被刷爆
+      if (line.length() > 128) line = "";   // 防止缓冲区被刷爆（setcode 最长 64 字符编号 + 命令前缀）
     }
   }
 }

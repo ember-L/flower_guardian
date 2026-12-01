@@ -2,11 +2,12 @@
  * 护花使者 - Flower Guardian
  * 你的掌上植物管家，让养花不再凭感觉
  */
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { StatusBar, View, StyleSheet, AppState, AppStateStatus } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppNavigator } from './src/navigation/AppNavigator';
+import { LaunchSplash } from './src/components/LaunchSplash';
 import { colors } from './src/constants/theme';
 import { notificationService } from './src/services/notificationService';
 import { reminderNotificationService } from './src/services/reminderNotificationService';
@@ -16,6 +17,8 @@ import { getToken } from './src/services/auth';
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const appState = useRef(AppState.currentState);
+  const [showSplash, setShowSplash] = useState(true);
+  const dismissSplash = useCallback(() => setShowSplash(false), []);
 
   useEffect(() => {
     console.log('[App] App 启动，开始初始化推送服务');
@@ -110,7 +113,15 @@ function App() {
       <NavigationContainer>
         <View style={styles.container}>
           <StatusBar barStyle="dark-content" />
-          <AppNavigator />
+          <View
+            style={styles.content}
+            pointerEvents={showSplash ? 'none' : 'auto'}
+            accessibilityElementsHidden={showSplash}
+            importantForAccessibility={showSplash ? 'no-hide-descendants' : 'auto'}
+          >
+            <AppNavigator />
+          </View>
+          {showSplash && <LaunchSplash onFinish={dismissSplash} />}
         </View>
       </NavigationContainer>
     </SafeAreaProvider>
@@ -118,6 +129,7 @@ function App() {
 }
 
 const styles = StyleSheet.create({
+  content: { flex: 1 },
   container: {
     flex: 1,
     backgroundColor: colors.background,

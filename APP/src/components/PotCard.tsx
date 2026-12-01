@@ -10,7 +10,7 @@ import type { PotTone, PotView } from '../utils/potView';
 
 // 展示数据与样式映射来自纯函数，首页与测试共用同一套规则
 export { kindFor, normalizeStyle } from '../utils/potStyle';
-export { potViewFromDevice } from '../utils/potView';
+export { potViewFromDevice, potViewsFromDevices } from '../utils/potView';
 export type { PotView, PotTone } from '../utils/potView';
 
 const ART_W = 200;
@@ -211,9 +211,13 @@ interface PotCardProps {
   onPrev: () => void;
   onNext: () => void;
   onOpen: () => void;
+  /** 卡片顶部左侧的盆数文案，例如「共 1 盆」或「第 2 / 3 盆」 */
+  metaText?: string;
+  /** 卡片内的添加入口；不传则不显示，避免在别处复用时多出一个按钮 */
+  onAddPot?: () => void;
 }
 
-export function PotCard({ pot, index, total, onPrev, onNext, onOpen }: PotCardProps) {
+export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, onAddPot }: PotCardProps) {
   const isEmpty = pot.kind === 'empty';
   return (
     <View style={styles.wrap}>
@@ -233,6 +237,19 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen }: PotCardPr
             end={{ x: 0.9, y: 1 }}
             style={styles.stage}
           >
+            {metaText || onAddPot ? (
+              <View style={styles.topRow}>
+                <Text style={styles.topTitle} numberOfLines={1}>
+                  我的花盆
+                </Text>
+                {metaText ? (
+                  <Text style={styles.topMeta} numberOfLines={1}>
+                    {metaText}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
             <View style={styles.meta}>
               <View style={styles.chip}>
                 <View style={[styles.chipDot, { backgroundColor: POT_ACCENT[pot.kind] }]} />
@@ -272,7 +289,21 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen }: PotCardPr
                 {pot.online ? ' · 设备在线' : ''}
               </Text>
             </View>
-            <Text style={styles.footLink}>{isEmpty ? '如何添加 ›' : '进入花园 ›'}</Text>
+            <View style={styles.footActions}>
+              {onAddPot ? (
+                <Pressable
+                  onPress={onAddPot}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="扫码添加花盆"
+                  style={({ pressed }) => [styles.footAdd, pressed && styles.footAddPressed]}
+                >
+                  <Icons.Plus size={11} color={colors.primary} />
+                  <Text style={styles.footAddText}>添加</Text>
+                </Pressable>
+              ) : null}
+              <Text style={styles.footLink}>{isEmpty ? '如何添加 ›' : '进入花园 ›'}</Text>
+            </View>
           </View>
         </View>
 
@@ -333,15 +364,36 @@ const styles = StyleSheet.create({
   },
   stage: {
     height: 212,
-    paddingTop: 22,
+    paddingTop: 14,
     paddingLeft: 24,
     paddingRight: 24,
   },
+  // 标题行收进卡片顶部：盆数 + 添加入口，替代原来卡片外那行标题
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: 150,
+    height: 24,
+    marginBottom: 4,
+  },
+  topTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    color: colors['text-secondary'],
+  },
+  topMeta: {
+    marginLeft: 6,
+    fontSize: 11,
+    color: colors['text-tertiary'],
+  },
+
   meta: {
     width: 184,
   },
   chip: {
     alignSelf: 'flex-start',
+    marginTop: 2,
     flexDirection: 'row',
     alignItems: 'center',
     height: 24,
@@ -453,6 +505,32 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
     color: colors['text-tertiary'],
+  },
+  footActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginLeft: spacing.sm,
+  },
+  // 添加入口收进卡片页脚：不再单独占卡片外的一行
+  footAdd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+    minHeight: 28,
+    paddingHorizontal: 9,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  footAddPressed: {
+    backgroundColor: 'rgba(244,68,102,0.08)',
+  },
+  footAddText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: colors.primary,
   },
   footLink: {
     fontSize: 11.5,

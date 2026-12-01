@@ -20,11 +20,12 @@
 #include <stdlib.h>
 
 #include "board_pins.h"
+#include "device_identity.h"
 #include "wifi_config.h"
 
 // ---------------------------------------------------------------- 内部状态
 static const char *kNvsNamespace = "fg_wifi";
-static const char *kFirmwareVersion = "0.5.0";
+static const char *kFirmwareVersion = "0.6.0";
 static const unsigned long kApTimeoutMs = 600000UL;  // 10 分钟无人配网 -> 重启
 static const unsigned long kRestartDelayMs = 800;    // 留出 HTTP 响应发送时间
 
@@ -235,7 +236,7 @@ static void handlePing() {
   String body;
   body.reserve(96);
   body += "{\"device\":\"";
-  body += DEVICE_CODE;
+  body += deviceCode();
   body += "\",\"firmware\":\"";
   body += kFirmwareVersion;
   body += "\",\"provisioned\":";
@@ -253,7 +254,7 @@ static void handleRoot() {
   html += "<body style=\"font-family:sans-serif;padding:24px;line-height:1.6\">";
   html += "<h2>请使用护花使者 App 配网</h2>";
   html += "<p>设备编号：";
-  html += DEVICE_CODE;
+  html += deviceCode();
   html += "</p></body></html>";
   sendCorsHeaders();
   server.send(200, "text/html; charset=utf-8", html);
@@ -356,7 +357,7 @@ bool provisioningBegin() {
     Serial.println("[provision] softAPConfig failed");
   }
 
-  String apSsid = String(DEVICE_CODE);
+  String apSsid = deviceCode();
   if (apSsid.length() > 32) {
     apSsid = apSsid.substring(0, 32);  // AP SSID 上限 32 字节
   }

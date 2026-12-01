@@ -17,7 +17,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { PotArt } from '../components/PotArt';
-import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
+import { colors, spacing, borderRadius, fontSize, fontWeight, shadows } from '../constants/theme';
 import { API_BASE_URL } from '../services/config';
 import { claimDevice, getDevice, getDeviceQr, setupPot } from '../services/deviceService';
 import type { Device } from '../services/deviceService';
@@ -991,13 +991,9 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
         </View>
       </View>
 
-      <View style={styles.card}>
-        <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>设备编号</Text>
-          <Text style={styles.metaValue}>{code}</Text>
-        </View>
-        <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>联网状态</Text>
+      <View style={styles.deviceStrip}>
+        <View style={styles.deviceStripHead}>
+          <Text style={styles.deviceStripCode}>{code}</Text>
           <View style={styles.statusLine}>
             <View
               style={[
@@ -1015,7 +1011,9 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
             </Text>
           </View>
         </View>
-        <Text style={styles.hint}>花盆还没上线也不影响先填信息，联网后会自动同步。</Text>
+        {device?.online === true ? null : (
+          <Text style={styles.deviceStripHint}>未上线不影响填写，联网后会自动同步</Text>
+        )}
       </View>
     </>
   );
@@ -1100,7 +1098,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
                 accessibilityState={{ selected: active }}
                 accessibilityLabel={'植物类型 ' + STYLE_LABELS[kind]}
               >
-                <PotArt kind={kind} width={64} />
+                <PotArt kind={kind} width={84} />
                 <Text style={[styles.styleName, active && styles.styleNameActive]}>
                   {STYLE_LABELS[kind]}
                 </Text>
@@ -1190,26 +1188,10 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
               </View>
             )}
           </View>
-          <Text style={styles.qrHint}>这是这盆花的身份码，可贴在花盆底部</Text>
+          <Text style={styles.qrHint}>身份码由后台统一生成，无需自己打印张贴</Text>
           <Text style={styles.qrCode}>{code}</Text>
         </View>
 
-        <View style={styles.btnRow}>
-          <TouchableOpacity
-            style={[styles.primaryBtn, styles.flexBtn, styles.btnGap]}
-            onPress={() => onTabChange?.('Identify')}
-            accessibilityLabel="回首页"
-          >
-            <Text style={styles.primaryBtnText}>回首页</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.secondaryBtn, styles.flexBtn]}
-            onPress={() => onTabChange?.('Garden')}
-            accessibilityLabel="去花园"
-          >
-            <Text style={styles.secondaryBtnText}>去花园</Text>
-          </TouchableOpacity>
-        </View>
       </>
     );
   };
@@ -1269,7 +1251,11 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
 
       {code && step === 1 && loadError !== 'forbidden' && loadError !== 'notFound' && !(loading && !device) ? (
         <View style={styles.footer}>
-          <TouchableOpacity onPress={goToStep2} accessibilityLabel="稍后配网，先填信息">
+          <TouchableOpacity
+            style={styles.footerLink}
+            onPress={goToStep2}
+            accessibilityLabel="稍后配网，先填信息"
+          >
             <Text style={styles.skipText}>稍后配网，先填信息</Text>
           </TouchableOpacity>
         </View>
@@ -1318,6 +1304,27 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
           </View>
         </View>
       ) : null}
+
+      {code && step === 4 ? (
+        <View style={styles.footer}>
+          <View style={styles.footerRow}>
+            <TouchableOpacity
+              style={[styles.secondaryBtn, styles.flexBtn, styles.btnGap, styles.footerBtn]}
+              onPress={() => onTabChange?.('Garden')}
+              accessibilityLabel="去花园"
+            >
+              <Text style={styles.secondaryBtnText}>去花园</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.primaryBtn, styles.flexBtn, styles.footerBtn]}
+              onPress={() => onTabChange?.('Identify')}
+              accessibilityLabel="回首页"
+            >
+              <Text style={styles.primaryBtnText}>回首页</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -1335,8 +1342,8 @@ const styles = StyleSheet.create({
     height: 56,
   },
   backButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1349,7 +1356,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
   },
   stepItem: {
     width: 52,
@@ -1383,8 +1390,8 @@ const styles = StyleSheet.create({
   },
   stepLabel: {
     marginTop: spacing.xs,
-    fontSize: fontSize.xs,
-    color: colors['text-tertiary'],
+    fontSize: fontSize.sm,
+    color: colors['text-secondary'],
   },
   stepLabelActive: {
     color: colors.text,
@@ -1404,6 +1411,7 @@ const styles = StyleSheet.create({
   },
   bodyContent: {
     paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xl,
   },
   stateWrap: {
@@ -1474,6 +1482,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.lg,
     padding: spacing.md,
     marginBottom: spacing.md,
+    ...shadows.sm,
   },
   onlineCard: {
     backgroundColor: colors.successLight,
@@ -1495,15 +1504,16 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   cardTitle: {
-    fontSize: fontSize.md,
+    fontSize: fontSize.lg,
     fontWeight: fontWeight.semibold,
     color: colors.text,
     marginBottom: spacing.sm,
   },
   muted: {
-    fontSize: fontSize.sm,
+    fontSize: fontSize.md,
     color: colors['text-secondary'],
-    lineHeight: 20,
+    lineHeight: 22,
+    marginBottom: spacing.md,
   },
   guideStep: {
     flexDirection: 'row',
@@ -1535,13 +1545,13 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   hint: {
-    fontSize: fontSize.xs,
-    color: colors['text-tertiary'],
-    lineHeight: 17,
+    fontSize: fontSize.sm,
+    color: colors['text-secondary'],
+    lineHeight: 19,
     marginTop: spacing.xs,
   },
   inputLabel: {
-    fontSize: fontSize.sm,
+    fontSize: fontSize.md,
     color: colors['text-secondary'],
     marginBottom: spacing.xs,
   },
@@ -1563,8 +1573,8 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   eyeBtn: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: spacing.xs,
@@ -1695,6 +1705,10 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
     textDecorationLine: 'underline',
   },
+  footerLink: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   inputWrapError: {
     borderColor: colors.error,
   },
@@ -1705,36 +1719,42 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   locationChip: {
+    minHeight: 44,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: 16,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   locationChipActive: {
     backgroundColor: colors.primary,
   },
   locationChipText: {
-    fontSize: fontSize.sm,
+    fontSize: fontSize.md,
     color: colors['text-secondary'],
   },
   locationChipTextActive: {
     color: colors.white,
     fontWeight: fontWeight.semibold,
   },
-  metaRow: {
+  deviceStrip: {
+    paddingHorizontal: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  deviceStripHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.xs,
   },
-  metaLabel: {
+  deviceStripCode: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.text,
+  },
+  deviceStripHint: {
+    marginTop: spacing.xs,
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-  },
-  metaValue: {
-    fontSize: fontSize.sm,
-    color: colors.text,
-    fontWeight: fontWeight.semibold,
   },
   statusLine: {
     flexDirection: 'row',
@@ -1769,10 +1789,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   styleCard: {
-    width: '31.5%',
+    width: '48.5%',
     alignItems: 'center',
     paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xs,
+    paddingHorizontal: spacing.sm,
     borderRadius: borderRadius.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -1785,7 +1805,7 @@ const styles = StyleSheet.create({
   },
   styleName: {
     marginTop: spacing.xs,
-    fontSize: fontSize.xs,
+    fontSize: fontSize.md,
     color: colors['text-secondary'],
     textAlign: 'center',
   },
@@ -1795,8 +1815,9 @@ const styles = StyleSheet.create({
   },
   styleExample: {
     marginTop: 2,
-    fontSize: 10,
-    color: colors['text-tertiary'],
+    fontSize: fontSize.sm,
+    color: colors['text-secondary'],
+    lineHeight: 18,
     textAlign: 'center',
   },
   emptyCard: {
@@ -1864,8 +1885,9 @@ const styles = StyleSheet.create({
   },
   qrCode: {
     marginTop: spacing.xs,
-    fontSize: fontSize.xs,
-    color: colors['text-tertiary'],
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors['text-secondary'],
   },
   footerRow: {
     flexDirection: 'row',

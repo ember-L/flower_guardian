@@ -1,14 +1,19 @@
 // 统一API配置
 
-// ============================================
-// ⚠️ 请修改为你的电脑IP地址！
-// ============================================
-// iOS 模拟器无法使用 localhost，必须用电脑的实际 IP
-// 查看IP: 在终端运行 `ifconfig` 或 `ipconfig`
-// 示例: 'http://192.168.1.100:8000'
-// ============================================
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { resolveApiBaseUrl } from './apiBase';
 
-export const API_BASE_URL = 'http://172.20.10.6:8000';
+// 优先级：EXPO_PUBLIC_API_BASE_URL > 开发机 Metro 地址 > 兜底地址。
+// 开发时一般无需改这里：App 会自动使用运行 Metro 的电脑 IP + 8000 端口。
+// 如需覆盖，在 APP/.env.local 写 EXPO_PUBLIC_API_BASE_URL（纯 origin，不带 /api）。
+export const API_BASE_URL = resolveApiBaseUrl({
+  envBase: process.env.EXPO_PUBLIC_API_BASE_URL,
+  devHostUri: Constants.expoConfig?.hostUri,
+  fallback: 'http://172.20.10.6:8000',
+  platform: Platform.OS,
+  port: process.env.EXPO_PUBLIC_API_PORT,
+});
 
 // API端点配置
 export const API_ENDPOINTS = {

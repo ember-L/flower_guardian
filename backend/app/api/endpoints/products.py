@@ -109,12 +109,41 @@ public_router = APIRouter(prefix="/api/products", tags=["products"])
 def list_public_products(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
+    category: Optional[str] = Query(None, description="按分类筛选，如「观叶绿植」"),
+    search: Optional[str] = Query(None, description="按商品名模糊搜索"),
+    sort: str = Query("recommend", description="recommend | price_asc | price_desc | stock_desc"),
     db: Session = Depends(get_db)
 ):
     query = db.query(Product).filter(Product.status == "active")
+    if category and category != "全部":
+        query = query.filter(Product.category == category)
+    if search:
+        query = query.filter(Product.name.contains(search))
+
     total = query.count()
+    if sort == "price_asc":
+        query = query.order_by(Product.price.asc(), Product.id.asc())
+    elif sort == "price_desc":
+        query = query.order_by(Product.price.desc(), Product.id.asc())
+    elif sort == "stock_desc":
+        query = query.order_by(Product.stock.desc(), Product.id.asc())
+    else:
+        query = query.order_by(Product.stock.desc(), Product.id.asc())
+
     items = query.offset(skip).limit(limit).all()
     return {"total": total, "items": items}
+
+
+@public_router.get("/categories", response_model=list[str])
+def list_product_categories(db: Session = Depends(get_db)):
+    """商城分类：直接取在售商品的分类去重，前端不用硬编码。"""
+    rows = (
+        db.query(Product.category)
+        .filter(Product.status == "active", Product.category.isnot(None), Product.category != "")
+        .distinct()
+        .all()
+    )
+    return [row[0] for row in rows]
 
 
 @public_router.get("/{product_id}", response_model=ProductResponse)

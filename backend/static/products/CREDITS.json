@@ -1,0 +1,98 @@
+[
+  {
+    "slug": "monstera",
+    "name": "龟背竹盆栽",
+    "file": "/static/products/monstera.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Maceta_Pi%C3%B1anona.JPG",
+    "license": "CC BY-SA 4.0",
+    "artist": "<a href=\"//commons.wikimedia.org/wiki/User:MarielStark\" title=\"User:MarielStark\">Mariel Corona</a>"
+  },
+  {
+    "slug": "sansevieria",
+    "name": "虎皮兰盆栽",
+    "file": "/static/products/sansevieria.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Sansevieria_in_pot.jpg",
+    "license": "Public domain",
+    "artist": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:Mokkie&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:Mokkie (page does not exist)\">Mokkie</a>"
+  },
+  {
+    "slug": "pothos",
+    "name": "绿萝盆栽",
+    "file": "/static/products/pothos.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Epipremnum_aureum_(Marble_Queen)_houseplant.png",
+    "license": "CC BY-SA 4.0",
+    "artist": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:Spnq&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:Spnq (page does not exist)\">Spnq</a>"
+  },
+  {
+    "slug": "peace-lily",
+    "name": "白掌盆栽",
+    "file": "/static/products/peace-lily.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Spathiphyllum_-_Alipore_-_Kolkata_2013-02-10_4662.JPG",
+    "license": "CC BY 3.0",
+    "artist": "<a href=\"//commons.wikimedia.org/wiki/User:Gangulybiswarup\" title=\"User:Gangulybiswarup\">Biswarup Ganguly</a>"
+  },
+  {
+    "slug": "anthurium",
+    "name": "红掌盆栽",
+    "file": "/static/products/anthurium.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Starr-120522-5917-Anthurium_andraeanum-in_pot-Iao_Tropical_Gardens_of_Maui-Maui_(25049606761).jpg",
+    "license": "CC BY 3.0 us",
+    "artist": "<a rel=\"nofollow\" class=\"external text\" href=\"https://www.flickr.com/people/97499887@N06\">Forest and Kim Starr</a>"
+  },
+  {
+    "slug": "aloe",
+    "name": "芦荟盆栽",
+    "file": "/static/products/aloe.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Aloe_vera_in_pot.jpg",
+    "license": "CC BY-SA 3.0",
+    "artist": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:Mokkie&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:Mokkie (page does not exist)\">Mokkie</a>"
+  },
+  {
+    "slug": "jade",
+    "name": "玉树盆栽",
+    "file": "/static/products/jade.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Crassula_ovata_%2B_Florero.jpg",
+    "license": "CC BY-SA 3.0",
+    "artist": "Arch. Attilio Mileto - attilio.mileto@florero.net"
+  },
+  {
+    "slug": "ponytail",
+    "name": "酒瓶兰盆栽",
+    "file": "/static/products/ponytail.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Starr-070906-8683-Beaucarnea_recurvata-in_pot-Kula_Ace_Hardware_and_Nursery-Maui_(24264927063).jpg",
+    "license": "CC BY 3.0 us",
+    "artist": "<a rel=\"nofollow\" class=\"external text\" href=\"https://www.flickr.com/people/97499887@N06\">Forest and Kim Starr</a>"
+  },
+  {
+    "slug": "kalanchoe",
+    "name": "长寿花盆栽",
+    "file": "/static/products/kalanchoe.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Flaming_Katy_in_a_ceramic_pot.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "<a href=\"//commons.wikimedia.org/wiki/User:Slyronit\" title=\"User:Slyronit\">Slyronit</a>"
+  },
+  {
+    "slug": "echeveria",
+    "name": "多肉拼盆",
+    "file": "/static/products/echeveria.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Echeveria_on_white_background.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "<a href=\"//commons.wikimedia.org/wiki/User:.Anja.\" title=\"User:.Anja.\">Anne Jea.</a>"
+  },
+  {
+    "slug": "watering-can",
+    "name": "金属浇水壶",
+    "file": "/static/products/watering-can.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Metal_watering_can.jpg",
+    "license": "CC BY-SA 4.0",
+    "artist": "<a href=\"//commons.wikimedia.org/wiki/User:Zunter\" title=\"User:Zunter\">Santeri Viinamäki</a>"
+  },
+  {
+    "slug": "terracotta",
+    "name": "陶土花盆",
+    "file": "/static/products/terracotta.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Terracotta_pots_(54588497997).jpg",
+    "license": "CC BY 2.0",
+    "artist": "<a rel=\"nofollow\" class=\"external text\" href=\"https://www.flickr.com/people/29812986@N06\">Torsten Behrens</a>"
+  }
+]

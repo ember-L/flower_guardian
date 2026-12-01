@@ -26,6 +26,8 @@ export interface Product {
   image_url?: string;
   status: string;
   plant_id?: number;
+  category?: string;
+  tags?: string;
   created_at: string;
 }
 
@@ -73,10 +75,28 @@ export interface Cart {
   item_count: number;
 }
 
-// 获取商品列表
-export const getProducts = async (): Promise<Product[]> => {
-  const response = await api.get('/api/products');
+// 获取商品列表（分类/排序由后端完成，搜索在前端本地做）
+export const getProducts = async (options: {
+  category?: string;
+  search?: string;
+  sort?: string;
+  skip?: number;
+  limit?: number;
+} = {}): Promise<Product[]> => {
+  const params: Record<string, string | number> = {};
+  if (options.category && options.category !== '全部') params.category = options.category;
+  if (options.search) params.search = options.search;
+  if (options.sort) params.sort = options.sort;
+  if (typeof options.skip === 'number') params.skip = options.skip;
+  if (typeof options.limit === 'number') params.limit = options.limit;
+  const response = await api.get('/api/products', { params });
   return response.data.items;
+};
+
+// 获取在售商品分类（后端去重返回）
+export const getProductCategories = async (): Promise<string[]> => {
+  const response = await api.get('/api/products/categories');
+  return Array.isArray(response.data) ? response.data : [];
 };
 
 // 获取商品详情

@@ -21,7 +21,8 @@ import { Image as RNImage } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
-import { PotCard, potViewFromDevice, EMPTY_POT } from '../components/PotCard';
+import { PotCard, potViewsFromDevices } from '../components/PotCard';
+import { EmptyArt } from '../components/PotArt';
 import type { PotView } from '../components/PotCard';
 import { PotAddGuide } from '../components/PotAddGuide';
 import { getDevices } from '../services/deviceService';
@@ -94,12 +95,19 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
     potIndexRef.current = potIndex;
   }, [potIndex]);
 
-  // 拉取花盆设备；列表为空时卡片回到空盆状态
+  // 拉取花盆设备；未登录不请求（后端未登录会返回全部未认领设备），列表为空时卡片显示添加入口
   const loadPots = async () => {
+    if (!isLoggedIn) {
+      setPots([]);
+      setPotIndex(0);
+      return;
+    }
     try {
       const devices = await getDevices();
       // 设备被解绑或还没上电时返回空列表，卡片要跟着回到空盆状态
-      const nextPots = devices.map((device, index) => potViewFromDevice(device, index));
+      // 只把已经种下植物的设备当花盆；认领了还没设置植物的（含联调遗留的 FG-SIM-*）
+      // 不再渲染成一个个“待添加”空盆，添加/继续设置统一走标题行那个“添加”按钮
+      const nextPots = potViewsFromDevices(devices);
       const keepKey = potsRef.current[potIndexRef.current]?.key;
       const keepIndex = keepKey ? nextPots.findIndex((item) => item.key === keepKey) : -1;
       setPots(nextPots);
@@ -122,12 +130,21 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
       clearInterval(timer);
       subscription.remove();
     };
-  }, []);
+  }, [isLoggedIn]);
 
   const handlePotsRefresh = async () => {
     setPotsRefreshing(true);
     await loadPots();
     setPotsRefreshing(false);
+  };
+
+  // 空态卡片上的添加入口：未登录先去登录，登录后进扫码页
+  const handleAddPotPress = () => {
+    if (!isLoggedIn) {
+      onRequireLogin?.();
+      return;
+    }
+    onNavigate?.('PotScan');
   };
 
   // 加载缓存的天气数据
@@ -572,42 +589,97 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
         <View style={styles.mainContent}>
           {/* 花盆卡片 - 一屏一盆，点击进入花园 */}
           <View style={styles.potSection}>
-            {/* <View style={styles.potHeaderRow}>
-              <Text style={styles.potHeaderTitle}>我的花盆</Text>
-              <Text style={styles.potHeaderMeta}>
-                {pots.length > 0 ? '共 ' + pots.length + ' 盆' : '还没有花盆'}
-              </Text>
-            </View> */}
-            <PotCard
-              pot={pots.length > 0 ? pots[potIndex] || EMPTY_POT : EMPTY_POT}
-              index={potIndex}
-              total={pots.length}
-              onPrev={() => {
-                if (pots.length < 2) return;
-                setPotIndex((potIndex - 1 + pots.length) % pots.length);
-              }}
-              onNext={() => {
-                if (pots.length < 2) return;
-                setPotIndex((potIndex + 1) % pots.length);
-              }}
-              onOpen={() => {
-                const pot = pots.length > 0 ? pots[potIndex] || EMPTY_POT : EMPTY_POT;
-                // 已认领但还没选植物的花盆：带设备编号去设置页
-                if (pot.kind === 'empty' && /^FG-/i.test(pot.key)) {
-                  if (!isLoggedIn) {
-                    onRequireLogin?.();
+            {pots.length > 0 ? (
+              <PotCard
+                pot={pots[potIndex] || pots[0]}
+                index={potIndex}
+                total={pots.length}
+                // 多盆时卡片右上角已有 1/N 翻页器，这里只补一盆时的数量，避免重复
+                metaText={pots.length === 1 ? '共 1 盆' : undefined}
+                onAddPot={handleAddPotPress}
+                onPrev={() => {
+                  if (pots.length < 2) return;
+                  setPotIndex((potIndex - 1 + pots.length) % pots.length);
+                }}
+                onNext={() => {
+                  if (pots.length < 2) return;
+                  setPotIndex((potIndex + 1) % pots.length);
+                }}
+                onOpen={() => {
+                  const pot = pots[potIndex] || pots[0];
+                  // 已认领但还没选植物的花盆：带设备编号去设置页
+                  if (pot && pot.kind === 'empty' && /^FG-/i.test(pot.key)) {
+                    if (!isLoggedIn) {
+                      onRequireLogin?.();
+                      return;
+                    }
+                    onNavigate?.('PotSetup', { code: pot.key, step: 3 });
                     return;
                   }
-                  onNavigate?.('PotSetup', { code: pot.key, step: 3 });
-                  return;
-                }
-                if (pots.length === 0) {
-                  setShowPotGuide(true);
-                  return;
-                }
-                if (onTabChange) onTabChange('Garden');
-              }}
-            />
+                  if (onTabChange) onTabChange('Garden');
+                }}
+              />
+            ) : (
+              <View style={styles.addCard}>
+                <EmptyArt width={104} />
+                <Text style={styles.addTitle}>
+                  {isLoggedIn ? '还没有添加花盆' : '登录后添加花盆'}
+                </Text>
+                <Text style={styles.addDesc}>
+                  {isLoggedIn
+                    ? '扫花盆上的二维码即可认领，认领后这里会显示这盆花的实时数据'
+                    : '登录账号后扫码认领花盆，才能看到花盆的实时数据'}
+                </Text>
+                <TouchableOpacity
+                  style={styles.addPotButton}
+                  activeOpacity={0.85}
+                  onPress={handleAddPotPress}
+                  accessibilityRole="button"
+                  accessibilityLabel={isLoggedIn ? '扫码添加花盆' : '登录后添加花盆'}
+                >
+                  <Icons.Plus size={18} color="#fff" />
+                  <Text style={styles.addPotButtonText}>
+                    {isLoggedIn ? '扫码添加花盆' : '登录后添加花盆'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.addGuideLink}
+                  onPress={() => setShowPotGuide(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="查看添加花盆的步骤"
+                >
+                  <Text style={styles.addGuideLinkText}>怎么添加花盆？</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {pots.length > 1 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.potJumpScroll}
+                contentContainerStyle={styles.potJumpRow}
+              >
+                {pots.map((p, i) => {
+                  const active = i === potIndex;
+                  return (
+                    <TouchableOpacity
+                      key={p.key}
+                      onPress={() => setPotIndex(i)}
+                      style={[styles.potJumpChip, active && styles.potJumpChipActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`切换到第 ${i + 1} 盆`}
+                    >
+                      <Text
+                        style={[styles.potJumpChipText, active && styles.potJumpChipTextActive]}
+                        numberOfLines={1}
+                      >
+                        {`${i + 1}. ${p.nickname || p.plantName || '空盆'}`}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
           </View>
 
           {/* 主识别区域卡片 */}
@@ -1081,26 +1153,92 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     marginTop: -spacing.xl * 2.5,
   },
-  // 花盆卡片区（抵消 mainContent 的上移，让标题落在白色背景上）
+  // 花盆卡片区：标题、盆数和添加入口都收进卡片里，卡片上方不再单独占一行
   potSection: {
-    marginTop: spacing.xl * 2.5 + spacing.md,
+    // 花盆形象会高出卡片上沿约 80px，这里只留一点呼吸位，避免和 hero 之间出现大片空白
+    marginTop: spacing.xl * 2.5 + 24,
     marginBottom: spacing.lg,
   },
-  potHeaderRow: {
-    flexDirection: 'row',
+  // 未登录或还没认领花盆：不渲染花盆，改成一块添加入口
+  addCard: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    // 花盆形象会高出卡片上沿约 29px，标题行要留出这段空间
-    marginBottom: 32,
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
   },
-  potHeaderTitle: {
-    fontSize: 18,
+  addTitle: {
+    marginTop: spacing.md,
+    fontSize: 17,
     fontWeight: '700',
     color: colors.text,
   },
-  potHeaderMeta: {
-    fontSize: 12,
+  addDesc: {
+    marginTop: spacing.sm,
+    fontSize: fontSize.sm,
+    lineHeight: 19,
+    color: colors['text-secondary'],
+    textAlign: 'center',
+  },
+  addPotButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 48,
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primary,
+  },
+  addPotButtonText: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: colors.white,
+  },
+  addGuideLink: {
+    marginTop: spacing.sm,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  addGuideLinkText: {
+    fontSize: fontSize.sm,
     color: colors['text-tertiary'],
+  },
+  potJumpScroll: {
+    marginTop: spacing.md,
+    // 花盆多时横向滑动，负边距让首尾卡片贴齐内容区边缘
+    marginHorizontal: -spacing.lg,
+  },
+  potJumpRow: {
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+  },
+  potJumpChip: {
+    minHeight: 36,
+    maxWidth: 136,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  potJumpChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  potJumpChipText: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors['text-secondary'],
+  },
+  potJumpChipTextActive: {
+    color: colors.white,
   },
   identifyCard: {
     backgroundColor: colors.surface,

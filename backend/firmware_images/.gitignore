@@ -1,0 +1,6 @@
+*.bin
+manifest.json
+*.tmp
+!.gitkeep
+!.gitignore
+!README.md

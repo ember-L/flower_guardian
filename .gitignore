@@ -3,6 +3,10 @@ software/
 docs/diagrams/
 .gradle-home/
 .avd/
+APP/.shots
+APP/tests
+backend/admin_ui
+.codegraph
 # ===============================
 # Frontend (React Native)
 # ===============================

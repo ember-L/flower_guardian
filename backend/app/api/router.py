@@ -8,6 +8,8 @@ from app.api.endpoints.admin_stats import router as admin_stats_router
 from app.api.endpoints.admin_system_config import router as admin_system_config_router
 from app.api.endpoints.admin_email_logs import router as admin_email_logs_router
 from app.api.endpoints.admin_sms_logs import router as admin_sms_logs_router
+from app.api.endpoints import admin_firmware
+from app.api.endpoints import admin_qr
 from app.api.endpoints.cart import router as cart_router
 from app.api.endpoints.payments import router as payments_router
 from app.api.endpoints.diagnoses import router as diagnoses_router
@@ -54,4 +56,8 @@ api_router.include_router(chat_router)
 api_router.include_router(devices_router)
 # 设备管理（后台）：设备 CRUD / 阈值 / 标定 + 告警查询与确认
 api_router.include_router(devices_admin_router)
+# 固件管理（后台）：版本列表与鉴权下载（读 backend/firmware_images/manifest.json）
+api_router.include_router(admin_firmware.router)
+# 二维码（后台）：单张 PNG 与批量 A4 贴纸 HTML（管理员）
+api_router.include_router(admin_qr.router)
 api_router.include_router(device_alert_router)

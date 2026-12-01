@@ -56,6 +56,14 @@ export function parseServerTime(value?: string | null): number {
   return Date.parse(hasZone ? text : text + "Z");
 }
 
+// 列表口径：只把已经种下植物的设备当花盆。认领了但还没设置植物的（联调遗留、后台批量出码）
+// 不渲染成一个个“待添加”空盆——页面只保留一个添加入口，22 盆时也不会被空盆占位撑开
+export function potViewsFromDevices(devices: Device[]): PotView[] {
+  return devices
+    .map((device, index) => potViewFromDevice(device, index))
+    .filter((view) => view.kind !== "empty");
+}
+
 export function potViewFromDevice(device: Device, index: number): PotView {
   const name = (device.plant_name ?? "").trim();
   const style = normalizeStyle((device as DeviceWithStyle).plant_style);

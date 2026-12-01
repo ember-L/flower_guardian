@@ -12,6 +12,8 @@ class ProductBase(BaseModel):
     image_url: Optional[str] = None
     plant_id: Optional[int] = None
     status: str = "active"
+    category: Optional[str] = None
+    tags: Optional[str] = None
 
 
 class ProductCreate(ProductBase):
@@ -26,6 +28,8 @@ class ProductUpdate(BaseModel):
     image_url: Optional[str] = None
     plant_id: Optional[int] = None
     status: Optional[str] = None
+    category: Optional[str] = None
+    tags: Optional[str] = None
 
 
 class ProductResponse(ProductBase):

@@ -12,12 +12,14 @@ import {
 } from 'react-native';
 import { getCart, updateCartItem, deleteCartItem, clearCart, Cart, CartItem } from '../services/storeService';
 import { colors, spacing, shadows } from '../constants/theme';
+import { API_BASE_URL } from '../services/config';
+import { toAbsoluteUrl } from '../utils/media';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
 
 interface CartScreenProps extends Partial<NavigationProps> {}
 
-export function CartScreen({ navigation, onGoBack, onNavigate, isLoggedIn, onRequireLogin }: CartScreenProps) {
+export function CartScreen({ onGoBack, onNavigate, onTabChange, isLoggedIn, onRequireLogin }: CartScreenProps) {
   const [cart, setCart] = useState<Cart | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -45,11 +47,8 @@ export function CartScreen({ navigation, onGoBack, onNavigate, isLoggedIn, onReq
   }, [loadCart]);
 
   useEffect(() => {
-    const unsubscribe = navigation?.addListener('focus', () => {
-      loadCart();
-    });
-    return unsubscribe;
-  }, [navigation, loadCart]);
+    loadCart();
+  }, [loadCart]);
 
   const handleUpdateQuantity = async (item: CartItem, delta: number) => {
     const newQty = item.quantity + delta;
@@ -87,21 +86,21 @@ export function CartScreen({ navigation, onGoBack, onNavigate, isLoggedIn, onReq
   };
 
   const navigateToCheckout = () => {
-    if (navigation?.onNavigate) {
-      navigation.onNavigate('Checkout');
+    if (onNavigate) {
+      onNavigate('Checkout');
     }
   };
 
   const navigateToStore = () => {
-    if (navigation?.onNavigate) {
-      navigation.onNavigate('Store');
+    if (onTabChange) {
+      onTabChange('Store');
     }
   };
 
   const renderItem = ({ item }: { item: CartItem }) => (
     <View style={styles.cartItem}>
       <Image
-        source={{ uri: item.product_image && typeof item.product_image === 'string' && item.product_image.trim().length > 0 ? item.product_image : 'https://via.placeholder.com/80' }}
+        source={{ uri: toAbsoluteUrl(API_BASE_URL, item.product_image) || undefined }}
         style={styles.productImage}
       />
       <View style={styles.itemInfo}>
@@ -143,8 +142,8 @@ export function CartScreen({ navigation, onGoBack, onNavigate, isLoggedIn, onReq
   const handleGoBack = () => {
     if (onGoBack) {
       onGoBack();
-    } else if (onNavigate) {
-      onNavigate('Store');
+    } else if (onTabChange) {
+      onTabChange('Store');
     }
   };
 

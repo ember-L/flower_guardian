@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, func, or_, update
+from sqlalchemy import desc, func, update
 from typing import List, Optional
 from datetime import datetime, timedelta
 
@@ -202,15 +202,14 @@ def list_devices(
 ):
     """设备列表：每台设备附带最新读数和"是否需要浇水"判断。
 
-    鉴权口径：登录后只返回「本人绑定的设备 + 尚未绑定任何人的设备」
-    （未绑定的是可以认领的新硬件）；未登录时保持原有行为返回全部，
+    鉴权口径：登录后只返回本人绑定的设备。未认领的硬件不进列表，
+    否则后台批量出码后每台都会在用户首页变成空盆；认领统一走扫码
+    （POST /api/devices/claim）。未登录时保持原有行为返回全部，
     给 /api/devices/mobile 调试监控页和配网联调使用。
     """
     query = db.query(Device)
     if current_user is not None:
-        query = query.filter(
-            or_(Device.user_id == current_user.id, Device.user_id.is_(None))
-        )
+        query = query.filter(Device.user_id == current_user.id)
     devices = query.order_by(Device.id.asc()).all()
 
     result = []

@@ -13,8 +13,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { getProductDetail, Product, createOrder } from '../services/storeService';
 import { getAddresses, Address } from '../services/addressService';
 import { colors, spacing, shadows } from '../constants/theme';
+import { API_BASE_URL } from '../services/config';
+import { toAbsoluteUrl } from '../utils/media';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
+import { SkeletonBlock } from '../components/Skeleton';
+import { getApiErrorMessage } from '../utils/resilience';
+import { formatPrice, parseTags, stockInfo } from '../utils/storeCatalog';
 
 interface StoreDetailScreenProps extends Partial<NavigationProps> {
   productId?: number;
@@ -31,6 +36,8 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
   const [remark, setRemark] = useState('');
   const [loading, setLoading] = useState(false);
   const [showAddressList, setShowAddressList] = useState(false);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     if (productId) {
@@ -42,11 +49,14 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
   }, [productId, isLoggedIn]);
 
   const loadProduct = async () => {
+    setLoadState('loading');
     try {
       const data = await getProductDetail(productId!);
       setProduct(data);
+      setLoadState('ready');
     } catch (error) {
-      console.error('Failed to load product:', error);
+      setLoadError(getApiErrorMessage(error, '商品详情加载失败，请检查网络后重试'));
+      setLoadState('error');
     }
   };
 
@@ -97,7 +107,7 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
     setLoading(true);
     try {
       await createOrder({
-        items: [{ product_id: product!.id, quantity: parseInt(quantity) }],
+        items: [{ product_id: product!.id, quantity: quantityValue }],
         delivery_type: deliveryType,
         delivery_address: deliveryType === 'express' ? fullAddress : undefined,
         contact_name: contactName,
@@ -114,10 +124,48 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
     }
   };
 
-  if (!product) {
+  if (!product || loadState === 'loading') {
     return (
       <SafeAreaView style={styles.container}>
-        <Text>加载中...</Text>
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.backBtn} onPress={onGoBack} accessibilityRole="button" accessibilityLabel="返回">
+            <Icons.ArrowLeft size={24} color="#333" />
+          </TouchableOpacity>
+          <Text style={styles.topBarTitle}>商品详情</Text>
+          <View style={styles.topBarSpacer} />
+        </View>
+        <View style={styles.stateBox}>
+          <SkeletonBlock style={styles.stateImage} />
+          <View style={styles.stateLines}>
+            <SkeletonBlock style={{ height: 20, width: '72%' }} />
+            <SkeletonBlock style={{ height: 16, width: '38%' }} />
+            <SkeletonBlock style={{ height: 13, width: '90%' }} />
+            <SkeletonBlock style={{ height: 13, width: '80%' }} />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (loadState === 'error') {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.backBtn} onPress={onGoBack} accessibilityRole="button" accessibilityLabel="返回">
+            <Icons.ArrowLeft size={24} color="#333" />
+          </TouchableOpacity>
+          <Text style={styles.topBarTitle}>商品详情</Text>
+          <View style={styles.topBarSpacer} />
+        </View>
+        <View style={styles.stateBox}>
+          <Icons.AlertCircle size={40} color={colors['text-tertiary']} />
+          <Text style={styles.stateTitle}>没能打开这件商品</Text>
+          <Text style={styles.stateHint}>{loadError}</Text>
+          <TouchableOpacity style={styles.stateBtn} onPress={loadProduct} accessibilityRole="button">
+            <Icons.RefreshCw size={16} color="#fff" />
+            <Text style={styles.stateBtnText}>重新加载</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -128,25 +176,42 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
     }
   };
 
+  const stock = stockInfo(product.stock);
+  const tags = parseTags(product.tags);
+  const unitPrice = Number.parseFloat(String(product.price ?? '0')) || 0;
+  const maxQuantity = Math.max(0, Number(product.stock) || 0);
+  const quantityValue = Math.min(Math.max(1, Number.parseInt(quantity, 10) || 1), Math.max(1, maxQuantity));
+
   return (
     <SafeAreaView style={styles.container}>
-      {/* 返回按钮 */}
-      <TouchableOpacity style={styles.backBtn} onPress={onGoBack}>
-        <Icons.ArrowLeft size={24} color="#333" />
-      </TouchableOpacity>
+      <View style={styles.topBar}>
+        <TouchableOpacity style={styles.backBtn} onPress={onGoBack} accessibilityRole="button" accessibilityLabel="返回">
+          <Icons.ArrowLeft size={24} color="#333" />
+        </TouchableOpacity>
+        <Text style={styles.topBarTitle} numberOfLines={1}>商品详情</Text>
+        <View style={styles.topBarSpacer} />
+      </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <Image
-          source={{ uri: product.image_url && typeof product.image_url === 'string' && product.image_url.trim().length > 0 ? product.image_url : 'https://via.placeholder.com/300' }}
+          source={{ uri: toAbsoluteUrl(API_BASE_URL, product.image_url) || undefined }}
           style={styles.image}
+          resizeMode="cover"
         />
 
         <View style={styles.info}>
           <Text style={styles.name}>{product.name}</Text>
-          <Text style={styles.price}>¥{product.price}</Text>
-          <Text style={styles.stock}>
-            {product.stock > 0 ? `库存: ${product.stock}` : '缺货'}
-          </Text>
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>¥{formatPrice(product.price)}</Text>
+            <Text style={[styles.stock, stock.tone === 'low' && styles.stockLow]}>{stock.text}</Text>
+          </View>
+          {tags.length > 0 && (
+            <View style={styles.tagRow}>
+              {tags.map((tag) => (
+                <Text key={tag} style={styles.tag}>{tag}</Text>
+              ))}
+            </View>
+          )}
           {product.description && (
             <Text style={styles.description}>{product.description}</Text>
           )}
@@ -157,12 +222,28 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
 
           <View style={styles.inputRow}>
             <Text style={styles.label}>数量</Text>
-            <TextInput
-              style={styles.input}
-              value={quantity}
-              onChangeText={setQuantity}
-              keyboardType="numeric"
-            />
+            <View style={styles.stepper}>
+              <TouchableOpacity
+                style={[styles.stepperBtn, quantityValue <= 1 && styles.stepperBtnDisabled]}
+                onPress={() => setQuantity(String(Math.max(1, quantityValue - 1)))}
+                disabled={quantityValue <= 1}
+                accessibilityRole="button"
+                accessibilityLabel="减少数量"
+              >
+                <Icons.Minus size={18} color={quantityValue <= 1 ? colors['text-tertiary'] : colors.primary} />
+              </TouchableOpacity>
+              <Text style={styles.stepperValue}>{quantityValue}</Text>
+              <TouchableOpacity
+                style={[styles.stepperBtn, quantityValue >= maxQuantity && styles.stepperBtnDisabled]}
+                onPress={() => setQuantity(String(Math.min(maxQuantity, quantityValue + 1)))}
+                disabled={quantityValue >= maxQuantity}
+                accessibilityRole="button"
+                accessibilityLabel="增加数量"
+              >
+                <Icons.Plus size={18} color={quantityValue >= maxQuantity ? colors['text-tertiary'] : colors.primary} />
+              </TouchableOpacity>
+              <Text style={styles.stepperHint}>{maxQuantity > 0 ? `最多 ${maxQuantity} 件` : '缺货'}</Text>
+            </View>
           </View>
 
           <View style={styles.inputRow}>
@@ -310,15 +391,22 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
         </View>
       </ScrollView>
 
-      <TouchableOpacity
-        style={[styles.orderButton, loading && styles.orderButtonDisabled]}
-        onPress={handleOrder}
-        disabled={loading}
-      >
-        <Text style={styles.orderButtonText}>
-          {loading ? '提交中...' : '提交订单'}
-        </Text>
-      </TouchableOpacity>
+      <View style={styles.bottomBar}>
+        <View style={styles.bottomTotal}>
+          <Text style={styles.bottomTotalLabel}>合计</Text>
+          <Text style={styles.bottomTotalValue}>¥{formatPrice(unitPrice * quantityValue)}</Text>
+        </View>
+        <TouchableOpacity
+          style={[styles.orderButton, (loading || maxQuantity === 0) && styles.orderButtonDisabled]}
+          onPress={handleOrder}
+          disabled={loading || maxQuantity === 0}
+          accessibilityRole="button"
+        >
+          <Text style={styles.orderButtonText}>
+            {loading ? '提交中...' : maxQuantity === 0 ? '暂时缺货' : '提交订单'}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
@@ -328,18 +416,35 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    backgroundColor: colors.background,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  topBarTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  topBarSpacer: {
+    width: 40,
+  },
   backBtn: {
-    position: 'absolute',
-    top: 50,
-    left: 16,
-    zIndex: 10,
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.9)',
     justifyContent: 'center',
     alignItems: 'center',
-    ...shadows.md,
+  },
+  scrollContent: {
+    paddingBottom: spacing.md,
   },
   image: {
     width: '100%',
@@ -501,9 +606,87 @@ const styles = StyleSheet.create({
     color: colors.primary,
     marginLeft: spacing.xs,
   },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginVertical: spacing.sm,
+  },
+  stockLow: {
+    color: colors.warning,
+  },
+  tagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: spacing.xs,
+  },
+  tag: {
+    fontSize: 11,
+    color: colors.primary,
+    backgroundColor: colors.primary + '12',
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  stepperBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnDisabled: {
+    borderColor: colors.border,
+  },
+  stepperValue: {
+    minWidth: 48,
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  stepperHint: {
+    fontSize: 12,
+    color: colors['text-tertiary'],
+  },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  bottomTotal: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  bottomTotalLabel: {
+    fontSize: 12,
+    color: colors['text-tertiary'],
+  },
+  bottomTotalValue: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: colors.primary,
+  },
   orderButton: {
+    flex: 1,
     backgroundColor: colors.primary,
     padding: spacing.md,
+    borderRadius: 24,
     alignItems: 'center',
   },
   orderButtonDisabled: {
@@ -512,6 +695,50 @@ const styles = StyleSheet.create({
   orderButtonText: {
     color: colors.white,
     fontSize: 16,
+    fontWeight: '600',
+  },
+  stateBox: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+    gap: spacing.sm,
+  },
+  stateImage: {
+    width: '100%',
+    height: 220,
+    borderRadius: 16,
+    marginBottom: spacing.lg,
+  },
+  stateLines: {
+    width: '100%',
+    gap: 10,
+  },
+  stateTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.text,
+    marginTop: spacing.sm,
+  },
+  stateHint: {
+    fontSize: 13,
+    color: colors['text-tertiary'],
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  stateBtn: {
+    marginTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    borderRadius: 20,
+    paddingHorizontal: spacing.lg,
+    height: 40,
+  },
+  stateBtnText: {
+    color: '#fff',
+    fontSize: 14,
     fontWeight: '600',
   },
 });

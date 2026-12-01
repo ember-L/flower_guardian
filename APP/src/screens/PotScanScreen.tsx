@@ -167,7 +167,7 @@ export function PotScanScreen({
       <View style={styles.modalMask}>
         <View style={styles.modalCard}>
           <Text style={styles.modalTitle}>手动输入设备编号</Text>
-          <Text style={styles.modalDesc}>编号印在花盆底部或贴纸上，例如 FG-ESP32-001。</Text>
+          <Text style={styles.modalDesc}>编号在二维码下方，例如 FG-ESP32-001。</Text>
           <TextInput
             style={styles.modalInput}
             value={manualCode}
@@ -236,7 +236,7 @@ export function PotScanScreen({
           </View>
           <Text style={styles.permissionTitle}>需要相机权限</Text>
           <Text style={styles.permissionDesc}>
-            扫描花盆贴纸上的二维码需要访问相机。也可以直接手动输入设备编号。
+            扫码添加花盆需要访问相机。也可以直接手动输入设备编号。
           </Text>
           {permission.canAskAgain ? (
             <TouchableOpacity
@@ -293,7 +293,7 @@ export function PotScanScreen({
               <View style={[styles.corner, styles.cornerBL]} />
               <View style={[styles.corner, styles.cornerBR]} />
             </View>
-            <Text style={styles.tip}>将花盆贴纸上的二维码放入框内</Text>
+            <Text style={styles.tip}>将花盆二维码放入框内</Text>
             {hint ? (
               <View style={styles.hintBox}>
                 <Text style={styles.hintText}>{hint}</Text>
