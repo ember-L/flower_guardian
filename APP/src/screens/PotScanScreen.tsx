@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
+import { colors, spacing, borderRadius, fontSize, fontWeight, alpha, palette } from '../constants/theme';
 import { normalizeDeviceCode, parseDeviceQr } from '../utils/deviceQr';
 import { claimDevice } from '../services/deviceService';
 
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    backgroundColor: alpha(palette.black, 0.25),
   },
   safeArea: {
     flex: 1,
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
     height: 56,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    backgroundColor: alpha(palette.black, 0.35),
   },
   headerLight: {
     flexDirection: 'row',
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     borderRadius: borderRadius.xxl,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: alpha(palette.white, 0.06),
   },
   corner: {
     position: 'absolute',
@@ -431,7 +431,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.full,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: alpha(palette.black, 0.65),
   },
   hintText: {
     fontSize: fontSize.sm,
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: alpha(palette.black, 0.45),
   },
   footerButton: {
     flexDirection: 'row',
@@ -451,10 +451,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.full,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: alpha(palette.white, 0.12),
   },
   footerButtonActive: {
-    backgroundColor: 'rgba(250, 173, 20, 0.18)',
+    backgroundColor: alpha(palette.warning, 0.18),
   },
   footerButtonText: {
     marginLeft: spacing.xs,
@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: alpha(palette.black, 0.55),
   },
   claimingText: {
     marginTop: spacing.sm,
@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: alpha(palette.black, 0.45),
     paddingHorizontal: spacing.xl,
   },
   modalCard: {

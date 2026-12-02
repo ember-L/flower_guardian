@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Alert, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, alpha, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getPlantDetail, addToMyGarden, Plant } from '../services/plantService';
 import { API_BASE_URL } from '../services/config';
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: borderRadius.full,
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    backgroundColor: alpha(palette.black, 0.2),
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: borderRadius.full,
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    backgroundColor: alpha(palette.black, 0.2),
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: borderRadius.xxl,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: alpha(palette.white, 0.2),
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
   },
   plantScientific: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
+    color: alpha(palette.white, 0.8),
     fontStyle: 'italic',
     marginTop: spacing.xs,
     textAlign: 'center',
@@ -396,7 +396,7 @@ const styles = StyleSheet.create({
   tagPrimary: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: alpha(palette.white, 0.25),
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.full,

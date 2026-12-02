@@ -4,7 +4,8 @@ import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Switch, Alert, Ac
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Icons } from '../components/Icon';
-import { colors, spacing, fontSize, fontWeight, borderRadius, shadows } from '../constants/theme';
+import { colors, spacing, fontSize, fontWeight, borderRadius, shadows, alpha, palette } from '../constants/theme';
+import { reminderTypeColors as domainReminderColors } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { reminderService, SmartReminder } from '../services/reminderService';
 import { getMyPlants } from '../services/plantService';
@@ -25,11 +26,7 @@ const reminderTypeIcons: Record<string, any> = {
   fertilize: Icons.Flower2,
   prune: Icons.Scissors
 };
-const reminderTypeColors: Record<string, string> = {
-  water: '#0891B2',
-  fertilize: '#059669',
-  prune: '#F59E0B'
-};
+const reminderTypeColors: Record<string, string> = domainReminderColors;
 
 const getTypeName = (type: string) => {
   switch (type) {
@@ -356,8 +353,8 @@ export function ReminderScreen({ onGoBack, isLoggedIn, onRequireLogin }: Reminde
                         <Text style={styles.actionButtonText}>延迟</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => handleComplete(reminder.id, getTypeName(reminder.type))} style={[styles.actionButton, styles.actionButtonPrimary]} activeOpacity={0.7}>
-                        <Icons.Check size={16} color="#fff" />
-                        <Text style={[styles.actionButtonText, { color: '#fff' }]}>完成</Text>
+                        <Icons.Check size={16} color={colors.white} />
+                        <Text style={[styles.actionButtonText, { color: colors.white }]}>完成</Text>
                       </TouchableOpacity>
                     </>
                   ) : null}
@@ -451,9 +448,9 @@ export function ReminderScreen({ onGoBack, isLoggedIn, onRequireLogin }: Reminde
             <Text style={styles.modalLabel}>提醒类型</Text>
             <View style={styles.typeList}>
               {[
-                { key: 'water', label: '浇水', color: '#0891B2' },
-                { key: 'fertilize', label: '施肥', color: '#059669' },
-                { key: 'prune', label: '修剪', color: '#F59E0B' }
+                { key: 'water', label: '浇水', color: reminderTypeColors.water },
+                { key: 'fertilize', label: '施肥', color: reminderTypeColors.fertilize },
+                { key: 'prune', label: '修剪', color: reminderTypeColors.prune }
               ].map((item) => (
                 <TouchableOpacity
                   key={item.key}
@@ -589,7 +586,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: spacing.md,
     marginBottom: spacing.lg,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -627,7 +624,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: spacing.md,
     marginBottom: spacing.sm,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -804,7 +801,7 @@ const styles = StyleSheet.create({
   // Modal styles
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: alpha(palette.black, 0.5),
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,

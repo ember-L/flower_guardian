@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
   },
   plantChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   plantChipText: { fontSize: 14, color: colors.text },
-  plantChipTextActive: { color: '#fff' },
+  plantChipTextActive: { color: colors.white },
   rangeSelector: { flexDirection: 'row', gap: spacing.sm },
   rangeButton: {
     flex: 1, paddingVertical: spacing.sm, borderRadius: 8, alignItems: 'center',
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   },
   rangeButtonActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   rangeButtonText: { fontSize: 14, color: colors['text-secondary'] },
-  rangeButtonTextActive: { color: '#fff' },
+  rangeButtonTextActive: { color: colors.white },
   loader: { marginTop: spacing.xl * 2 },
   chartSection: { marginBottom: spacing.xl },
   chartTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },

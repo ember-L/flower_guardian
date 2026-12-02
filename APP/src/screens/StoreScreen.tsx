@@ -20,7 +20,7 @@ import {
   Product,
 } from '../services/storeService';
 import { API_BASE_URL } from '../services/config';
-import { colors, spacing, shadows } from '../constants/theme';
+import { colors, spacing, shadows, alpha, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
 import { SkeletonBlock } from '../components/Skeleton';
@@ -215,7 +215,7 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
           <Text style={styles.stateTitle}>没能加载商品</Text>
           <Text style={styles.stateHint}>{errorText}</Text>
           <TouchableOpacity style={styles.stateBtn} onPress={() => loadProducts('initial')} accessibilityRole="button">
-            <Icons.RefreshCw size={16} color="#fff" />
+            <Icons.RefreshCw size={16} color={colors.white} />
             <Text style={styles.stateBtnText}>重新加载</Text>
           </TouchableOpacity>
         </View>
@@ -256,10 +256,10 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
           <Text style={styles.headerTitle}>植物商城</Text>
           <View style={styles.headerButtons}>
             <TouchableOpacity style={styles.headerBtn} onPress={navigateToOrders} accessibilityRole="button" accessibilityLabel="我的订单">
-              <Icons.FileText size={20} color="#fff" />
+              <Icons.FileText size={20} color={colors.white} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.headerBtn} onPress={navigateToCart} accessibilityRole="button" accessibilityLabel="购物车">
-              <Icons.ShoppingCart size={20} color="#fff" />
+              <Icons.ShoppingCart size={20} color={colors.white} />
             </TouchableOpacity>
           </View>
         </View>
@@ -387,15 +387,15 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#fff',
-    textShadowColor: 'rgba(0,0,0,0.15)',
+    color: colors.white,
+    textShadowColor: alpha(palette.black, 0.15),
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
   headerButtons: { flexDirection: 'row', gap: spacing.sm },
   headerBtn: {
     padding: spacing.xs,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: alpha(palette.white, 0.2),
     borderRadius: 12,
     width: 36,
     height: 36,
@@ -405,14 +405,14 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: alpha(palette.white, 0.9),
     borderRadius: 24,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     marginHorizontal: spacing.lg,
     marginTop: -spacing.md,
     marginBottom: spacing.sm,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 13, color: colors['text-secondary'] },
-  chipTextActive: { color: '#fff', fontWeight: '600' },
+  chipTextActive: { color: colors.white, fontWeight: '600' },
   sortRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -470,12 +470,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 8,
     top: 8,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: alpha(palette.black, 0.55),
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  soldOutText: { color: '#fff', fontSize: 11 },
+  soldOutText: { color: colors.white, fontSize: 11 },
   productInfo: { padding: spacing.sm, gap: 4 },
   productName: { fontSize: 14, fontWeight: '600', color: colors.text, lineHeight: 19, minHeight: 38 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     height: 40,
   },
-  stateBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  stateBtnText: { color: colors.white, fontSize: 14, fontWeight: '600' },
   stateBtnGhost: {
     marginTop: spacing.sm,
     borderRadius: 20,
@@ -551,11 +551,11 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     bottom: 96,
-    backgroundColor: 'rgba(51,51,51,0.92)',
+    backgroundColor: alpha(palette.ink, 0.92),
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: spacing.md,
   },
-  toastWarn: { backgroundColor: 'rgba(230,51,92,0.94)' },
-  toastText: { color: '#fff', fontSize: 13, textAlign: 'center' },
+  toastWarn: { backgroundColor: alpha(palette.brandPinkDark, 0.94) },
+  toastText: { color: colors.white, fontSize: 13, textAlign: 'center' },
 });

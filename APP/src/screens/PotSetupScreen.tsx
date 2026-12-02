@@ -17,7 +17,8 @@ import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { PotArt } from '../components/PotArt';
-import { colors, spacing, borderRadius, fontSize, fontWeight, shadows } from '../constants/theme';
+import { WifiScanModal } from '../components/WifiScanModal';
+import { colors, spacing, borderRadius, fontSize, fontWeight, shadows, alpha, palette } from '../constants/theme';
 import { API_BASE_URL } from '../services/config';
 import { claimDevice, getDevice, getDeviceQr, setupPot } from '../services/deviceService';
 import type { Device } from '../services/deviceService';
@@ -84,6 +85,8 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
   const [showProvision, setShowProvision] = useState(false);
   const [form, setForm] = useState({ ssid: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
+  // 扫描附近 WiFi：由花盆自己扫（手机此刻连着花盆热点，看不到它能连的网络）
+  const [scanVisible, setScanVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -861,6 +864,15 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
             autoCapitalize="none"
             autoCorrect={false}
           />
+          <TouchableOpacity
+            style={styles.scanBtn}
+            onPress={() => setScanVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="扫描附近 WiFi"
+          >
+            <Icons.Wifi size={16} color={colors.primary} />
+            <Text style={styles.scanBtnText}>扫描</Text>
+          </TouchableOpacity>
         </View>
         <Text style={styles.inputLabel}>WiFi 密码（可留空）</Text>
         <View style={styles.inputWrap}>
@@ -1181,7 +1193,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
             {qrBusy ? (
               <ActivityIndicator size="large" color={colors.primary} />
             ) : qrPayload ? (
-              <QRCode value={qrPayload} size={220} backgroundColor="#fff" />
+              <QRCode value={qrPayload} size={220} backgroundColor={colors.white} />
             ) : (
               <View style={styles.qrErrorBox}>
                 <Text style={styles.stateNote}>二维码加载失败，请重试</Text>
@@ -1341,6 +1353,18 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
           </View>
         </View>
       ) : null}
+
+      <WifiScanModal
+        visible={scanVisible}
+        apSsid={apSsid}
+        onClose={() => setScanVisible(false)}
+        onSelect={(ssid) => {
+          // 选完直接回填，并清掉上一轮的配网错误提示
+          setForm((prev) => ({ ...prev, ssid }));
+          setScanVisible(false);
+          setError(null);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -1605,6 +1629,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: spacing.xs,
   },
+  scanBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 32,
+    paddingHorizontal: spacing.sm + 2,
+    marginLeft: spacing.xs,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  scanBtnText: {
+    marginLeft: spacing.xs,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.semibold,
+    color: colors.primary,
+  },
   readonlyBox: {
     borderRadius: borderRadius.md,
     backgroundColor: colors.divider,
@@ -1835,7 +1876,7 @@ const styles = StyleSheet.create({
   },
   styleCardActive: {
     borderColor: colors.primary,
-    backgroundColor: 'rgba(244, 68, 102, 0.06)',
+    backgroundColor: alpha(palette.brandPinkShadow, 0.06),
   },
   styleName: {
     marginTop: spacing.sm,

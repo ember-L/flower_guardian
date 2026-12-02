@@ -36,6 +36,14 @@ static unsigned long g_apStartedAt = 0;
 static unsigned long g_pendingRestartAt = 0;
 static bool g_ledOn = false;
 
+// 扫描附近 WiFi：配网时手机连在花盆热点上，看不到「花盆能连哪些网络」，所以让 ESP32 自己扫。
+// 扫描要 2-4 秒，不能同步塞进 WebServer 回调（手机端 8 秒超时会被打穿），
+// 因此拆成两步：POST /api/scan 起扫，GET /api/scan 取结果。
+static bool g_scanPending = false;
+static unsigned long g_scanStartedAt = 0;
+static const unsigned long kScanTimeoutMs = 12000UL;
+static const int kScanMaxNetworks = 20;
+
 // ---------------------------------------------------------------- NVS 配置
 void provisionConfigLoad() {
   // 先铺编译期默认值；NVS 有 ssid 键时整体覆盖。
@@ -322,6 +330,93 @@ static void handleProvisionPost() {
   g_pendingRestartAt = millis() + kRestartDelayMs;
 }
 
+// ---------------------------------------------------------------- 扫描附近 WiFi
+/** 把字符串按 JSON 规则追加进 out：SSID 里可能出现引号、反斜杠或中文。 */
+static void appendJsonString(String &out, const String &value) {
+  out += '"';
+  for (size_t i = 0; i < value.length(); ++i) {
+    char c = value.charAt(i);
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (static_cast<unsigned char>(c) < 0x20) {
+      out += ' ';  // 控制字符不能直接进 JSON，替换成空格
+    } else {
+      out += c;
+    }
+  }
+  out += '"';
+}
+
+/** POST /api/scan：起一次异步扫描后立刻返回，扫描本身要 2-4 秒，不能阻塞 WebServer。 */
+static void handleScanStart() {
+  if (g_scanPending) {
+    sendJson(200, "{\"ok\":true,\"scanning\":true}");
+    return;
+  }
+  // scanNetworks 内部会 WiFi.enableSTA(true)，AP+STA 并存，花盆热点不会断。
+  // 异步模式成功返回 WIFI_SCAN_RUNNING(-1)，只有 WIFI_SCAN_FAILED(-2) 才是真的失败。
+  int16_t started = WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/false);
+  if (started == WIFI_SCAN_FAILED) {
+    sendError(500, "scan failed to start");
+    return;
+  }
+  g_scanPending = true;
+  g_scanStartedAt = millis();
+  sendJson(200, "{\"ok\":true,\"scanning\":true}");
+}
+
+/** GET /api/scan：取结果。未扫完回 scanning=true，扫完回 networks 列表并释放内存。 */
+static void handleScanResult() {
+  int16_t count = WiFi.scanComplete();
+  if (count == WIFI_SCAN_RUNNING) {
+    if ((long)(millis() - g_scanStartedAt) > (long)kScanTimeoutMs) {
+      WiFi.scanDelete();
+      g_scanPending = false;
+      sendError(504, "scan timeout");
+      return;
+    }
+    sendJson(200, "{\"ok\":true,\"scanning\":true}");
+    return;
+  }
+  if (count < 0) {
+    g_scanPending = false;
+    sendError(409, "scan not started");
+    return;
+  }
+  g_scanPending = false;
+
+  String body;
+  body.reserve(768);
+  body += "{\"ok\":true,\"scanning\":false,\"networks\":[";
+  int emitted = 0;
+  for (int16_t i = 0; i < count && emitted < kScanMaxNetworks; ++i) {
+    String ssid = WiFi.SSID(i);
+    if (ssid.length() == 0) {
+      continue;  // 隐藏网络没有 SSID，手机端也选不了
+    }
+    if (emitted > 0) {
+      body += ',';
+    }
+    body += "{\"ssid\":";
+    appendJsonString(body, ssid);
+    body += ",\"rssi\":";
+    body += WiFi.RSSI(i);
+    body += ",\"secure\":";
+    body += (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "false" : "true");
+    body += ",\"channel\":";
+    body += WiFi.channel(i);
+    body += '}';
+    ++emitted;
+  }
+  body += "],\"count\":";
+  body += emitted;
+  body += "}";
+
+  WiFi.scanDelete();  // 结果已复制进 body，立刻释放（每个 AP 约 100 字节）
+  sendJson(200, body);
+}
+
 static void handleNotFound() {
   sendJson(404, "{\"ok\":false,\"error\":\"not found\"}");
 }
@@ -369,6 +464,9 @@ bool provisioningBegin() {
   }
 
   server.on("/api/ping", HTTP_GET, handlePing);
+  server.on("/api/scan", HTTP_POST, handleScanStart);
+  server.on("/api/scan", HTTP_GET, handleScanResult);
+  server.on("/api/scan", HTTP_OPTIONS, handleProvisionOptions);
   server.on("/api/provision", HTTP_POST, handleProvisionPost);
   server.on("/api/provision", HTTP_OPTIONS, handleProvisionOptions);
   server.on("/", HTTP_GET, handleRoot);

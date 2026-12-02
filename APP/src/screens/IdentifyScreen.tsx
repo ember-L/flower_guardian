@@ -18,6 +18,7 @@ import {
   Platform,
 } from 'react-native';
 import { Image as RNImage } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
@@ -27,8 +28,9 @@ import type { PotView } from '../components/PotCard';
 import { PotAddGuide } from '../components/PotAddGuide';
 import { PhotoCaptureModal } from '../components/PhotoCaptureModal';
 import { getDevices } from '../services/deviceService';
-import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
-import { recognizePlant, RecognitionResult } from '../services/recognitionService';
+import { colors, spacing, borderRadius, fontSize, fontWeight, touchTarget, palette, alpha } from '../constants/theme';
+import { diagnosisColor, identifyShortcuts, plantCategoryColors, weatherColors } from '../theme/domain';
+import { recognizePlant, selectFromGallery, RecognitionResult } from '../services/recognitionService';
 import { getPopularPlants, Plant } from '../services/plantService';
 import { getWeatherTips, WeatherData } from '../services/weatherService';
 import { API_BASE_URL } from '../services/config';
@@ -364,14 +366,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
         const bboxes: BboxItem[] = [];
         const tagMap: Record<string, { count: number; color: string }> = {};
 
-        const getTypeColor = (type?: string) => {
-          switch (type) {
-            case 'disease': return '#faad14';
-            case 'insect': return '#ff4d4f';
-            case 'plant': return '#52c41a';
-            default: return '#52c41a';
-          }
-        };
+        const getTypeColor = (type?: string): string => diagnosisColor(type);
 
         // 植物检测框
         if (result.plant) {
@@ -446,6 +441,21 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
     }
   };
 
+  const handleChoosePhoto = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    let uri: string | undefined;
+    try {
+      const selection = await selectFromGallery();
+      if (!selection.canceled) uri = selection.assets?.[0]?.uri;
+    } catch (error) {
+      Alert.alert('无法从相册选图', getApiErrorMessage(error, '请检查相册权限后重试'));
+    } finally {
+      busyRef.current = false;
+    }
+    if (uri) await handleIdentify(uri);
+  };
+
   const handleAddToGarden = () => {
     Alert.alert('添加成功', '已添加到我的花园');
     setShowPlantCard(false);
@@ -465,10 +475,10 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
   };
 
   const quickActions = [
-    { id: 'diagnose', label: '病症诊断', icon: Icons.Stethoscope, color: '#ff9500', gradient: ['#ff9500', '#ff6b00'], desc: '植物看病', screen: 'Diagnosis' },
-    { id: 'recommend', label: '新手推荐', icon: Icons.Sparkles, color: '#af52de', gradient: ['#af52de', '#8e44ad'], desc: '智能推荐', screen: 'Recommendation' },
-    { id: 'reminder', label: '智能提醒', icon: Icons.Bell, color: '#ff2d55', gradient: ['#ff2d55', '#c0392b'], desc: '浇水施肥', screen: 'Reminder' },
-    { id: 'consult', label: 'AI问诊', icon: Icons.MessageCircle, color: '#34c759', gradient: ['#34c759', '#30b350'], desc: '在线问答', screen: 'ConsultationList' },
+    { id: 'diagnose', label: '病症诊断', icon: Icons.Stethoscope, color: identifyShortcuts.diagnose.color, gradient: [...identifyShortcuts.diagnose.gradient], desc: '植物看病', screen: 'Diagnosis' },
+    { id: 'recommend', label: '新手推荐', icon: Icons.Sparkles, color: identifyShortcuts.recommend.color, gradient: [...identifyShortcuts.recommend.gradient], desc: '智能推荐', screen: 'Recommendation' },
+    { id: 'reminder', label: '智能提醒', icon: Icons.Bell, color: identifyShortcuts.reminder.color, gradient: [...identifyShortcuts.reminder.gradient], desc: '浇水施肥', screen: 'Reminder' },
+    { id: 'consult', label: 'AI问诊', icon: Icons.MessageCircle, color: identifyShortcuts.consult.color, gradient: [...identifyShortcuts.consult.gradient], desc: '在线问答', screen: 'ConsultationList' },
   ];
 
   const handleQuickAction = (action: typeof quickActions[0]) => {
@@ -535,7 +545,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               },
             ]}
           >
-            <Icons.Leaf size={40} color="rgba(255,255,255,0.15)" />
+            <Icons.Leaf size={40} color={alpha(palette.white, 0.15)} />
           </Animated.View>
           <Animated.View
             style={[
@@ -550,7 +560,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               },
             ]}
           >
-            <Icons.Sprout size={30} color="rgba(255,255,255,0.1)" />
+            <Icons.Sprout size={30} color={alpha(palette.white, 0.1)} />
           </Animated.View>
 
           <View style={styles.heroContent}>
@@ -624,7 +634,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                   accessibilityRole="button"
                   accessibilityLabel={isLoggedIn ? '扫码添加花盆' : '登录后添加花盆'}
                 >
-                  <Icons.Plus size={18} color="#fff" />
+                  <Icons.Plus size={18} color={colors.white} />
                   <Text style={styles.addPotButtonText}>
                     {isLoggedIn ? '扫码添加花盆' : '登录后添加花盆'}
                   </Text>
@@ -697,7 +707,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     <View style={styles.weatherRight}>
                       <Text style={styles.weatherCondition}>{weatherData.condition}</Text>
                       <View style={styles.weatherLocationRow}>
-                        <Icons.MapPin size={12} color="rgba(255,255,255,0.8)" />
+                        <Icons.MapPin size={12} color={alpha(palette.white, 0.8)} />
                         <Text style={styles.weatherLocation}>{weatherData.location}</Text>
                       </View>
                     </View>
@@ -707,19 +717,19 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                 {/* 天气指标 */}
                 <View style={styles.weatherMetrics}>
                   <View style={styles.weatherMetricItem}>
-                    <Icons.Droplets size={18} color="#3B82F6" />
+                    <Icons.Droplets size={18} color={weatherColors.water} />
                     <Text style={styles.weatherMetricValue}>{weatherData.humidity}%</Text>
                     <Text style={styles.weatherMetricLabel}>湿度</Text>
                   </View>
                   <View style={styles.weatherMetricDivider} />
                   <View style={styles.weatherMetricItem}>
-                    <Icons.Wind size={18} color="#8B5CF6" />
+                    <Icons.Wind size={18} color={weatherColors.wind} />
                     <Text style={styles.weatherMetricValue}>{weatherData.windSpeed}</Text>
                     <Text style={styles.weatherMetricLabel}>风速</Text>
                   </View>
                   <View style={styles.weatherMetricDivider} />
                   <View style={styles.weatherMetricItem}>
-                    <Icons.Sun size={18} color="#F59E0B" />
+                    <Icons.Sun size={18} color={weatherColors.sun} />
                     <Text style={styles.weatherMetricValue}>UV {weatherData.uvIndex}</Text>
                     <Text style={styles.weatherMetricLabel}>紫外线</Text>
                   </View>
@@ -738,9 +748,9 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     disabled={weatherLoading}
                   >
                     {weatherLoading ? (
-                      <ActivityIndicator size="small" color="#fff" />
+                      <ActivityIndicator size="small" color={colors.white} />
                     ) : (
-                      <Icons.RefreshCw size={16} color="#fff" />
+                      <Icons.RefreshCw size={16} color={colors.white} />
                     )}
                   </TouchableOpacity>
                 </View>
@@ -770,13 +780,8 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
             >
               {recommendPlants.map((plant, index) => {
                 // 根据分类设置颜色
-                const colorMap: Record<string, string> = {
-                  '室内': '#10b981',
-                  '多肉': '#6366f1',
-                  '开花': '#f59e0b',
-                  '草本': '#0ea5e9',
-                };
-                const plantColor = colorMap[plant.category || '室内'] || '#10b981';
+                const colorMap: Record<string, string> = plantCategoryColors;
+                const plantColor = colorMap[plant.category || '室内'] || palette.categoryIndoor;
                 return (
                 <TouchableOpacity
                   key={plant.id || index}
@@ -817,7 +822,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               )})}
             </ScrollView>
           </View>
-                    <Animated.View
+          <Animated.View
             style={[
               styles.identifyCard,
               { transform: [{ translateY: slideAnim }] },
@@ -826,52 +831,64 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
             {!showPlantCard ? (
               <>
                 <View style={styles.identifyHeader}>
-                  <View style={styles.identifyBadge}>
-                    <Icons.Camera size={14} color={colors.primary} />
-                    <Text style={styles.identifyBadgeText}>AI 智能识别</Text>
-                  </View>
-                  <Text style={styles.identifyTitle}>拍照识别植物</Text>
-                  <Text style={styles.identifyDesc}>拍一张植物照片，AI帮你识别种类和养护方法</Text>
-                </View>
-
-                {/* 大拍照按钮 - 脉动效果 */}
-                <View style={styles.buttonContainer}>
-                  {isLoading ? (
-                    <View style={styles.loadingContainer}>
-                      <View style={styles.loadingCircle}>
-                        <ActivityIndicator size="large" color={colors.primary} />
-                      </View>
-                      <Text style={styles.loadingText}>AI 正在识别中...</Text>
-                      <Text style={styles.loadingSubtext}>请稍候，正在分析植物特征</Text>
+                  <View style={styles.identifyHeading}>
+                    <View style={styles.identifyBadge}>
+                      <Icons.Camera size={13} color={colors.primaryDark} />
+                      <Text style={styles.identifyBadgeText}>AI 智能识别</Text>
                     </View>
-                  ) : (
-                    <>
-                      <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-                        <TouchableOpacity
-                          onPress={() => setCameraOpen(true)}
-                          accessibilityRole="button"
-                          accessibilityLabel="拍照识别"
-                          activeOpacity={0.9}
-                          style={styles.mainButton}
-                        >
-                          <View style={styles.mainButtonInner}>
-                            <Icons.Camera size={36} color="#fff" />
-                          </View>
-                          <View style={styles.mainButtonGlow} />
-                        </TouchableOpacity>
-                      </Animated.View>
-                      <Text style={styles.buttonHint}>点击拍照识别</Text>
-
-                    </>
-                  )}
+                    <Text style={styles.identifyTitle} accessibilityRole="header">拍照识别植物</Text>
+                  </View>
+                  <View style={styles.identifyFlower}>
+                    <Icons.Flower2 size={26} color={colors.primary} />
+                  </View>
                 </View>
+                <Text style={styles.identifyDesc}>拍一张照片，看看它是什么、该怎么养</Text>
+
+                {isLoading ? (
+                  <View style={styles.loadingContainer}>
+                    <View style={styles.loadingCircle}>
+                      <ActivityIndicator size="large" color={colors.primary} />
+                    </View>
+                    <Text style={styles.loadingText}>AI 正在识别中...</Text>
+                    <Text style={styles.loadingSubtext}>请稍候，正在分析植物特征</Text>
+                  </View>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      onPress={() => { if (!busyRef.current) setCameraOpen(true); }}
+                      accessibilityRole="button"
+                      accessibilityLabel="拍照识别"
+                      activeOpacity={0.85}
+                      style={styles.mainButton}
+                    >
+                      <LinearGradient
+                        colors={[colors.primary, colors.primaryDark]}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={styles.mainButtonContent}
+                      >
+                        <Icons.Camera size={20} color={colors.white} />
+                        <Text style={styles.mainButtonText}>拍照识别</Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={handleChoosePhoto}
+                      accessibilityRole="button"
+                      accessibilityLabel="从相册选择照片"
+                      activeOpacity={0.75}
+                      style={styles.galleryButton}
+                    >
+                      <Text style={styles.galleryButtonText}>也可以从相册里选一张</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
               </>
             ) : (
               // 识别结果展示
               <View>
                 <View style={styles.resultHeader}>
                   <View style={styles.resultBadge}>
-                    <Icons.Check size={14} color="#fff" />
+                    <Icons.Check size={14} color={colors.white} />
                     <Text style={styles.resultBadgeText}>识别成功</Text>
                   </View>
                 </View>
@@ -938,7 +955,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     style={styles.addButton}
                     activeOpacity={0.7}
                   >
-                    <Icons.Plus size={18} color="#fff" />
+                    <Icons.Plus size={18} color={colors.white} />
                     <Text style={styles.addButtonText}>加入花园</Text>
                   </TouchableOpacity>
                 </View>
@@ -963,7 +980,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     onPress={() => handleQuickAction(action)}
                   >
                     <View style={[styles.quickActionIcon, { backgroundColor: action.color }]}>
-                      <Icon size={22} color="#fff" />
+                      <Icon size={22} color={colors.white} />
                     </View>
                     <Text style={styles.quickActionLabel}>{action.label}</Text>
                     <Text style={styles.quickActionDesc}>{action.desc}</Text>
@@ -1028,7 +1045,7 @@ const styles = StyleSheet.create({
     width: 200,
     height: 200,
     borderRadius: 100,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: alpha(palette.white, 0.05),
     top: -50,
     right: -50,
   },
@@ -1037,7 +1054,7 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: alpha(palette.white, 0.08),
     bottom: 20,
     left: -30,
   },
@@ -1046,7 +1063,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: alpha(palette.white, 0.06),
     top: 100,
     left: 20,
   },
@@ -1069,11 +1086,11 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.3)',
+    borderColor: alpha(palette.white, 0.3),
     overflow: 'hidden',
   },
   logoImage: {
@@ -1087,17 +1104,17 @@ const styles = StyleSheet.create({
   heroTitle: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#fff',
+    color: colors.white,
     letterSpacing: 1,
   },
   heroSubtitle: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.85)',
+    color: alpha(palette.white, 0.85),
     marginTop: 2,
   },
   heroDesc: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
+    color: alpha(palette.white, 0.8),
     lineHeight: 21,
     marginTop: spacing.sm,
   },
@@ -1105,11 +1122,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     marginTop: spacing.lg,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: alpha(palette.white, 0.12),
     borderRadius: 20,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: alpha(palette.white, 0.15),
   },
   statItem: {
     alignItems: 'center',
@@ -1117,16 +1134,16 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#fff',
+    color: colors.white,
   },
   statLabel: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.75)',
+    color: alpha(palette.white, 0.75),
     marginTop: 2,
   },
   statDivider: {
     width: 1,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: alpha(palette.white, 0.2),
   },
 
   // Main Content
@@ -1232,40 +1249,49 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 8,
     borderWidth: 1,
-    borderColor: 'rgba(244,68,102,0.08)',
+    borderColor: alpha(palette.brandPinkShadow, 0.08),
   },
   identifyHeader: {
-    alignItems: 'center',
-    marginBottom: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
   },
+  identifyHeading: { flex: 1 },
   identifyBadge: {
     flexDirection: 'row',
+    alignSelf: 'flex-start',
     alignItems: 'center',
-    backgroundColor: colors.primary + '12',
+    backgroundColor: colors.shadow,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    borderRadius: 20,
-    marginBottom: spacing.sm,
-    gap: 4,
+    borderRadius: borderRadius.full,
+    gap: spacing.xs,
   },
   identifyBadgeText: {
-    fontSize: 12,
-    color: colors.primary,
-    fontWeight: '600',
+    flexShrink: 1,
+    fontSize: fontSize.sm,
+    color: colors.primaryDark,
+    fontWeight: fontWeight.semibold,
+  },
+  identifyFlower: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.shadow,
   },
   identifyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    marginTop: spacing.sm,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
     color: colors.text,
-    marginBottom: spacing.xs,
   },
   identifyDesc: {
-    fontSize: 14,
+    marginTop: spacing.sm,
+    marginBottom: spacing.lg,
+    fontSize: fontSize.md,
     color: colors['text-secondary'],
-    textAlign: 'center',
-  },
-  buttonContainer: {
-    alignItems: 'center',
   },
   loadingContainer: {
     alignItems: 'center',
@@ -1292,32 +1318,35 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   mainButton: {
+    borderRadius: borderRadius.full,
+    overflow: 'hidden',
+  },
+  mainButtonContent: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
+    gap: spacing.sm,
+    minHeight: touchTarget.large,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
-  mainButtonInner: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: colors.primary,
+  mainButtonText: {
+    flexShrink: 1,
+    textAlign: 'center',
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    color: colors.white,
+  },
+  galleryButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 4,
-    borderColor: 'rgba(255,255,255,0.3)',
+    minHeight: touchTarget.minimum,
+    paddingVertical: spacing.xs,
   },
-  mainButtonGlow: {
-    position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: colors.primary + '20',
-    zIndex: -1,
-  },
-  buttonHint: {
-    fontSize: 14,
+  galleryButtonText: {
+    textAlign: 'center',
+    fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    marginTop: spacing.md,
   },
   // Result
   resultHeader: {
@@ -1335,7 +1364,7 @@ const styles = StyleSheet.create({
   },
   resultBadgeText: {
     fontSize: 12,
-    color: '#fff',
+    color: colors.white,
     fontWeight: '600',
   },
   resultTitle: {
@@ -1438,7 +1467,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   confidenceText: {
-    color: '#fff',
+    color: colors.white,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -1476,7 +1505,7 @@ const styles = StyleSheet.create({
   addButtonText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#fff',
+    color: colors.white,
   },
 
   // Section
@@ -1521,7 +1550,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     width: 130,
     marginRight: spacing.sm,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -1563,7 +1592,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: spacing.md,
     gap: spacing.md,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -1598,7 +1627,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFF0F3',
+    backgroundColor: palette.roseMist,
     borderRadius: 20,
     padding: spacing.xl,
     gap: spacing.sm,
@@ -1608,7 +1637,7 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   weatherCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     borderRadius: 24,
     overflow: 'hidden',
     shadowColor: colors.primary,
@@ -1633,12 +1662,12 @@ const styles = StyleSheet.create({
   weatherTemp: {
     fontSize: 52,
     fontWeight: '200',
-    color: '#fff',
+    color: colors.white,
     lineHeight: 56,
   },
   weatherTempRange: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.8)',
+    color: alpha(palette.white, 0.8),
     marginTop: 4,
   },
   weatherRight: {
@@ -1648,7 +1677,7 @@ const styles = StyleSheet.create({
   weatherCondition: {
     fontSize: 24,
     fontWeight: '600',
-    color: '#fff',
+    color: colors.white,
     marginBottom: 6,
   },
   weatherLocationRow: {
@@ -1658,16 +1687,16 @@ const styles = StyleSheet.create({
   },
   weatherLocation: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.8)',
+    color: alpha(palette.white, 0.8),
   },
   weatherMetrics: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     marginHorizontal: spacing.lg,
     marginTop: -spacing.xl,
     borderRadius: 16,
     padding: spacing.md,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -1694,7 +1723,7 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.xs,
   },
   weatherTipSection: {
-    backgroundColor: '#FFF0F3',
+    backgroundColor: palette.roseMist,
     padding: spacing.lg,
     position: 'relative',
   },
@@ -1735,7 +1764,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFF0F3',
+    backgroundColor: palette.roseMist,
     borderRadius: 20,
     padding: spacing.xl,
     borderWidth: 2,
@@ -1762,7 +1791,7 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     width: 180,
     marginRight: spacing.sm,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 12,

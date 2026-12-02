@@ -19,10 +19,14 @@ export interface PotView {
   tone: PotTone;
   moisture: string;
   soilTemp: string;
+  airTemp: string;
+  airHumidity: string;
   light: string;
-  // 三个读数是否越界（阈值来自后端 DeviceResponse.thresholds）
+  // 五个读数是否越界（阈值来自后端 DeviceResponse.thresholds）
   moistureAlert: boolean;
   soilTempAlert: boolean;
+  airTempAlert: boolean;
+  airHumidityAlert: boolean;
   lightAlert: boolean;
   updated: string;
   online: boolean;
@@ -37,6 +41,10 @@ export const DEFAULT_THRESHOLDS = {
   moistureMax: 70,
   tempMin: 12,
   tempMax: 30,
+  airTempMin: 5,
+  airTempMax: 35,
+  airHumidityMin: 20,
+  airHumidityMax: 90,
   luxMin: 500,
   luxMax: 30000,
 };
@@ -110,6 +118,8 @@ export function potViewFromDevice(device: Device, index: number): PotView {
   const limits = { ...DEFAULT_THRESHOLDS, ...(device.thresholds ?? {}) };
   const moisture = reading?.soil_moisture;
   const soilTemp = reading?.soil_temp;
+  const airTemp = reading?.air_temp;
+  const airHumidity = reading?.air_humidity;
   const lux = reading?.light_lux;
   // 缺水（后端 need_water，阈值 30%）也标红，避免“状态该浇水了、数字却是黑色”
   const moistureAlert =
@@ -120,6 +130,14 @@ export function potViewFromDevice(device: Device, index: number): PotView {
   const soilTempAlert =
     soilTemp !== null && soilTemp !== undefined
       ? soilTemp < limits.tempMin || soilTemp > limits.tempMax
+      : false;
+  const airTempAlert =
+    airTemp !== null && airTemp !== undefined
+      ? airTemp < limits.airTempMin || airTemp > limits.airTempMax
+      : false;
+  const airHumidityAlert =
+    airHumidity !== null && airHumidity !== undefined
+      ? airHumidity < limits.airHumidityMin || airHumidity > limits.airHumidityMax
       : false;
   const lightAlert =
     lux !== null && lux !== undefined
@@ -137,11 +155,30 @@ export function potViewFromDevice(device: Device, index: number): PotView {
     tone,
     moisture: fmtPercent(moisture),
     soilTemp: fmtTemp(soilTemp),
+    airTemp: fmtTemp(airTemp),
+    airHumidity: fmtPercent(airHumidity),
     light: fmtLux(lux),
     moistureAlert,
     soilTempAlert,
+    airTempAlert,
+    airHumidityAlert,
     lightAlert,
     updated: fmtAgo(minutes),
     online,
   };
+}
+
+export function gardenSensorReadings(view?: PotView) {
+  return [
+    { label: '土壤湿度', value: view?.moisture ?? '--', alert: view?.moistureAlert },
+    { label: '土壤温度', value: view?.soilTemp ?? '--', alert: view?.soilTempAlert },
+    { label: '空气温度', value: view?.airTemp ?? '--', alert: view?.airTempAlert },
+    { label: '空气湿度', value: view?.airHumidity ?? '--', alert: view?.airHumidityAlert },
+    { label: '光照', value: view?.light === '--' || !view ? '--' : `${view.light} lx`, alert: view?.lightAlert },
+  ];
+}
+
+export function gardenSensorSummary(view?: PotView): string {
+  if (!view || !gardenSensorReadings(view).some(reading => reading.value !== '--')) return '暂无传感器读数';
+  return view.online ? '最新读数' : '最近一次读数';
 }

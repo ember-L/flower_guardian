@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { colors, spacing } from '../constants/theme';
+import { alpha, palette } from '../theme/tokens';
 import { getDeviceQr } from '../services/deviceService';
 
 interface DeviceQrModalProps {
@@ -86,7 +87,7 @@ export function DeviceQrModal({ visible, code, plantName, onClose }: DeviceQrMod
             {loading ? (
               <ActivityIndicator size="large" color={colors.primary} />
             ) : payload ? (
-              <QRCode value={payload} size={220} backgroundColor="#fff" />
+              <QRCode value={payload} size={220} backgroundColor={colors.white} />
             ) : error ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{error}</Text>
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
-    backgroundColor: 'rgba(20,16,14,0.42)',
+    backgroundColor: alpha(palette.shellInk, 0.42),
   },
   card: {
     width: '100%',
@@ -158,7 +159,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.white,
   },
   errorBox: {
     alignItems: 'center',
@@ -211,6 +212,6 @@ const styles = StyleSheet.create({
   closeText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#ffffff',
+    color: colors.white,
   },
 });

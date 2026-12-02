@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, TextInput, ActivityIndicator, Alert, FlatList, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows, fontSize, fontWeight } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, alpha, palette } from '../constants/theme';
+import { difficultyColors } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getPlants, getPlantCategories, getPopularPlants, Plant, PlantCategory } from '../services/plantService';
 import { API_BASE_URL } from '../services/config';
@@ -22,9 +23,9 @@ const getFullImageUrl = (url: string | undefined): string | undefined => {
 
 const difficultyLevels = [
   { id: '1', name: '入门', color: colors.success, value: 1 },
-  { id: '2', name: '初级', color: '#8bc34a', value: 2 },
+  { id: '2', name: '初级', color: difficultyColors.elementary, value: 2 },
   { id: '3', name: '中级', color: colors.warning, value: 3 },
-  { id: '4', name: '高级', color: '#ff9800', value: 4 },
+  { id: '4', name: '高级', color: difficultyColors.advanced, value: 4 },
   { id: '5', name: '专家', color: colors.error, value: 5 },
 ];
 
@@ -464,7 +465,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: borderRadius.lg,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: alpha(palette.white, 0.2),
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,
@@ -479,7 +480,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: fontSize.sm,
-    color: 'rgba(255,255,255,0.8)',
+    color: alpha(palette.white, 0.8),
     marginTop: spacing.xs,
   },
   // hero 与搜索框之间留出 20dp，搜索框不再压在 hero 的圆角上

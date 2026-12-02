@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
   },
   codeButtonText: {
-    color: '#fff',
+    color: colors.white,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -396,7 +396,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
   },
   registerButtonText: {
-    color: '#fff',
+    color: colors.white,
     fontSize: 17,
     fontWeight: '600',
   },

@@ -248,7 +248,7 @@ export function AppNavigator() {
       return <KnowledgeDetailScreen onGoBack={handleGoBack} article={navParams?.article || {}} />;
     }
     if (currentSubPage === 'PlantDetail') {
-      return <PlantDetailScreen route={{ params: navParams }} onNavigate={handleNavigate} onTabChange={handleTabChange} />;
+      return <PlantDetailScreen key={navParams?.plantId} route={{ params: navParams }} onGoBack={handleGoBack} />;
     }
     if (currentSubPage === 'Notification') {
       return <NotificationScreen onGoBack={handleGoBack} onNavigate={handleNavigate} />;
@@ -332,7 +332,7 @@ export function AppNavigator() {
     if (isMain) {
       return (
         <View style={[styles.mainButton, { backgroundColor: colors.primary }]}>
-          <Icon width={24} height={24} color="#fff" />
+          <Icon width={24} height={24} color={colors.white} />
         </View>
       );
     }
@@ -379,7 +379,7 @@ export function AppNavigator() {
         case 'KnowledgeDetail':
           return <KnowledgeDetailScreen onGoBack={handleGoBack} article={params?.article || {}} />;
         case 'PlantDetail':
-          return <PlantDetailScreen route={{ params }} onNavigate={handleNavigate} onTabChange={handleTabChange} />;
+          return <PlantDetailScreen key={params?.plantId} route={{ params }} onGoBack={handleGoBack} />;
         case 'Notification':
           return <NotificationScreen onGoBack={handleGoBack} onNavigate={handleNavigate} />;
         case 'PotScan':
@@ -490,10 +490,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.06,
     shadowRadius: 16,

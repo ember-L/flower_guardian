@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import { SmartReminder } from './reminderService';
+import { palette } from '../theme/tokens';
 
 // 通知类型映射
 const TYPE_NAMES: Record<string, string> = {
@@ -30,7 +31,7 @@ class ReminderNotificationService {
             name: '植物养护提醒',
             importance: Notifications.AndroidImportance.HIGH,
             vibrationPattern: [0, 250, 250, 250],
-            lightColor: '#f46',
+            lightColor: palette.brandPink,
           });
         } catch (error) {
           console.warn('[ReminderNotification] 创建通知渠道失败，提醒可能无法按时弹出:', error);

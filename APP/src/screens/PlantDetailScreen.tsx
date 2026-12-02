@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View,
+  ActivityIndicator,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -11,8 +12,14 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { Icon, Icons } from '../components/Icon';
+import { DeviceQrModal } from '../components/DeviceQrModal';
+import { GardenPotHero, GardenPotSensors, gardenLocations } from '../components/GardenPotOverview';
+import { gardenPalette } from '../theme/domain';
+import { getDevice, unbindDevice } from '../services/deviceService';
+import { potViewFromDevice, type PotView } from '../utils/potView';
+import { getApiErrorMessage, safeFormatDate } from '../utils/resilience';
+import { colors, spacing, alpha, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import {
   UserPlant,
@@ -47,21 +54,27 @@ const healthStatuses = [
   { value: 'critical', label: '濒死', color: colors.error },
 ];
 
-const locations = [
-  { value: 'south-balcony', label: '南阳台' },
-  { value: 'north-bedroom', label: '北卧室' },
-  { value: 'living-room', label: '客厅' },
-  { value: 'office', label: '办公室' },
-  { value: 'other', label: '其他' },
-];
+const recordTabs = [
+  { value: 'care', label: '养护记录' },
+  { value: 'growth', label: '生长追踪' },
+  { value: 'health', label: '健康记录' },
+] as const;
 
 export function PlantDetailScreen({
   route,
-  onNavigate,
-  onTabChange,
+  onGoBack,
 }: PlantDetailScreenProps) {
-  const plantId = (route?.params as any)?.plantId;
+  const plantId = route?.params?.plantId;
   const [plant, setPlant] = useState<UserPlant | null>(null);
+  const [deviceView, setDeviceView] = useState<PotView>();
+  const [deviceLoading, setDeviceLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [showMenu, setShowMenu] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [showQr, setShowQr] = useState(false);
+  const deviceCode = plant?.device_code;
   const [careRecords, setCareRecords] = useState<CareRecord[]>([]);
   const [growthRecords, setGrowthRecords] = useState<GrowthRecord[]>([]);
   const [healthRecords, setHealthRecords] = useState<HealthRecord[]>([]);
@@ -78,15 +91,29 @@ export function PlantDetailScreen({
   const [healthStatus, setHealthStatus] = useState('good');
   const [pestInfo, setPestInfo] = useState('');
   const [treatment, setTreatment] = useState('');
-  const [editLocation, setEditLocation] = useState('');
+  const [savingLocation, setSavingLocation] = useState(false);
 
   useEffect(() => {
-    if (plantId) {
-      loadData();
-    }
+    loadData();
   }, [plantId]);
 
+  useEffect(() => {
+    if (!deviceCode) return;
+    let active = true;
+    setDeviceLoading(true);
+    getDevice(deviceCode)
+      .then(device => { if (active) setDeviceView(potViewFromDevice(device, 0)); })
+      .catch(() => { if (active) setDeviceView(undefined); })
+      .finally(() => { if (active) setDeviceLoading(false); });
+    return () => { active = false; };
+  }, [deviceCode]);
+
   const loadData = async () => {
+    if (!plantId) {
+      setLoadError('未找到这盆植物');
+      return;
+    }
+    setLoadError('');
     try {
       const [plantData, careData, growthData, healthData] = await Promise.all([
         getUserPlant(plantId),
@@ -98,10 +125,8 @@ export function PlantDetailScreen({
       setCareRecords(careData);
       setGrowthRecords(growthData);
       setHealthRecords(healthData);
-      setEditLocation(plantData.location || '');
     } catch (error) {
-      console.error('Failed to load plant data:', error);
-      Alert.alert('加载失败', '无法获取植物信息');
+      setLoadError(getApiErrorMessage(error, '无法加载植物信息，请重试'));
     }
   };
 
@@ -153,31 +178,42 @@ export function PlantDetailScreen({
   };
 
   const handleLocationChange = async (loc: string) => {
+    if (savingLocation || loc === (plant?.location || 'other')) return;
+    setSavingLocation(true);
     try {
-      setEditLocation(loc);
       await updateUserPlant(plantId, { location: loc });
-      setPlant({ ...plant!, location: loc });
+      setPlant(current => current && { ...current, location: loc });
     } catch (error) {
-      console.error('Failed to update location:', error);
+      Alert.alert('更新失败', getApiErrorMessage(error, '无法更新植物位置，请重试'));
+    } finally {
+      setSavingLocation(false);
     }
   };
 
-  const handleDelete = () => {
-    Alert.alert('删除植物', '确定要删除这株植物吗？', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteMyPlant(plantId);
-            onTabChange && onTabChange('Garden');
-          } catch (error) {
-            Alert.alert('失败', '无法删除植物');
-          }
-        },
-      },
-    ]);
+  const handleDelete = async () => {
+    if (deleting) return;
+    setDeleteError('');
+    setDeleting(true);
+    try {
+      if (deviceCode) {
+        try {
+          await unbindDevice(deviceCode);
+        } catch {
+          setDeleteError('花盆解绑失败，植物未删除，请稍后重试。');
+          return;
+        }
+        setPlant(current => current && { ...current, device_code: null });
+        setDeviceView(undefined);
+        setDeviceLoading(false);
+      }
+      await deleteMyPlant(plantId);
+      setShowDelete(false);
+      onGoBack?.();
+    } catch (error) {
+      setDeleteError(deviceCode ? '花盆已解绑，但植物删除失败，可重试删除。' : getApiErrorMessage(error, '无法删除植物'));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const resetForm = () => {
@@ -199,93 +235,101 @@ export function PlantDetailScreen({
     return healthStatuses.find(h => h.value === status) || healthStatuses[0];
   };
 
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity onPress={onGoBack} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="返回花园">
+        <Icons.ChevronLeft size={23} color={gardenPalette.green} />
+      </TouchableOpacity>
+      <Text style={styles.headerTitle} accessibilityRole="header">花盆详情</Text>
+      {plant ? (
+        <TouchableOpacity onPress={() => setShowMenu(show => !show)} style={styles.headerButton} accessibilityState={{ expanded: showMenu }} accessibilityRole="button" accessibilityLabel="更多操作">
+          <Icon name="more" size={22} color={gardenPalette.green} />
+        </TouchableOpacity>
+      ) : <View style={styles.headerButton} />}
+    </View>
+  );
+
   if (!plant) {
     return (
       <SafeAreaView style={styles.container}>
+        {header}
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>加载中...</Text>
+          {loadError ? (
+            <>
+              <Text style={styles.emptyText}>{loadError}</Text>
+              {plantId ? <TouchableOpacity onPress={loadData} style={styles.addRecordButton} accessibilityRole="button">
+                <Text style={styles.addRecordText}>重新加载</Text>
+              </TouchableOpacity> : null}
+            </>
+          ) : <ActivityIndicator accessibilityLabel="正在加载花盆详情" color={gardenPalette.green} />}
         </View>
       </SafeAreaView>
     );
   }
 
+  const view = deviceView?.key === deviceCode ? deviceView : undefined;
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      {/* 头部 */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => onTabChange && onTabChange('Garden')} style={styles.backButton}>
-          <Icons.ChevronLeft size={24} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{plant.nickname || plant.plant_name}</Text>
-        <TouchableOpacity onPress={handleDelete} style={styles.deleteButton}>
-          <Icons.Trash2 size={20} color={colors.error} />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* 植物基本信息 */}
-        <View style={styles.infoCard}>
-          <View style={styles.plantImage}>
-            <Icons.Flower2 size={60} color="rgba(255,255,255,0.3)" />
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.plantName}>{plant.plant_name}</Text>
-            <Text style={styles.plantType}>{plant.plant_type || '未知类型'}</Text>
-          </View>
-
-          {/* 位置快捷选择 */}
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      {header}
+      {showMenu ? (
+        <View style={styles.menu}>
+          {deviceCode ? (
+            <TouchableOpacity style={styles.menuItem} onPress={() => { setShowMenu(false); setShowQr(true); }} accessibilityRole="button">
+              <Icons.Grid size={18} color={gardenPalette.green} />
+              <Text style={styles.menuText}>查看花盆二维码</Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity style={styles.menuItem} onPress={() => { setShowMenu(false); setDeleteError(''); setShowDelete(true); }} accessibilityRole="button">
+            <Icons.Trash2 size={18} color={gardenPalette.alert} />
+            <Text style={[styles.menuText, styles.destructiveText]}>删除植物</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+      <ScrollView style={styles.content} contentContainerStyle={styles.contentSpacing} showsVerticalScrollIndicator={false}>
+        <View style={styles.panel}>
+          <GardenPotHero plant={plant} view={view} detail loading={!!deviceCode && deviceLoading} />
           <View style={styles.locationSection}>
-            <Text style={styles.locationTitle}>位置</Text>
+            <Text style={styles.locationTitle}>摆放位置</Text>
             <View style={styles.locationChips}>
-              {locations.map(loc => (
-                <TouchableOpacity
-                  key={loc.value}
-                  onPress={() => handleLocationChange(loc.value)}
-                  style={[
-                    styles.locationChip,
-                    editLocation === loc.value && styles.locationChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.locationChipText,
-                      editLocation === loc.value && styles.locationChipTextActive,
-                    ]}
+              {Object.entries(gardenLocations).map(([value, label]) => {
+                const selected = (plant.location || 'other') === value;
+                return (
+                  <TouchableOpacity
+                    key={value}
+                    onPress={() => handleLocationChange(value)}
+                    disabled={savingLocation}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected, disabled: savingLocation }}
+                    style={[styles.locationChip, selected && styles.locationChipActive]}
                   >
-                    {loc.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                    <Text style={[styles.locationChipText, selected && styles.locationChipTextActive]}>{label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
         </View>
 
-        {/* Tab 切换 */}
-        <View style={styles.tabs}>
-          <TouchableOpacity
-            onPress={() => setActiveTab('care')}
-            style={[styles.tab, activeTab === 'care' && styles.tabActive]}
-          >
-            <Text style={[styles.tabText, activeTab === 'care' && styles.tabTextActive]}>
-              养护记录
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setActiveTab('growth')}
-            style={[styles.tab, activeTab === 'growth' && styles.tabActive]}
-          >
-            <Text style={[styles.tabText, activeTab === 'growth' && styles.tabTextActive]}>
-              生长追踪
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setActiveTab('health')}
-            style={[styles.tab, activeTab === 'health' && styles.tabActive]}
-          >
-            <Text style={[styles.tabText, activeTab === 'health' && styles.tabTextActive]}>
-              健康记录
-            </Text>
-          </TouchableOpacity>
+        <View style={styles.panel}>
+          <GardenPotSensors view={view} detail loading={!!deviceCode && deviceLoading} />
+        </View>
+
+        <View style={styles.archiveHeading}>
+          <View style={styles.archiveIcon}><Icons.ClipboardList size={20} color={gardenPalette.green} /></View>
+          <View style={styles.archiveCopy}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">养护档案</Text>
+            <Text style={styles.sectionSubtitle}>记录日常养护与植物变化</Text>
+          </View>
+        </View>
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {recordTabs.map(({ value, label }) => {
+            const selected = activeTab === value;
+            return (
+              <TouchableOpacity key={value} onPress={() => setActiveTab(value)} style={[styles.tab, selected && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected }}>
+                <Text style={[styles.tabText, selected && styles.tabTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* 养护记录 Tab */}
@@ -297,8 +341,9 @@ export function PlantDetailScreen({
                 setShowAddModal(true);
               }}
               style={styles.addRecordButton}
+              accessibilityRole="button"
             >
-              <Icons.Plus size={18} color={colors.primary} />
+              <Icons.Plus size={18} color={gardenPalette.green} />
               <Text style={styles.addRecordText}>添加养护记录</Text>
             </TouchableOpacity>
 
@@ -310,7 +355,7 @@ export function PlantDetailScreen({
                   <View style={styles.recordHeader}>
                     <Text style={styles.recordType}>{getCareTypeLabel(record.care_type)}</Text>
                     <Text style={styles.recordDate}>
-                      {new Date(record.created_at).toLocaleDateString()}
+                      {safeFormatDate(record.created_at)}
                     </Text>
                   </View>
                   {record.notes && <Text style={styles.recordNotes}>{record.notes}</Text>}
@@ -329,8 +374,9 @@ export function PlantDetailScreen({
                 setShowAddModal(true);
               }}
               style={styles.addRecordButton}
+              accessibilityRole="button"
             >
-              <Icons.Plus size={18} color={colors.primary} />
+              <Icons.Plus size={18} color={gardenPalette.green} />
               <Text style={styles.addRecordText}>添加生长记录</Text>
             </TouchableOpacity>
 
@@ -341,7 +387,7 @@ export function PlantDetailScreen({
                 <View key={record.id} style={styles.recordCard}>
                   <View style={styles.recordHeader}>
                     <Text style={styles.recordDate}>
-                      {new Date(record.record_date).toLocaleDateString()}
+                      {safeFormatDate(record.record_date)}
                     </Text>
                   </View>
                   <View style={styles.growthStats}>
@@ -373,8 +419,9 @@ export function PlantDetailScreen({
                 setShowAddModal(true);
               }}
               style={styles.addRecordButton}
+              accessibilityRole="button"
             >
-              <Icons.Plus size={18} color={colors.primary} />
+              <Icons.Plus size={18} color={gardenPalette.green} />
               <Text style={styles.addRecordText}>添加健康记录</Text>
             </TouchableOpacity>
 
@@ -390,7 +437,7 @@ export function PlantDetailScreen({
                         <Text style={styles.statusBadgeText}>{statusConfig.label}</Text>
                       </View>
                       <Text style={styles.recordDate}>
-                        {new Date(record.created_at).toLocaleDateString()}
+                        {safeFormatDate(record.created_at)}
                       </Text>
                     </View>
                     {record.pest_info && (
@@ -407,6 +454,28 @@ export function PlantDetailScreen({
         )}
       </ScrollView>
 
+      <DeviceQrModal visible={showQr && !!deviceCode} code={deviceCode || ''} plantName={plant.plant_name} onClose={() => setShowQr(false)} />
+
+      <Modal visible={showDelete} transparent animationType="fade" onRequestClose={() => { if (!deleting) setShowDelete(false); }}>
+        <View style={styles.modalOverlay}>
+          <SafeAreaView edges={['bottom']} style={styles.modalContent} accessibilityViewIsModal>
+            <Text style={styles.modalTitle} accessibilityRole="header">确认删除植物？</Text>
+            <Text style={styles.deleteMessage}>{deviceCode
+              ? '这盆植物的养护记录会删除，花盆设备将解绑。历史传感器读数会保留。'
+              : '这盆植物的养护记录会删除。'}</Text>
+            {deleteError ? <Text accessibilityRole="alert" style={[styles.deleteMessage, styles.destructiveText]}>{deleteError}</Text> : null}
+            <View style={styles.deleteActions}>
+              <TouchableOpacity style={[styles.addRecordButton, styles.deleteAction]} disabled={deleting} onPress={() => setShowDelete(false)} accessibilityRole="button">
+                <Text style={styles.addRecordText}>取消</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.addRecordButton, styles.deleteAction, styles.deleteConfirm]} disabled={deleting} onPress={handleDelete} accessibilityRole="button">
+                <Text style={styles.submitButtonText}>{deleting ? '正在删除…' : '确认删除'}</Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </View>
+      </Modal>
+
       {/* 添加记录弹窗 */}
       <Modal visible={showAddModal} animationType="slide" transparent onRequestClose={() => setShowAddModal(false)}>
         <View style={styles.modalOverlay}>
@@ -415,8 +484,8 @@ export function PlantDetailScreen({
               <Text style={styles.modalTitle}>
                 添加{addType === 'care' ? '养护' : addType === 'growth' ? '生长' : '健康'}记录
               </Text>
-              <TouchableOpacity onPress={() => setShowAddModal(false)}>
-                <Icons.X size={24} color={colors['text-tertiary']} />
+              <TouchableOpacity onPress={() => setShowAddModal(false)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="关闭记录表单">
+                <Icons.X size={22} color={gardenPalette.green} />
               </TouchableOpacity>
             </View>
 
@@ -536,63 +605,63 @@ export function PlantDetailScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { fontSize: 16, color: colors['text-secondary'] },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  backButton: { padding: spacing.xs },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: colors.text, flex: 1, textAlign: 'center' },
-  deleteButton: { padding: spacing.xs },
+  container: { flex: 1, backgroundColor: gardenPalette.background },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: gardenPalette.ink },
+  headerButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: gardenPalette.sage },
   content: { flex: 1 },
-  infoCard: { margin: spacing.lg, backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden' },
-  plantImage: { height: 180, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  infoRow: { padding: spacing.md },
-  plantName: { fontSize: 20, fontWeight: 'bold', color: colors.text },
-  plantType: { fontSize: 14, color: colors['text-secondary'], marginTop: spacing.xs },
-  locationSection: { padding: spacing.md, paddingTop: 0 },
-  locationTitle: { fontSize: 14, color: colors['text-secondary'], marginBottom: spacing.sm },
-  locationChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  locationChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: 16, backgroundColor: colors.background },
-  locationChipActive: { backgroundColor: colors.primary },
-  locationChipText: { fontSize: 12, color: colors['text-secondary'] },
-  locationChipTextActive: { color: '#fff' },
-  tabs: { flexDirection: 'row', marginHorizontal: spacing.lg, marginBottom: spacing.md },
-  tab: { flex: 1, paddingVertical: spacing.sm, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: colors.primary },
-  tabText: { fontSize: 14, color: colors['text-tertiary'] },
-  tabTextActive: { color: colors.primary, fontWeight: '600' },
-  tabContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl * 2 },
-  addRecordButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.md, borderWidth: 1, borderColor: colors.primary, borderRadius: 12, marginBottom: spacing.md },
-  addRecordText: { color: colors.primary, fontWeight: '500' },
-  emptyText: { textAlign: 'center', color: colors['text-tertiary'], paddingVertical: spacing.xl },
-  recordCard: { backgroundColor: colors.surface, borderRadius: 12, padding: spacing.md, marginBottom: spacing.sm },
-  recordHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs },
-  recordType: { fontSize: 16, fontWeight: '600', color: colors.text },
-  recordDate: { fontSize: 12, color: colors['text-tertiary'] },
-  recordNotes: { fontSize: 14, color: colors['text-secondary'], marginTop: spacing.xs },
-  growthStats: { flexDirection: 'row', gap: spacing.md },
+  contentSpacing: { paddingHorizontal: 16, paddingTop: 5, paddingBottom: 24, gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  panel: { backgroundColor: gardenPalette.surface, borderRadius: 22, borderWidth: 1, borderColor: gardenPalette.line, overflow: 'hidden' },
+  locationSection: { paddingHorizontal: 12, paddingVertical: 8, gap: 4 },
+  locationTitle: { fontSize: 13, fontWeight: '700', color: gardenPalette.ink },
+  locationChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  locationChip: { paddingHorizontal: 9, minHeight: 44, justifyContent: 'center', borderRadius: 11, backgroundColor: gardenPalette.background },
+  locationChipActive: { backgroundColor: gardenPalette.green },
+  locationChipText: { fontSize: 12, color: gardenPalette.green, fontWeight: '600' },
+  locationChipTextActive: { color: colors.white },
+  archiveHeading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  archiveCopy: { flex: 1, gap: 2 },
+  archiveIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: gardenPalette.sage },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: gardenPalette.ink },
+  sectionSubtitle: { fontSize: 12, color: gardenPalette.muted },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: gardenPalette.sage },
+  tab: { flex: 1, minHeight: 44, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center', borderRadius: 10 },
+  tabActive: { backgroundColor: gardenPalette.surface },
+  tabText: { fontSize: 13, textAlign: 'center', color: gardenPalette.muted },
+  tabTextActive: { color: gardenPalette.green, fontWeight: '700' },
+  tabContent: { gap: 8 },
+  addRecordButton: { minHeight: 44, padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, backgroundColor: gardenPalette.sage },
+  addRecordText: { color: gardenPalette.green, fontWeight: '700' },
+  emptyText: { textAlign: 'center', color: gardenPalette.muted, paddingVertical: spacing.lg },
+  recordCard: { borderWidth: 1, borderColor: gardenPalette.line, backgroundColor: gardenPalette.surface, borderRadius: 14, padding: 12 },
+  recordHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  recordType: { fontSize: 15, fontWeight: '700', color: gardenPalette.ink },
+  recordDate: { fontSize: 12, color: gardenPalette.muted },
+  recordNotes: { fontSize: 14, color: gardenPalette.muted, marginTop: spacing.xs },
+  growthStats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   growthStat: { fontSize: 14, color: colors['text-secondary'] },
   statusBadge: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: 8 },
-  statusBadgeText: { fontSize: 12, color: '#fff' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg },
+  statusBadgeText: { fontSize: 12, color: colors.white },
+  modalOverlay: { flex: 1, backgroundColor: alpha(palette.black, 0.5), justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: gardenPalette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg },
+  menu: { alignSelf: 'flex-end', marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 6, backgroundColor: gardenPalette.surface, borderWidth: 1, borderColor: gardenPalette.line, borderRadius: 14 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 12 },
+  menuText: { color: gardenPalette.ink, fontSize: 15, fontWeight: '600', flexShrink: 1 },
+  destructiveText: { color: gardenPalette.alert },
+  deleteMessage: { color: gardenPalette.muted, fontSize: 14, lineHeight: 22, marginTop: 8 },
+  deleteActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  deleteAction: { flex: 1 },
+  deleteConfirm: { backgroundColor: gardenPalette.alert },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: colors.text },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: gardenPalette.ink, flexShrink: 1 },
   inputLabel: { fontSize: 14, color: colors['text-secondary'], marginBottom: spacing.xs, marginTop: spacing.sm },
   input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: spacing.md, paddingVertical: spacing.md, color: colors.text, marginBottom: spacing.sm },
   typeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   typeChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 20, backgroundColor: colors.background },
-  typeChipActive: { backgroundColor: colors.primary },
+  typeChipActive: { backgroundColor: gardenPalette.green },
   typeChipText: { fontSize: 14, color: colors['text-secondary'] },
-  typeChipTextActive: { color: '#fff' },
-  submitButton: { backgroundColor: colors.primary, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.lg },
-  submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  typeChipTextActive: { color: colors.white },
+  submitButton: { backgroundColor: gardenPalette.green, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.lg },
+  submitButtonText: { color: colors.white, fontSize: 16, fontWeight: '600' },
 });

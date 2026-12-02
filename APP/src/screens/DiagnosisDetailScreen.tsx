@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { getDiagnosis, toggleFavorite, rediagnose, DiagnosisRecord } from '../services/diagnosisService';
 import { createConversationToBackend, linkDiagnosisToConversation } from '../services/consultationService';
 import { API_BASE_URL } from '../services/config';
-import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget, alpha, palette } from '../constants/theme';
+import { diagnosisColor } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icon } from '../components/Icon';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
@@ -99,14 +100,7 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
       try {
         const tagMap: Record<string, { count: number; color: string }> = {};
 
-        const getTypeColor = (type?: string) => {
-          switch (type) {
-            case 'disease': return '#faad14';
-            case 'insect': return '#ff4d4f';
-            case 'plant': return '#52c41a';
-            default: return '#52c41a';
-          }
-        };
+        const getTypeColor = (type?: string): string => diagnosisColor(type);
 
         let bboxes: BboxItem[] = [];
         let tags: DetectionTag[] = [];
@@ -557,7 +551,7 @@ const styles = StyleSheet.create({
     right: 0,
     height: 80,
     backgroundColor: 'transparent',
-    backgroundImage: 'linear-gradient(to bottom, transparent, rgba(0,0,0,0.3))',
+    backgroundImage: 'linear-gradient(to bottom, transparent, ' + alpha(palette.black, 0.3) + ')',
   },
   detectionTagsOverlay: {
     position: 'absolute',

@@ -2,7 +2,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, alpha, palette } from '../constants/theme';
+import { potAccentByKind, potCardGradient } from '../theme/domain';
 import { Icons } from './Icon';
 import { PotArt, PotArtKind } from './PotArt';
 import { STYLE_KINDS } from '../utils/potStyle';
@@ -16,15 +17,7 @@ export type { PotView, PotTone } from '../utils/potView';
 const ART_W = 200;
 const ART_H = Math.round(ART_W * (268 / 196));
 
-const POT_ACCENT: Record<PotArtKind, string> = {
-  fig: '#C57A55',
-  pothos: '#D9D4C7',
-  snake: '#9AA894',
-  succulent: '#B9AE96',
-  flower: '#D98F7A',
-  fern: '#8FA08A',
-  empty: '#B9A99A',
-};
+const POT_ACCENT: Record<PotArtKind, string> = potAccentByKind;
 
 const POT_NAME: Record<PotArtKind, string> = {
   fig: '陶盆',
@@ -57,9 +50,13 @@ export const DEMO_POTS: PotView[] = [
     tone: 'ok',
     moisture: '42%',
     soilTemp: '22.4℃',
+    airTemp: '23.1℃',
+    airHumidity: '52%',
     light: '8.2k',
     moistureAlert: false,
     soilTempAlert: false,
+    airTempAlert: false,
+    airHumidityAlert: false,
     lightAlert: false,
     updated: '演示数据',
     online: false,
@@ -75,9 +72,13 @@ export const DEMO_POTS: PotView[] = [
     tone: 'warn',
     moisture: '28%',
     soilTemp: '24.1℃',
+    airTemp: '25.6℃',
+    airHumidity: '68%',
     light: '21.6k',
     moistureAlert: true,
     soilTempAlert: false,
+    airTempAlert: false,
+    airHumidityAlert: false,
     lightAlert: false,
     updated: '演示数据',
     online: false,
@@ -93,9 +94,13 @@ export const DEMO_POTS: PotView[] = [
     tone: 'ok',
     moisture: '55%',
     soilTemp: '20.8℃',
+    airTemp: '21.4℃',
+    airHumidity: '46%',
     light: '3.4k',
     moistureAlert: false,
     soilTempAlert: false,
+    airTempAlert: false,
+    airHumidityAlert: false,
     lightAlert: false,
     updated: '演示数据',
     online: false,
@@ -111,9 +116,13 @@ export const DEMO_POTS: PotView[] = [
     tone: 'ok',
     moisture: '18%',
     soilTemp: '21.6℃',
+    airTemp: '26.8℃',
+    airHumidity: '38%',
     light: '12.4k',
     moistureAlert: true,
     soilTempAlert: false,
+    airTempAlert: false,
+    airHumidityAlert: false,
     lightAlert: false,
     updated: '演示数据',
     online: false,
@@ -129,9 +138,13 @@ export const DEMO_POTS: PotView[] = [
     tone: 'warn',
     moisture: '34%',
     soilTemp: '23.2℃',
+    airTemp: '24.3℃',
+    airHumidity: '55%',
     light: '18.9k',
     moistureAlert: true,
     soilTempAlert: false,
+    airTempAlert: false,
+    airHumidityAlert: false,
     lightAlert: false,
     updated: '演示数据',
     online: false,
@@ -147,9 +160,13 @@ export const DEMO_POTS: PotView[] = [
     tone: 'ok',
     moisture: '61%',
     soilTemp: '20.2℃',
+    airTemp: '20.6℃',
+    airHumidity: '72%',
     light: '2.8k',
     moistureAlert: false,
     soilTempAlert: false,
+    airTempAlert: false,
+    airHumidityAlert: false,
     lightAlert: false,
     updated: '演示数据',
     online: false,
@@ -169,9 +186,13 @@ export const EMPTY_POT: PotView = {
   tone: 'off',
   moisture: '--',
   soilTemp: '--',
+  airTemp: '--',
+  airHumidity: '--',
   light: '--',
   moistureAlert: false,
   soilTempAlert: false,
+  airTempAlert: false,
+  airHumidityAlert: false,
   lightAlert: false,
   updated: '还没有连接设备',
   online: false,
@@ -252,7 +273,7 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
     <View style={styles.wrap}>
       <Pressable
         onPress={onOpen}
-        android_ripple={{ color: 'rgba(244,68,102,0.06)' }}
+        android_ripple={{ color: alpha(palette.brandPinkShadow, 0.06) }}
         accessibilityRole="button"
         accessibilityLabel={
           isEmpty ? '空花盆，点击查看添加方法' : pot.plantName + '，' + pot.status + '，点击进入花园'
@@ -261,7 +282,7 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
       >
         <View style={styles.clip}>
           <LinearGradient
-            colors={['#F6F8F3', '#E7ECE1']}
+            colors={[...potCardGradient]}
             start={{ x: 0.1, y: 0 }}
             end={{ x: 0.9, y: 1 }}
             style={styles.stage}
@@ -430,7 +451,7 @@ const styles = StyleSheet.create({
     height: 24,
     paddingHorizontal: 9,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.75)',
+    backgroundColor: alpha(palette.white, 0.75),
   },
   chipDot: {
     width: 6,
@@ -558,7 +579,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   footAddPressed: {
-    backgroundColor: 'rgba(244,68,102,0.08)',
+    backgroundColor: alpha(palette.brandPinkShadow, 0.08),
   },
   footAddText: {
     fontSize: 11.5,
@@ -597,7 +618,7 @@ const styles = StyleSheet.create({
     height: 34,
     paddingHorizontal: 3,
     borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: alpha(palette.white, 0.92),
     zIndex: 6,
     elevation: 9,
   },
@@ -609,7 +630,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navBtnPressed: {
-    backgroundColor: 'rgba(244,68,102,0.08)',
+    backgroundColor: alpha(palette.brandPinkShadow, 0.08),
   },
   pagerCount: {
     minWidth: 26,

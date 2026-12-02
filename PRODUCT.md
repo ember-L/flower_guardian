@@ -40,13 +40,14 @@ adaptive
 - 病虫害诊断：拍照 / 相册识别，返回病害名称 / 置信度 / 严重程度 / 处理建议 / 防治说明 / 检测框；结果存历史；可继续 AI 问诊形成闭环。
 - 新手推荐：场景问答（光照、浇水习惯、养护目的、宠物 / 儿童、经验）、匹配度与推荐原因、是否有毒、可直接加入花园。
 - 养花日记与生长记录：日记 / 图片 / 详情 / 按植物筛选、生长曲线。
+- 花盆硬件与配网（2026-12-02 确认补录）：扫码绑定花盆（DeviceQrModal）、两步配网向导（选植物 → 连花盆热点并填入 WiFi 密码，PotSetupScreen）、连上花盆热点后由固件自行扫描附近 2.4GHz 网络（WifiScanModal + utils/wifiScan.ts，含信号强度排序与去重）。硬件为 ESP32-S3 固件，配网走设备自带热点 192.168.4.1。
 - 配套服务：商品浏览、购物车、订单、管理后台、GPS 定位、多渠道推送通知。
 
 技术约束（现有代码库已确定，非本次决策）：后端 FastAPI + PostgreSQL；YOLOv11 双模型（植物识别 + 病虫害识别），ONNX Runtime 服务端 / 边缘端部署；Qwen 大模型经 DashScope（阿里云）提供 AI 对话 / 问诊；和风天气 API；ESP32-S3 + PlatformIO 固件；Docker Compose 部署；推送渠道 Expo Push / JPush / FCM / APNs；JWT 认证、APScheduler 定时任务；管理后台角色需在数据库手动设定。本次 init 不改任何代码、不重写 DESIGN.md。
 
 开放决策 / 明确未定（不得当作已交付或已确认事实）：
-- design.md 中的愿景亮点——相似种对比、「成活率承诺」、成长 GIF / 同角度叠加、社区「急诊室」、懒人模式（学习延期习惯）、专家人工解答——均未确认已实现，标为待定；后续工作不得杜撰其数据、背书或证据。
-- 主色 / 视觉方向：design.md（DESIGN.md）作为既有视觉 brief 原样保留，其中首行「主色用 #e94b52」与第三节「清新绿 + 暖木色 / 米黄色（Warm Beige）」互相冲突；本次 init 只记录产品事实，不解决、不记录调色板，留待 /impeccable document 或 new-work 决策。
+- APP/DESIGN.md 中的愿景亮点——相似种对比、「成活率承诺」、成长 GIF / 同角度叠加、社区「急诊室」、懒人模式（学习延期习惯）、专家人工解答——均未确认已实现，标为待定；后续工作不得杜撰其数据、背书或证据。
+- 主色 / 视觉方向：APP/DESIGN.md 作为既有视觉 brief 原样保留，其中首行「主色用 #e94b52」与第三节「清新绿 + 暖木色 / 米黄色（Warm Beige）」互相冲突；本次 init 只记录产品事实，不解决、不记录调色板，留待 /impeccable document 或 new-work 决策。
 - 文档冲突已按用户明确指定裁决：用户指定「APP/ RN 原生 App 为主」为旗舰消费者端；CLAUDE.md 中「weixin active / APP legacy」的标注不再作为主端依据（仓库并存多个前端的事实仍保留）。
 
 ## Brand Commitments
@@ -60,7 +61,7 @@ adaptive
 ## Evidence on Hand
 
 - README.md：项目简介、Slogan、目标用户、技术栈、核心功能。
-- design.md / DESIGN.md：产品定位与愿景需求稿（含未实现亮点），也是既有视觉 brief。
+- APP/DESIGN.md：产品定位与愿景需求稿（含未实现亮点），也是既有视觉 brief；第 9 节记录了已落地的颜色 Token 分层（palette / alpha / tokens / domain）。
 - CLAUDE.md：开发命令、架构、API 端点、环境变量、各前端的 active / legacy 标注（主端归属已被用户覆盖）。
 - 软件著作权申请资料/草稿/业务理解.md 与 业务理解证据.md：对「已实现系统」的流程化记录，是本次 Capabilities 的主要依据。
 - docs/plans/：大量按日期的设计 / 实现计划文档（Expo 迁移、推送、WebSocket、诊断、花园、推荐、图标等）。

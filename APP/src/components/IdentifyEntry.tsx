@@ -16,6 +16,7 @@ import {
 import { PhotoCaptureModal } from './PhotoCaptureModal';
 import { Icons } from './Icon';
 import { colors, spacing, borderRadius, fontSize, fontWeight, touchTarget } from '../constants/theme';
+import { palette } from '../theme/tokens';
 import { getApiErrorMessage } from '../utils/resilience';
 import axios from 'axios';
 import { buildPhotoFormData } from '../utils/media';
@@ -188,7 +189,7 @@ export function IdentifyEntry({ onOpenPlant }: IdentifyEntryProps) {
   );
 }
 
-const entryAccent = '#B9284D';
+const entryAccent = palette.rose;
 
 const styles = StyleSheet.create({
   card: {
@@ -199,10 +200,10 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginHorizontal: spacing.lg,
     padding: 12,
-    backgroundColor: '#FFF6F8',
+    backgroundColor: palette.roseWash,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
-    borderColor: '#F6DCE3',
+    borderColor: palette.roseLine,
   },
   summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexGrow: 1, flexShrink: 1 },
   badge: {
@@ -211,9 +212,9 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FBE2E9',
+    backgroundColor: palette.roseTint,
   },
-  thumbnail: { width: 44, height: 44, borderRadius: borderRadius.md, backgroundColor: '#FBE2E9' },
+  thumbnail: { width: 44, height: 44, borderRadius: borderRadius.md, backgroundColor: palette.roseTint },
   copy: { flex: 1, minWidth: 0 },
   title: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: colors.text },
   detail: { marginTop: 2, fontSize: fontSize.sm, color: colors['text-secondary'] },
@@ -239,7 +240,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     backgroundColor: entryAccent,
   },
-  busyBtn: { backgroundColor: '#824256' },
+  busyBtn: { backgroundColor: palette.roseDeep },
   primaryBtnText: { flexShrink: 1, fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: colors.white },
   secondaryBtn: {
     minHeight: touchTarget.minimum,

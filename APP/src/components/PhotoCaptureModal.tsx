@@ -3,7 +3,8 @@ import { Modal, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { Icons } from './Icon';
-import { colors, spacing, borderRadius, fontSize, fontWeight, touchTarget } from '../constants/theme';
+import { colors, spacing, borderRadius, fontSize, fontWeight, touchTarget, alpha, palette } from '../constants/theme';
+import { cameraPalette } from '../theme/domain';
 import { selectFromGallery } from '../services/recognitionService';
 
 interface PhotoCaptureModalProps {
@@ -157,27 +158,27 @@ export function PhotoCaptureModal({ title, onClose, onPhoto }: PhotoCaptureModal
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#111014' },
+  screen: { flex: 1, backgroundColor: cameraPalette.screen },
   chrome: { ...StyleSheet.absoluteFill, zIndex: 2, justifyContent: 'space-between' },
   header: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: 'rgba(17,16,20,0.84)',
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: alpha(palette.cameraSurface, 0.84),
   },
   close: {
     width: touchTarget.minimum, height: touchTarget.minimum, borderRadius: borderRadius.full,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF1F',
+    alignItems: 'center', justifyContent: 'center', backgroundColor: cameraPalette.chip,
   },
   closeSpacer: { width: touchTarget.minimum },
   title: { flex: 1, textAlign: 'center', color: colors.white, fontSize: fontSize.lg, fontWeight: fontWeight.semibold },
   previewSpace: { flex: 1 },
   fallback: { flexShrink: 1, alignItems: 'center', paddingHorizontal: spacing.lg, gap: spacing.sm },
   fallbackTitle: { color: colors.white, fontSize: fontSize.lg, fontWeight: fontWeight.bold, textAlign: 'center' },
-  fallbackText: { color: '#E1DDE3', fontSize: fontSize.sm, textAlign: 'center' },
+  fallbackText: { color: cameraPalette.pill, fontSize: fontSize.sm, textAlign: 'center' },
   permission: {
     minHeight: touchTarget.minimum, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-    marginTop: spacing.sm, borderRadius: borderRadius.full, backgroundColor: '#B9284D',
+    marginTop: spacing.sm, borderRadius: borderRadius.full, backgroundColor: palette.rose,
   },
-  bottom: { backgroundColor: 'rgba(17,16,20,0.84)', paddingHorizontal: spacing.md, paddingVertical: spacing.md },
+  bottom: { backgroundColor: alpha(palette.cameraSurface, 0.84), paddingHorizontal: spacing.md, paddingVertical: spacing.md },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   sideAction: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, minHeight: touchTarget.comfortable },
   actionText: { color: colors.white, fontSize: fontSize.sm, fontWeight: fontWeight.semibold, textAlign: 'center' },
@@ -187,5 +188,5 @@ const styles = StyleSheet.create({
   },
   shutterInner: { width: 52, height: 52, borderRadius: borderRadius.full, backgroundColor: colors.white },
   disabled: { opacity: 0.38 },
-  error: { marginBottom: spacing.sm, color: '#FFB7C7', fontSize: fontSize.sm, textAlign: 'center' },
+  error: { marginBottom: spacing.sm, color: cameraPalette.error, fontSize: fontSize.sm, textAlign: 'center' },
 });

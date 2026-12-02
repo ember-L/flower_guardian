@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Icon } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows, duration, touchTarget } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, duration, touchTarget, alpha, palette } from '../constants/theme';
 import { getDiaries, getMyPlants, deleteDiary, Plant } from '../services/diaryService';
 import { deleteMyPlant } from '../services/plantService';
 
@@ -805,7 +805,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: borderRadius.md,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: alpha(palette.black, 0.5),
     justifyContent: 'center',
     alignItems: 'center',
   },

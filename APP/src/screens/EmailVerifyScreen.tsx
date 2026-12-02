@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
   },
   verifyButtonText: {
-    color: '#fff',
+    color: colors.white,
     fontSize: 17,
     fontWeight: '600',
   },

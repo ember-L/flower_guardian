@@ -5,6 +5,8 @@
 
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { severityColor, severityColors } from '../src/theme/domain';
+import { palette } from '../src/theme/palette';
 
 // 模拟NetInfo
 jest.mock('@react-native-community/netinfo', () => ({
@@ -144,18 +146,10 @@ describe('识别屏幕集成', () => {
 
 describe('严重程度颜色映射', () => {
   it('should return correct severity colors', () => {
-    const getSeverityColor = (severity: string): string => {
-      switch (severity) {
-        case 'high': return '#e94b52';
-        case 'medium': return '#f5a623';
-        case 'low': return '#7ed321';
-        default: return '#999';
-      }
-    };
-
-    expect(getSeverityColor('high')).toBe('#e94b52');
-    expect(getSeverityColor('medium')).toBe('#f5a623');
-    expect(getSeverityColor('low')).toBe('#7ed321');
-    expect(getSeverityColor('unknown')).toBe('#999');
+    // 色值统一由 src/theme/domain.ts 的 severityColor 提供，测试不再复制一份字面量
+    expect(severityColor('high')).toBe(severityColors.high);
+    expect(severityColor('medium')).toBe(severityColors.medium);
+    expect(severityColor('low')).toBe(severityColors.low);
+    expect(severityColor('unknown')).toBe(palette.inkFaint);
   });
 });

@@ -2,6 +2,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { LucideProps } from 'lucide-react-native';
+import { palette } from '../theme/palette';
 import {
   Leaf,
   Flower2,
@@ -234,7 +235,7 @@ interface IconProps {
   fill?: LucideProps['fill'];
 }
 
-export function Icon({ name, size = 24, color = '#000', fill }: IconProps) {
+export function Icon({ name, size = 24, color = palette.black, fill }: IconProps) {
   const iconSize = typeof size === 'number' ? size : Number.parseFloat(size) || 24;
   const IconComponent = iconMap[name];
 

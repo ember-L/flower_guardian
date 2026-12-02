@@ -7,6 +7,7 @@ import { Platform, NativeModules } from 'react-native';
 import axios from 'axios';
 import { API_BASE_URL } from './config';
 import { getToken } from './auth';
+import { notificationColors } from '../theme/domain';
 
 // 立即打印模块加载信息
 console.log('[NotificationService] 模块已加载');
@@ -99,14 +100,14 @@ class NotificationService {
               name: 'default',
               importance: Notifications.AndroidImportance.HIGH,
               vibrationPattern: [0, 250, 250, 250],
-              lightColor: '#FF6B6B',
+              lightColor: notificationColors.light,
             });
 
             await Notifications.setNotificationChannelAsync('reminders', {
               name: '浇水提醒',
               importance: Notifications.AndroidImportance.HIGH,
               vibrationPattern: [0, 250, 250, 250],
-              lightColor: '#FF6B6B',
+              lightColor: notificationColors.light,
             });
           } catch (error) {
             console.warn('[NotificationService] 创建通知渠道失败，通知可能无法正常弹出:', error);

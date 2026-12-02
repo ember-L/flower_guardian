@@ -1,7 +1,7 @@
 // 空花盆引导：分三步说明怎样让花盆出现在首页
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../constants/theme';
+import { colors, alpha, palette } from '../constants/theme';
 import { EmptyArt } from './PotArt';
 
 interface PotAddGuideProps {
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(20,16,14,0.34)',
+    backgroundColor: alpha(palette.shellInk, 0.34),
   },
   sheet: {
     backgroundColor: colors.surface,
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(244,68,102,0.10)',
+    backgroundColor: alpha(palette.brandPinkShadow, 0.1),
     marginRight: 12,
     marginTop: 1,
   },
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   ctaText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#ffffff',
+    color: colors.white,
   },
   secondary: {
     marginTop: 10,

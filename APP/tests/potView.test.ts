@@ -4,7 +4,7 @@ import test from "node:test";
 // @ts-ignore
 import assert from "node:assert/strict";
 // @ts-ignore
-import { potViewFromDevice, potViewsFromDevices } from "../src/utils/potView.ts";
+import { gardenSensorSummary, potViewFromDevice, potViewsFromDevices } from "../src/utils/potView.ts";
 
 const base = {
   code: "FG-ESP32-001", name: "小花1", plant_name: "", plant_style: null,
@@ -63,6 +63,32 @@ test("pot name comes from device.name, never repeats the plant name", () => {
   assert.equal(potViewFromDevice({ ...base, name: "", plant_name: "绿箩" } as any, 0).potName, "");
 });
 
+test("air readings outside the device thresholds are flagged", () => {
+  const device = {
+    ...base,
+    plant_name: "绿箩",
+    latest: { device_code: base.code, air_temp: 41.2, air_humidity: 96 },
+  };
+  const view = potViewFromDevice(device as any, 0);
+  assert.equal(view.airTemp, "41.2℃");
+  assert.equal(view.airTempAlert, true); // 41.2 > 35
+  assert.equal(view.airHumidity, "96%");
+  assert.equal(view.airHumidityAlert, true); // 96 > 90
+});
+
+test("air readings in range are formatted and not flagged", () => {
+  const device = {
+    ...base,
+    plant_name: "绿箩",
+    latest: { device_code: base.code, air_temp: 23.4, air_humidity: 58.6 },
+  };
+  const view = potViewFromDevice(device as any, 0);
+  assert.equal(view.airTemp, "23.4℃");
+  assert.equal(view.airHumidity, "59%");
+  assert.equal(view.airTempAlert, false);
+  assert.equal(view.airHumidityAlert, false);
+});
+
 test("readings outside the device thresholds are flagged", () => {
   const device = {
     ...base,
@@ -108,7 +134,30 @@ test("need_water alone is enough to flag moisture", () => {
 test("missing readings are never flagged (muted dash instead)", () => {
   const view = potViewFromDevice({ ...base, plant_name: "绿箩", latest: null } as any, 0);
   assert.equal(view.moisture, "--");
+  assert.equal(view.airTemp, "--");
+  assert.equal(view.airHumidity, "--");
   assert.equal(view.moistureAlert, false);
   assert.equal(view.soilTempAlert, false);
+  assert.equal(view.airTempAlert, false);
+  assert.equal(view.airHumidityAlert, false);
   assert.equal(view.lightAlert, false);
+});
+
+const gardenDevice = { code: 'FG-TEST', name: '小花', plant_name: '绿萝' };
+
+test('offline pots keep the last sensor reading, including a real zero', () => {
+  const view = potViewFromDevice({ ...gardenDevice, online: false, latest: { device_code: gardenDevice.code, light_lux: 0 } }, 0);
+  assert.equal(view.light, '0');
+  assert.equal(gardenSensorSummary(view), '最近一次读数');
+});
+
+test('no samples are not labeled as historical readings just because the device reported in', () => {
+  const view = potViewFromDevice({ ...gardenDevice, online: true, last_seen: new Date().toISOString() }, 0);
+  assert.equal(gardenSensorSummary(view), '暂无传感器读数');
+  assert.equal(gardenSensorSummary(undefined), '暂无传感器读数');
+});
+
+test('online pots with samples show the latest sensor reading', () => {
+  const view = potViewFromDevice({ ...gardenDevice, online: true, latest: { device_code: gardenDevice.code, soil_moisture: 47 } }, 0);
+  assert.equal(gardenSensorSummary(view), '最新读数');
 });

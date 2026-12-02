@@ -10,7 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { Icons } from './Icon';
-import { colors, spacing, borderRadius } from '../constants/theme';
+import { colors, spacing, borderRadius, alpha, palette } from '../constants/theme';
 import { safeText } from '../utils/resilience';
 
 interface PlantCardProps {
@@ -117,7 +117,7 @@ export function PlantCard({ visible, plant, onClose, onAddToGarden }: PlantCardP
               activeOpacity={0.7}
             >
               <View style={styles.addButtonContent}>
-                <Icons.Check size={20} color="#fff" />
+                <Icons.Check size={20} color={colors.white} />
                 <Text style={styles.addButtonText}>加入我的花园</Text>
               </View>
             </TouchableOpacity>
@@ -131,7 +131,7 @@ export function PlantCard({ visible, plant, onClose, onAddToGarden }: PlantCardP
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: alpha(palette.black, 0.5),
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,

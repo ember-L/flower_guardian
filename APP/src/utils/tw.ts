@@ -2,27 +2,9 @@
 // 将 className 字符串转换为 StyleSheet 样式
 
 import { StyleSheet } from 'react-native';
+import { colors, palette } from '../theme/tokens';
 
-// 颜色映射
-const colors = {
-  primary: '#f46',
-  primaryLight: '#ff6b88',
-  primaryDark: '#e6335c',
-  secondary: '#52c41a',
-  accent: '#faad14',
-  background: '#fafafa',
-  surface: '#ffffff',
-  text: '#333333',
-  'text-secondary': '#666666',
-  'text-tertiary': '#999999',
-  border: '#eeeeee',
-  error: '#ff4d4f',
-  success: '#52c41a',
-  warning: '#faad14',
-  info: '#007aff',
-  white: '#ffffff',
-  black: '#000000',
-};
+// 颜色映射（复用主题 Token，避免重复维护色值）
 
 // 解析 className 并返回样式对象
 export function tw(...classNames: string[]) {
@@ -282,9 +264,9 @@ export function tw(...classNames: string[]) {
       if (cls.startsWith('shadow-')) {
         const shadowSize = cls.replace('shadow-', '');
         if (shadowSize === 'sm') {
-          styles.push({ shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 12, elevation: 1 });
+          styles.push({ shadowColor: palette.black, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 12, elevation: 1 });
         } else if (shadowSize === 'md') {
-          styles.push({ shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 16, elevation: 3 });
+          styles.push({ shadowColor: palette.black, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 16, elevation: 3 });
         } else if (shadowSize === 'lg' || shadowSize === 'card-pink') {
           styles.push({ shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 });
         }

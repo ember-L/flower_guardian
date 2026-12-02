@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, Image, Platform, StyleSheet } from 'react-native';
 import { colors } from '../constants/theme';
+import { palette } from '../theme/tokens';
 
 const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
 const useNativeDriver = Platform.OS !== 'web';
@@ -83,7 +84,7 @@ const styles = StyleSheet.create({
     marginTop: 74,
     maxWidth: '90%',
     textAlign: 'center',
-    color: '#203A28',
+    color: palette.launchInk,
     fontSize: 28,
     fontWeight: '700',
     letterSpacing: 2,

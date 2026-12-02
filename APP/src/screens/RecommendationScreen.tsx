@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, alpha, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getRecommendations, PlantRecommendation, RecommendRequest } from '../services/recommendService';
 import { addToMyGarden } from '../services/plantService';
@@ -148,14 +148,14 @@ export function RecommendationScreen({ onGoBack }: RecommendationScreenProps) {
                       activeOpacity={0.8}
                     >
                       <View style={[styles.optionIcon, selectedOption === index && styles.optionIconSelected]}>
-                        <OptionIcon size={20} color={selectedOption === index ? '#fff' : colors.primary} />
+                        <OptionIcon size={20} color={selectedOption === index ? colors.white : colors.primary} />
                       </View>
                       <Text style={[
                         styles.optionText,
                         selectedOption === index && styles.optionTextSelected
                       ]}>{option.label}</Text>
                       {selectedOption === index && (
-                        <Icons.Check size={20} color="#fff" />
+                        <Icons.Check size={20} color={colors.white} />
                       )}
                     </TouchableOpacity>
                   );
@@ -174,13 +174,13 @@ export function RecommendationScreen({ onGoBack }: RecommendationScreenProps) {
               activeOpacity={0.8}
             >
               {loading ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={colors.white} />
               ) : (
                 <>
                   <Text style={styles.continueButtonText}>
                     {currentQuestion < questions.length - 1 ? '下一题' : '查看结果'}
                   </Text>
-                  <Icons.ArrowRight size={20} color="#fff" />
+                  <Icons.ArrowRight size={20} color={colors.white} />
                 </>
               )}
             </TouchableOpacity>
@@ -234,7 +234,7 @@ export function RecommendationScreen({ onGoBack }: RecommendationScreenProps) {
                     activeOpacity={0.8}
                     onPress={() => handleAddToGarden(plant)}
                   >
-                    <Icons.Plus size={18} color="#fff" />
+                    <Icons.Plus size={18} color={colors.white} />
                     <Text style={styles.addButtonText}>添加到花园</Text>
                   </TouchableOpacity>
                 </View>
@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 20,
     padding: spacing.lg,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -375,10 +375,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   optionIconSelected: {
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: alpha(palette.white, 0.3),
   },
   optionText: { fontSize: 16, fontWeight: '500', color: colors.text, flex: 1 },
-  optionTextSelected: { color: '#fff' },
+  optionTextSelected: { color: colors.white },
 
   // 继续按钮
   continueButton: {
@@ -397,7 +397,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   continueButtonDisabled: { backgroundColor: colors.border, shadowOpacity: 0 },
-  continueButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  continueButtonText: { color: colors.white, fontSize: 16, fontWeight: '600' },
 
   // 结果
   resultHeader: { alignItems: 'center', marginBottom: spacing.xl },
@@ -424,7 +424,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: spacing.md,
     marginBottom: spacing.md,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: spacing.md,
   },
-  addButtonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  addButtonText: { color: colors.white, fontSize: 14, fontWeight: '600' },
 
   // 空结果
   emptyResult: {

@@ -299,6 +299,41 @@ Content-Type: application/json
 
 ---
 
+## 9.1 配网扫描接口 `/api/scan`（v0.6.0 起）
+
+配网页面里的「扫描」按钮由**花盆自己扫**附近 WiFi，而不是手机扫：手机此刻连着花盆热点，
+扫到的是周围所有网络（含 ESP32-S3 连不上的 5GHz），而设备扫到的正是它能连的那一份。
+另外 iOS 13 起无法枚举周边 SSID（`NEHotspotHelper` 需苹果特批），手机侧方案在 iOS 上不可行。
+
+扫描要 2-4 秒，同步扫会阻塞 `WebServer` 回调，因此拆成两步：
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/scan` | 起一次异步扫描，立刻返回 `{"ok":true,"scanning":true}`；已在扫则直接返回同样的体 |
+| GET | `/api/scan` | 未扫完回 `{"ok":true,"scanning":true}`；扫完回网络列表 |
+
+扫完的响应：
+
+```json
+{
+  "ok": true,
+  "scanning": false,
+  "networks": [{ "ssid": "Home-2.4G", "rssi": -48, "secure": true, "channel": 6 }],
+  "count": 1
+}
+```
+
+- 跳过空 SSID（隐藏网络，手机端也选不了），最多返回 20 条（`kScanMaxNetworks`）。
+- 12 秒未扫完（`kScanTimeoutMs`）回 `504 {"ok":false,"error":"scan timeout"}`；从未起扫就 GET 回 `409`。
+- 返回后立即 `WiFi.scanDelete()` 释放扫描结果内存。
+- `WiFi.scanNetworks()` 内部会 `WiFi.enableSTA(true)`，AP+STA 并存，**花盆热点不会断**，App 连接不受影响。
+- 端点只在配网模式（SoftAP）下注册，与 `/api/ping`、`/api/provision` 同一套 CORS 头。
+
+App 侧：`APP/src/utils/wifiScan.ts` 负责解析与去重排序，`APP/src/components/WifiScanModal.tsx` 负责
+700ms 轮询与 15 秒总超时，选中的 SSID 回填到 `PotSetupScreen.tsx` 的「WiFi 名称」输入框。
+
+---
+
 ## 10. LED 状态编码
 
 板载 LED 在 **GPIO48**。远处一眼看状态：

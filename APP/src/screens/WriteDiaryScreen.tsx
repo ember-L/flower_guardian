@@ -7,7 +7,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows, fontSize, fontWeight } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, alpha, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { createDiary, getMyPlants, uploadDiaryImages, Plant } from '../services/diaryService';
 
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: alpha(palette.white, 0.2),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -546,7 +546,7 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs,
   },
   plantChipIconActive: {
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: alpha(palette.white, 0.25),
   },
   plantChipText: {
     fontSize: fontSize.sm,
@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: alpha(palette.black, 0.6),
     alignItems: 'center',
     justifyContent: 'center',
   },

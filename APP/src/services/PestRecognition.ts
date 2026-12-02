@@ -1,5 +1,6 @@
 // 病虫害识别服务（边缘端+服务器端）
 import NetInfo from '@react-native-community/netinfo';
+import { severityColor } from '../theme/domain';
 import { API_BASE_URL } from './config';
 
 // API基础URL
@@ -167,12 +168,7 @@ class PestRecognitionService {
 
   // 获取严重程度颜色
   getSeverityColor(severity: string): string {
-    switch (severity) {
-      case 'high': return '#e94b52';
-      case 'medium': return '#f5a623';
-      case 'low': return '#7ed321';
-      default: return '#999';
-    }
+    return severityColor(severity);
   }
 }
 

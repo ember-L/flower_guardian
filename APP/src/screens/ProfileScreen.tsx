@@ -102,7 +102,7 @@ export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn:
                     {displayUser?.avatar && typeof displayUser.avatar === 'string' && displayUser.avatar.trim().length > 0 ? (
                       <Image source={{ uri: displayUser.avatar }} style={styles.avatarImage} />
                     ) : (
-                      <Icons.User size={40} color="#fff" />
+                      <Icons.User size={40} color={colors.white} />
                     )}
                   </View>
                   <View style={styles.avatarBadge}>
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   userName: { fontSize: 22, fontWeight: 'bold', color: colors.text },
   levelBadge: { backgroundColor: colors.warning, paddingHorizontal: spacing.md, paddingVertical: 4, borderRadius: 12, alignItems: 'center', marginTop: spacing.sm },
-  levelText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  levelText: { color: colors.white, fontSize: 12, fontWeight: '600' },
   plantCount: { fontSize: 14, color: colors['text-tertiary'], marginTop: spacing.xs },
   statsCard: { flexDirection: 'row', marginHorizontal: spacing.lg, marginTop: -spacing.lg, backgroundColor: colors.surface, borderRadius: 16, padding: spacing.md, shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 },
   statItem: { flex: 1, alignItems: 'center' },
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   statNumber: { fontSize: 20, fontWeight: 'bold', color: colors.text },
   statLabel: { fontSize: 12, color: colors['text-tertiary'], marginTop: 2 },
   statDivider: { width: 1, backgroundColor: colors.border },
-  menuSection: { marginTop: spacing.xl, marginHorizontal: spacing.lg, backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 12, elevation: 1 },
+  menuSection: { marginTop: spacing.xl, marginHorizontal: spacing.lg, backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden', shadowColor: colors.black, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 12, elevation: 1 },
   menuSectionTitle: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, color: colors.warning, fontSize: 14, fontWeight: '500' },
   menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   menuItemBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },

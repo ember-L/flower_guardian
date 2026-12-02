@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PhotoCaptureModal } from '../components/PhotoCaptureModal';
 import { Icons } from '../components/Icon';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
-import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget, palette } from '../constants/theme';
+import { diagnosisColor } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { pestRecognitionService, DiagnosisResult } from '../services/pestRecognitionService';
 import { createDiagnosis } from '../services/diagnosisService';
@@ -114,14 +115,7 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
       const bboxes: BboxItem[] = [];
       const tagMap: Record<string, { count: number; color: string }> = {};
 
-      const getTypeColor = (type?: string) => {
-        switch (type) {
-          case 'disease': return '#faad14';
-          case 'insect': return '#ff4d4f';
-          case 'plant': return '#52c41a';
-          default: return '#52c41a';
-        }
-      };
+      const getTypeColor = (type?: string): string => diagnosisColor(type);
 
       // 植物检测框
       if (diagnosisResult.plant) {
@@ -632,14 +626,14 @@ const styles = StyleSheet.create({
     color: colors.white + '85',
   },
 
-  promptOverlay: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: '#0008' },
+  promptOverlay: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: palette.scrimShorthand },
   promptCard: {
     width: '100%', maxWidth: 340, alignSelf: 'center', padding: spacing.md,
     borderRadius: borderRadius.xl, backgroundColor: colors.surface,
   },
   promptTitle: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text, marginBottom: spacing.sm },
   promptAction: { minHeight: touchTarget.minimum, justifyContent: 'center', alignItems: 'center', padding: spacing.sm },
-  promptContinue: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: '#B9284D' },
+  promptContinue: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: palette.rose },
   promptText: { fontSize: fontSize.md, color: colors.text },
 
   // 技巧卡片

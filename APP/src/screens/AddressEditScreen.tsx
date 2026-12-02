@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { createAddress, updateAddress, getAddresses, Address } from '../services/addressService';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, alpha, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
 
@@ -99,7 +99,7 @@ export function AddressEditScreen({ onGoBack, addressId }: AddressEditScreenProp
       <View style={styles.headerGradient}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={onGoBack}>
-            <Icons.ArrowLeft size={24} color="#fff" />
+            <Icons.ArrowLeft size={24} color={colors.white} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{isEdit ? '编辑地址' : '新增地址'}</Text>
           <View style={styles.placeholder} />
@@ -177,7 +177,7 @@ export function AddressEditScreen({ onGoBack, addressId }: AddressEditScreenProp
 
         <TouchableOpacity style={styles.checkboxRow} onPress={() => setIsDefault(!isDefault)}>
           <View style={[styles.checkbox, isDefault && styles.checkboxChecked]}>
-            {isDefault && <Icons.Check size={14} color="#fff" />}
+            {isDefault && <Icons.Check size={14} color={colors.white} />}
           </View>
           <Text style={styles.checkboxLabel}>设为默认地址</Text>
         </TouchableOpacity>
@@ -202,10 +202,10 @@ const styles = StyleSheet.create({
     padding: spacing.lg, paddingTop: spacing.xl * 1.5, paddingBottom: spacing.lg,
   },
   backBtn: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)',
+    width: 36, height: 36, borderRadius: 18, backgroundColor: alpha(palette.white, 0.2),
     justifyContent: 'center', alignItems: 'center',
   },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#fff', flex: 1, textAlign: 'center' },
+  headerTitle: { fontSize: 24, fontWeight: 'bold', color: colors.white, flex: 1, textAlign: 'center' },
   placeholder: { width: 36 },
   form: { flex: 1, padding: spacing.md },
   inputGroup: { marginBottom: spacing.md },

@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { getMyOrders, Order } from '../services/storeService';
-import { colors, spacing, shadows } from '../constants/theme';
+import { colors, spacing, shadows, alpha, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
 
@@ -111,7 +111,7 @@ export function OrdersScreen({ onNavigate, onGoBack, isLoggedIn, onRequireLogin 
       <View style={styles.headerGradient}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={onGoBack}>
-            <Icons.ArrowLeft size={24} color="#fff" />
+            <Icons.ArrowLeft size={24} color={colors.white} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>我的订单</Text>
           <View style={styles.placeholder} />
@@ -146,11 +146,11 @@ const styles = StyleSheet.create({
     padding: spacing.lg, paddingTop: spacing.xl * 1.5, paddingBottom: spacing.lg,
   },
   backBtn: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)',
+    width: 36, height: 36, borderRadius: 18, backgroundColor: alpha(palette.white, 0.2),
     justifyContent: 'center', alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 24, fontWeight: 'bold', color: '#fff', flex: 1, textAlign: 'center',
+    fontSize: 24, fontWeight: 'bold', color: colors.white, flex: 1, textAlign: 'center',
   },
   placeholder: { width: 36 },
   listContent: {

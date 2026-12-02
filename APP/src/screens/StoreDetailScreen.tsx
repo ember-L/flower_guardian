@@ -129,7 +129,7 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
       <SafeAreaView style={styles.container}>
         <View style={styles.topBar}>
           <TouchableOpacity style={styles.backBtn} onPress={onGoBack} accessibilityRole="button" accessibilityLabel="返回">
-            <Icons.ArrowLeft size={24} color="#333" />
+            <Icons.ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={styles.topBarTitle}>商品详情</Text>
           <View style={styles.topBarSpacer} />
@@ -152,7 +152,7 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
       <SafeAreaView style={styles.container}>
         <View style={styles.topBar}>
           <TouchableOpacity style={styles.backBtn} onPress={onGoBack} accessibilityRole="button" accessibilityLabel="返回">
-            <Icons.ArrowLeft size={24} color="#333" />
+            <Icons.ArrowLeft size={24} color={colors.text} />
           </TouchableOpacity>
           <Text style={styles.topBarTitle}>商品详情</Text>
           <View style={styles.topBarSpacer} />
@@ -162,7 +162,7 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
           <Text style={styles.stateTitle}>没能打开这件商品</Text>
           <Text style={styles.stateHint}>{loadError}</Text>
           <TouchableOpacity style={styles.stateBtn} onPress={loadProduct} accessibilityRole="button">
-            <Icons.RefreshCw size={16} color="#fff" />
+            <Icons.RefreshCw size={16} color={colors.white} />
             <Text style={styles.stateBtnText}>重新加载</Text>
           </TouchableOpacity>
         </View>
@@ -186,7 +186,7 @@ export function StoreDetailScreen({ onGoBack, productId, isLoggedIn, onRequireLo
     <SafeAreaView style={styles.container}>
       <View style={styles.topBar}>
         <TouchableOpacity style={styles.backBtn} onPress={onGoBack} accessibilityRole="button" accessibilityLabel="返回">
-          <Icons.ArrowLeft size={24} color="#333" />
+          <Icons.ArrowLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.topBarTitle} numberOfLines={1}>商品详情</Text>
         <View style={styles.topBarSpacer} />
@@ -737,7 +737,7 @@ const styles = StyleSheet.create({
     height: 40,
   },
   stateBtnText: {
-    color: '#fff',
+    color: colors.white,
     fontSize: 14,
     fontWeight: '600',
   },

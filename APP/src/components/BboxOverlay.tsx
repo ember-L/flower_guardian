@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Image, Dimensions, ImageSourcePropType, ImageLoadEvent, LayoutChangeEvent } from 'react-native';
 import { colors } from '../constants/theme';
+import { diagnosisColor } from '../theme/domain';
 
 export interface BboxItem {
   name: string;
@@ -17,14 +18,7 @@ interface BboxOverlayProps {
   containerWidth?: number;
 }
 
-const getTypeColor = (type?: string): string => {
-  switch (type) {
-    case 'disease': return '#faad14';
-    case 'insect': return '#ff4d4f';
-    case 'plant': return '#52c41a';
-    default: return '#52c41a';
-  }
-};
+const getTypeColor = (type?: string): string => diagnosisColor(type);
 
 interface DisplayBbox {
   name: string;

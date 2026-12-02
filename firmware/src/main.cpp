@@ -671,7 +671,7 @@ void setup() {
   Serial.printf("芯片型号 : %s\n", ESP.getChipModel());
   Serial.printf("Flash    : %.0f MB\n", ESP.getFlashChipSize() / 1048576.0);
   Serial.printf("PSRAM    : %.0f MB\n", ESP.getPsramSize() / 1048576.0);
-  Serial.printf("CPU 频率 : %u MHz\n", ESP.getCpuFreqMHz());
+  Serial.printf("CPU 频率 : %lu MHz\n", (unsigned long)ESP.getCpuFreqMHz());
   Serial.printf("设备编号: %s (%s)\n", deviceCode().c_str(), deviceCodeIsProvisioned() ? "NVS" : "编译期默认");
 
   // ---- 配网配置：NVS 优先，没有则用 wifi_config.h 的编译期默认值 ----

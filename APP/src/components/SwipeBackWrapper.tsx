@@ -7,6 +7,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useReducedMotion } from '../utils/resilience';
+import { colors } from '../constants/theme';
 
 interface SwipeBackWrapperProps {
   children: React.ReactNode;
@@ -180,7 +181,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#000',
+    backgroundColor: colors.black,
     pointerEvents: 'none',
     zIndex: 1,
   },
