@@ -7,11 +7,13 @@ from datetime import datetime, timedelta
 from calendar import monthrange
 import os
 import uuid
+from pathlib import Path
 
 from app.core.database import get_db
 from app.core.security import get_current_user, get_current_user_optional
 from app.models.user import User
 from app.models.plant import Plant, UserPlant, CareRecord, GrowthRecord, HealthRecord, PlantPhoto
+from app.models.device import Device
 from app.models.reminder import Reminder
 from app.schemas.plant import (
     PlantResponse, UserPlantCreate, UserPlantResponse, PlantListResponse,
@@ -22,6 +24,10 @@ from app.schemas.plant import (
 )
 
 router = APIRouter(prefix="/api/plants", tags=["plants"])
+
+# 与 app.schemas.device.PlantStyle 保持一致；UserPlantUpdate.plant_style 是裸 str，
+# 这里做一次白名单校验，避免把任意字符串写进设备表
+PLANT_STYLE_KINDS = {"fig", "pothos", "snake", "succulent", "flower", "fern"}
 
 # 植物图片 URL 映射（使用验证可访问的不同 Unsplash 图片）
 PLANT_IMAGE_URLS = {
@@ -439,6 +445,24 @@ def update_user_plant(
         raise HTTPException(status_code=404, detail="Plant not found")
 
     update_data = plant_update.model_dump(exclude_unset=True)
+
+    # plant_style 不是 UserPlant 的列，它存在设备表上（花盆外观跟着硬件走），
+    # 所以单独摘出来同步给 device，其余字段照旧 setattr。
+    plant_style = update_data.pop("plant_style", None)
+    if plant_style is not None:
+        if plant_style not in PLANT_STYLE_KINDS:
+            raise HTTPException(status_code=400, detail="花盆样式不支持")
+        if not user_plant.device_code:
+            raise HTTPException(status_code=400, detail="这株植物还没有绑定花盆设备")
+        device = db.query(Device).filter(Device.code == user_plant.device_code).first()
+        if not device:
+            raise HTTPException(status_code=404, detail="设备不存在")
+        device.plant_style = plant_style
+
+    # image_url 传空串表示「清掉照片」，落库用 NULL 更干净
+    if update_data.get("image_url") == "":
+        update_data["image_url"] = None
+
     for key, value in update_data.items():
         setattr(user_plant, key, value)
 
@@ -651,6 +675,55 @@ async def upload_plant_photo(
     db.refresh(photo)
 
     return {"id": photo.id, "photo_url": photo.photo_url}
+
+
+# ── 花盆封面图 ─────────────────────────────────────────────────────────────
+# 老 /photo 接口把文件写在 backend/uploads 下，但后端只挂载了 /static，
+# 返回的 /uploads/... 在浏览器里必然 404。封面图必须落到已挂载的目录，
+# 所以单独给一条接口：只负责存文件并回传 URL，不写数据库。这样编辑面板
+# 里换了图又取消时不会留下半截状态，写库统一交给 PUT /my/{id} 或
+# POST /api/devices/{code}/pot。
+
+# 相对本文件定位 backend/static/pots，不依赖 uvicorn 的启动目录
+POT_COVER_DIR = Path(__file__).resolve().parents[3] / "static" / "pots"
+POT_COVER_MAX_BYTES = 5 * 1024 * 1024
+POT_COVER_EXTS = {"jpg", "jpeg", "png", "webp", "heic"}
+
+
+@router.post("/my/{user_plant_id}/cover")
+async def upload_pot_cover(
+    user_plant_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """上传花盆封面图，返回可直接访问的 /static/pots/xxx。
+
+    App 拿到 photo_url 后，保存时随 PUT /my/{id} 或 setupPot 一起写进
+    UserPlant.image_url；这里不落库，取消编辑不会留下数据库改动。
+    """
+    plant = db.query(UserPlant).filter(
+        UserPlant.id == user_plant_id,
+        UserPlant.user_id == current_user.id,
+    ).first()
+    if not plant:
+        raise HTTPException(status_code=404, detail="植物不存在")
+
+    raw_name = file.filename or ""
+    ext = raw_name.rsplit(".", 1)[-1].lower() if "." in raw_name else ""
+    if ext not in POT_COVER_EXTS:
+        raise HTTPException(status_code=400, detail="只支持 jpg / png / webp / heic 图片")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="图片内容为空")
+    if len(content) > POT_COVER_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="图片不能超过 5MB")
+
+    POT_COVER_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}.{ext}"
+    (POT_COVER_DIR / filename).write_bytes(content)
+    return {"photo_url": f"/static/pots/{filename}"}
 
 
 @router.get("/my/{user_plant_id}/photos")

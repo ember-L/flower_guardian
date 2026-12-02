@@ -8,7 +8,11 @@ export type PotTone = "ok" | "warn" | "off";
 export interface PotView {
   key: string;
   kind: PlantStyle | "empty";
+  // 植物名（device.plant_name），卡片大标题
   plantName: string;
+  // 花盆名（device.name，用户在配网/编辑里起的名字），卡片副标题
+  potName: string;
+  // 兼容旧字段：首页顶部的切换胶囊用它，取值等同花盆名
   nickname: string;
   room: string;
   status: string;
@@ -16,12 +20,26 @@ export interface PotView {
   moisture: string;
   soilTemp: string;
   light: string;
+  // 三个读数是否越界（阈值来自后端 DeviceResponse.thresholds）
+  moistureAlert: boolean;
+  soilTempAlert: boolean;
+  lightAlert: boolean;
   updated: string;
   online: boolean;
 }
 
 // deviceService 的 Device 由另一处任务补 plant_style；这里先按扩展类型读取，避免越界改服务层
 type DeviceWithStyle = Device & { plant_style?: string | null };
+
+// 阈值兜底：与后端 Device 列默认值保持一致，老固件/老接口没带 thresholds 时仍能判红
+export const DEFAULT_THRESHOLDS = {
+  moistureMin: 35,
+  moistureMax: 70,
+  tempMin: 12,
+  tempMax: 30,
+  luxMin: 500,
+  luxMax: 30000,
+};
 
 function fmtPercent(value?: number | null): string {
   if (value === null || value === undefined) return "--";
@@ -64,6 +82,12 @@ export function potViewsFromDevices(devices: Device[]): PotView[] {
     .filter((view) => view.kind !== "empty");
 }
 
+// 光照只在白天（06:00–20:00）判下限，夜间低于下限不算越界——口径与后端 _evaluate 一致
+function isDaylight(now: Date): boolean {
+  const hour = now.getHours();
+  return hour >= 6 && hour < 20;
+}
+
 export function potViewFromDevice(device: Device, index: number): PotView {
   const name = (device.plant_name ?? "").trim();
   const style = normalizeStyle((device as DeviceWithStyle).plant_style);
@@ -72,6 +96,8 @@ export function potViewFromDevice(device: Device, index: number): PotView {
     ? (style ?? kindFor(name || device.name, index))
     : "empty";
   const plantName = hasPlant ? name || STYLE_LABELS[style as PlantStyle] : "空花盆";
+  // device.name 是用户在配网/编辑里给花盆起的名字（后端 save_pot 写 Device.name）
+  const potName = (device.name ?? "").trim();
 
   const reading = device.latest ?? null;
   const seen = parseServerTime(device.last_seen);
@@ -80,17 +106,41 @@ export function potViewFromDevice(device: Device, index: number): PotView {
   const online = typeof device.online === "boolean" ? device.online : minutes !== null && minutes < 5;
   const tone: PotTone = device.need_water ? "warn" : online ? "ok" : "off";
 
+  // 越界判定：与后端告警同一套阈值（device.thresholds 优先，老接口回落到默认值）
+  const limits = { ...DEFAULT_THRESHOLDS, ...(device.thresholds ?? {}) };
+  const moisture = reading?.soil_moisture;
+  const soilTemp = reading?.soil_temp;
+  const lux = reading?.light_lux;
+  // 缺水（后端 need_water，阈值 30%）也标红，避免“状态该浇水了、数字却是黑色”
+  const moistureAlert =
+    device.need_water === true ||
+    (moisture !== null && moisture !== undefined
+      ? moisture < limits.moistureMin || moisture > limits.moistureMax
+      : false);
+  const soilTempAlert =
+    soilTemp !== null && soilTemp !== undefined
+      ? soilTemp < limits.tempMin || soilTemp > limits.tempMax
+      : false;
+  const lightAlert =
+    lux !== null && lux !== undefined
+      ? lux > limits.luxMax || (isDaylight(new Date()) && lux < limits.luxMin)
+      : false;
+
   return {
     key: device.code,
     kind,
     plantName,
-    nickname: hasPlant ? plantName : "等待种下第一株植物",
+    potName,
+    nickname: hasPlant ? potName : "等待种下第一株植物",
     room: (device.location || "未设置位置").trim(),
     status: hasPlant ? (device.need_water ? "该浇水了" : online ? "状态良好" : "设备离线") : "暂无植物",
     tone,
-    moisture: fmtPercent(reading?.soil_moisture),
-    soilTemp: fmtTemp(reading?.soil_temp),
-    light: fmtLux(reading?.light_lux),
+    moisture: fmtPercent(moisture),
+    soilTemp: fmtTemp(soilTemp),
+    light: fmtLux(lux),
+    moistureAlert,
+    soilTempAlert,
+    lightAlert,
     updated: fmtAgo(minutes),
     online,
   };

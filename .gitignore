@@ -4,7 +4,8 @@ docs/diagrams/
 .gradle-home/
 .avd/
 APP/.shots
-APP/tests
+APP/tests/*
+!APP/tests/photoFormData.test.ts
 backend/admin_ui
 .codegraph
 # ===============================
@@ -41,6 +42,9 @@ frontend/android/.gradle/
 frontend/android/local.properties
 # backend/static
 backend/uploads
+# 花盆封面图是用户上传内容，不入库；保留目录占位文件
+backend/static/pots/*
+!backend/static/pots/.gitkeep
 # ===============================
 # Backend (Python)
 # ===============================

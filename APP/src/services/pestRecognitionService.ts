@@ -1,4 +1,6 @@
 // 病害识别服务 - 在线/离线混合模式
+import { Platform } from 'react-native';
+import { buildPhotoFormData } from '../utils/media';
 import { isNetworkConnected } from '../utils/networkMonitor';
 import { getToken } from './auth';
 import { API_BASE_URL } from './config';
@@ -174,12 +176,8 @@ const uploadAndRecognizeOnline = async (imageUri: string): Promise<DiagnosisResu
     console.warn('[PestRecognition] 图片压缩失败，使用原图:', error);
   }
 
-  const formData = new FormData();
-  formData.append('file', {
-    uri: manipulatedUri,
-    type: 'image/jpeg',
-    name: 'photo.jpg',
-  } as any);
+  const web = Platform.OS === 'web';
+  const formData = await buildPhotoFormData(manipulatedUri, 'photo.jpg', web);
 
   const authHeaders = await getAuthHeaders();
 
@@ -187,7 +185,7 @@ const uploadAndRecognizeOnline = async (imageUri: string): Promise<DiagnosisResu
     method: 'POST',
     body: formData,
     headers: {
-      'Content-Type': 'multipart/form-data',
+      ...(!web && { 'Content-Type': 'multipart/form-data' }),
       ...authHeaders,
     },
   });

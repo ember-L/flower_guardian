@@ -30,6 +30,21 @@ export interface SensorReading {
   created_at?: string | null;
 }
 
+// 阈值口径（与后台告警同一套），首页卡片据此把越界读数标红
+export interface DeviceThresholds {
+  moistureMin?: number;
+  moistureMax?: number;
+  tempMin?: number;
+  tempMax?: number;
+  airTempMin?: number;
+  airTempMax?: number;
+  airHumidityMin?: number;
+  airHumidityMax?: number;
+  luxMin?: number;
+  luxMax?: number;
+  alarm?: boolean;
+}
+
 // 设备（花盆），对应后端 DeviceResponse
 export interface Device {
   code: string;
@@ -45,6 +60,7 @@ export interface Device {
   plant_style?: PlantStyle | null;
   online?: boolean;
   has_plant?: boolean;
+  thresholds?: DeviceThresholds | null;
 }
 
 // 获取当前账号下的所有花盆

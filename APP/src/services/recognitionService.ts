@@ -1,4 +1,6 @@
 // 花卉识别服务
+import { Platform } from 'react-native';
+import { buildPhotoFormData } from '../utils/media';
 import * as ImagePicker from 'expo-image-picker';
 import axios from 'axios';
 import { API_BASE_URL } from './config';
@@ -79,9 +81,9 @@ export const takePhoto = async (): Promise<{ assets?: { uri: string }[]; cancele
 
 // 相册选择
 export const selectFromGallery = async (): Promise<{ assets?: { uri: string }[]; canceled?: boolean }> => {
-  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (status !== 'granted') {
-    throw new Error('Gallery permission not granted');
+  if (Platform.OS !== 'web') {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') throw new Error('Gallery permission not granted');
   }
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
@@ -94,13 +96,8 @@ export const selectFromGallery = async (): Promise<{ assets?: { uri: string }[];
 // 调用后端API进行植物识别 - 使用 /api/diagnosis/full 获取完整结果（包含 bboxes）
 export const recognizePlant = async (imageUri: string): Promise<RecognitionResult> => {
   try {
-    // 将URI转换为FormData
-    const formData = new FormData();
-    formData.append('file', {
-      uri: imageUri,
-      type: 'image/jpeg',
-      name: 'plant.jpg',
-    } as any);
+    const web = Platform.OS === 'web';
+    const formData = await buildPhotoFormData(imageUri, 'plant.jpg', web);
 
     const authHeaders = await getAuthHeaders();
 
@@ -109,7 +106,7 @@ export const recognizePlant = async (imageUri: string): Promise<RecognitionResul
       formData,
       {
         headers: {
-          'Content-Type': 'multipart/form-data',
+          ...(!web && { 'Content-Type': 'multipart/form-data' }),
           ...authHeaders,
         },
         timeout: 30000, // 30秒超时

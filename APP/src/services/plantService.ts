@@ -170,6 +170,8 @@ export interface UpdateUserPlant {
   image_url?: string;
   location?: string;
   notes?: string;
+  // 花盆外观样式其实存在设备表上，后端 PUT /api/plants/my/{id} 会转写 device.plant_style
+  plant_style?: string;
 }
 
 // 获取单个用户植物
@@ -295,6 +297,18 @@ export const uploadPlantPhoto = async (plantId: number, file: any, photoType: st
   formData.append('file', file);
   const response = await api.post(`/api/plants/my/${plantId}/photo?photo_type=${photoType}`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+
+// 上传花盆封面图：后端存到已挂载的 /static/pots 下并回传可访问 URL
+// 只处理文件，不写数据库；保存时随 updateUserPlant / setupPot 一起写 image_url
+export const uploadPotCover = async (plantId: number, file: any): Promise<{ photo_url: string }> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await api.post(`/api/plants/my/${plantId}/cover`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 30000,
   });
   return response.data;
 };

@@ -50,6 +50,7 @@ export const DEMO_POTS: PotView[] = [
     key: 'demo-fig',
     kind: 'fig',
     plantName: '琴叶榕',
+    potName: '陶土大盆',
     nickname: '小琴',
     room: '客厅',
     status: '状态良好',
@@ -57,6 +58,9 @@ export const DEMO_POTS: PotView[] = [
     moisture: '42%',
     soilTemp: '22.4℃',
     light: '8.2k',
+    moistureAlert: false,
+    soilTempAlert: false,
+    lightAlert: false,
     updated: '演示数据',
     online: false,
   },
@@ -64,6 +68,7 @@ export const DEMO_POTS: PotView[] = [
     key: 'demo-pothos',
     kind: 'pothos',
     plantName: '绿萝',
+    potName: '白瓷吊盆',
     nickname: '大叶',
     room: '南阳台',
     status: '该浇水了',
@@ -71,6 +76,9 @@ export const DEMO_POTS: PotView[] = [
     moisture: '28%',
     soilTemp: '24.1℃',
     light: '21.6k',
+    moistureAlert: true,
+    soilTempAlert: false,
+    lightAlert: false,
     updated: '演示数据',
     online: false,
   },
@@ -78,6 +86,7 @@ export const DEMO_POTS: PotView[] = [
     key: 'demo-snake',
     kind: 'snake',
     plantName: '虎尾兰',
+    potName: '灰陶直筒盆',
     nickname: '阿虎',
     room: '北卧室',
     status: '状态良好',
@@ -85,6 +94,9 @@ export const DEMO_POTS: PotView[] = [
     moisture: '55%',
     soilTemp: '20.8℃',
     light: '3.4k',
+    moistureAlert: false,
+    soilTempAlert: false,
+    lightAlert: false,
     updated: '演示数据',
     online: false,
   },
@@ -92,6 +104,7 @@ export const DEMO_POTS: PotView[] = [
     key: 'demo-succulent',
     kind: 'succulent',
     plantName: '多肉桃蛋',
+    potName: '粗陶小盆',
     nickname: '桃蛋',
     room: '书房窗台',
     status: '状态良好',
@@ -99,6 +112,9 @@ export const DEMO_POTS: PotView[] = [
     moisture: '18%',
     soilTemp: '21.6℃',
     light: '12.4k',
+    moistureAlert: true,
+    soilTempAlert: false,
+    lightAlert: false,
     updated: '演示数据',
     online: false,
   },
@@ -106,6 +122,7 @@ export const DEMO_POTS: PotView[] = [
     key: 'demo-flower',
     kind: 'flower',
     plantName: '月季',
+    potName: '粉陶花盆',
     nickname: '小月',
     room: '南阳台',
     status: '该浇水了',
@@ -113,6 +130,9 @@ export const DEMO_POTS: PotView[] = [
     moisture: '34%',
     soilTemp: '23.2℃',
     light: '18.9k',
+    moistureAlert: true,
+    soilTempAlert: false,
+    lightAlert: false,
     updated: '演示数据',
     online: false,
   },
@@ -120,6 +140,7 @@ export const DEMO_POTS: PotView[] = [
     key: 'demo-fern',
     kind: 'fern',
     plantName: '铁线蕨',
+    potName: '青灰浅盆',
     nickname: '小蕨',
     room: '北窗台',
     status: '状态良好',
@@ -127,6 +148,9 @@ export const DEMO_POTS: PotView[] = [
     moisture: '61%',
     soilTemp: '20.2℃',
     light: '2.8k',
+    moistureAlert: false,
+    soilTempAlert: false,
+    lightAlert: false,
     updated: '演示数据',
     online: false,
   },
@@ -137,6 +161,8 @@ export const EMPTY_POT: PotView = {
   key: 'empty',
   kind: 'empty',
   plantName: '空花盆',
+  // 空盆时这一行就是引导文案：上电后自动出现
+  potName: '上电后 10 秒自动出现',
   nickname: '上电后 10 秒自动出现',
   room: '未连接设备',
   status: '等待添加',
@@ -144,6 +170,9 @@ export const EMPTY_POT: PotView = {
   moisture: '--',
   soilTemp: '--',
   light: '--',
+  moistureAlert: false,
+  soilTempAlert: false,
+  lightAlert: false,
   updated: '还没有连接设备',
   online: false,
 };
@@ -260,9 +289,11 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
               <Text style={styles.plantName} numberOfLines={1}>
                 {pot.plantName}
               </Text>
-              <Text style={styles.nickname} numberOfLines={1}>
-                {pot.nickname}
-              </Text>
+              {pot.potName && pot.potName !== pot.plantName ? (
+                <Text style={styles.potName} numberOfLines={1}>
+                  {pot.potName}
+                </Text>
+              ) : null}
               <View style={styles.stateRow}>
                 <View style={[styles.stateDot, { backgroundColor: TONE_COLOR[pot.tone] }]} />
                 <Text style={[styles.stateText, { color: TONE_COLOR[pot.tone] }]}>{pot.status}</Text>
@@ -271,9 +302,9 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
           </LinearGradient>
 
           <View style={styles.sensors}>
-            <Sensor label="土壤湿度" value={pot.moisture} alert={pot.tone === 'warn'} first />
-            <Sensor label="土温" value={pot.soilTemp} />
-            <Sensor label="光照" value={pot.light} />
+            <Sensor label="土壤湿度" value={pot.moisture} alert={pot.moistureAlert} first />
+            <Sensor label="土温" value={pot.soilTemp} alert={pot.soilTempAlert} />
+            <Sensor label="光照" value={pot.light} alert={pot.lightAlert} />
           </View>
 
           <View style={styles.foot}>
@@ -420,7 +451,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     letterSpacing: 0.2,
   },
-  nickname: {
+  // 花盆名（用户在配网/编辑里起的名字），比植物名小一号
+  potName: {
     marginTop: 4,
     fontSize: 12,
     lineHeight: 16,
@@ -472,8 +504,9 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontVariant: ['tabular-nums'],
   },
+  // 越界读数：正红 + 加粗，与正常读数的深灰形成对比
   sensorValueAlert: {
-    color: colors.primaryDark,
+    color: colors.error,
   },
   sensorValueMuted: {
     color: colors['text-tertiary'],

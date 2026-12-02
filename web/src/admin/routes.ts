@@ -8,6 +8,7 @@ export type RouteKey =
   | "devices"
   | "deviceDetail"
   | "deviceFlash"
+  | "simulator"
   | "alerts"
   | "products"
   | "orders"
@@ -27,6 +28,7 @@ export const ROUTES: Record<RouteKey, RouteMeta> = {
   devices: { title: "花盆设备", group: "传感器", iconName: "cpu" },
   deviceDetail: { title: "设备详情", group: "传感器", iconName: "cpu" },
   deviceFlash: { title: "固件烧录", group: "传感器", iconName: "cpu" },
+  simulator: { title: "花盆模拟器", group: "传感器", iconName: "activity" },
   alerts: { title: "告警记录", group: "传感器", iconName: "bell" },
   products: { title: "商品管理", group: "经营", iconName: "box" },
   orders: { title: "订单管理", group: "经营", iconName: "receipt" },
@@ -41,7 +43,7 @@ export const ROUTES: Record<RouteKey, RouteMeta> = {
 
 export const NAV_GROUPS: { label: string; keys: RouteKey[] }[] = [
   { label: "工作台", keys: ["overview", "stats"] },
-  { label: "传感器", keys: ["devices", "deviceFlash", "alerts"] },
+  { label: "传感器", keys: ["devices", "deviceFlash", "simulator", "alerts"] },
   { label: "经营", keys: ["products", "orders", "users", "plants"] },
   { label: "日志", keys: ["emailLogs", "smsLogs"] },
   { label: "系统", keys: ["configGroup", "configYolo", "apiDocs"] },
@@ -71,6 +73,7 @@ export const SIDEBAR_NAV: (
   { kind: "route", key: "stats" },
   { kind: "route", key: "devices" },
   { kind: "route", key: "deviceFlash" },
+  { kind: "route", key: "simulator" },
   { kind: "route", key: "alerts" },
   { kind: "route", key: "products" },
   { kind: "route", key: "orders" },

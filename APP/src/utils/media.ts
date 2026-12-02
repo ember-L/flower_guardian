@@ -13,3 +13,16 @@ export function toAbsoluteUrl(baseUrl: string | null | undefined, path?: string 
   if (!base) return raw;
   return `${base}${raw.startsWith('/') ? '' : '/'}${raw}`;
 }
+
+/** 浏览器上传二进制；原生 FormData 通过 URI 读取本地图片。 */
+export async function buildPhotoFormData(uri: string, name: string, web: boolean): Promise<FormData> {
+  const form = new FormData();
+  if (web) {
+    const response = await fetch(uri);
+    if (!response.ok) throw new Error('无法读取照片');
+    form.append('file', await response.blob(), name);
+  } else {
+    form.append('file', { uri, type: 'image/jpeg', name } as unknown as Blob);
+  }
+  return form;
+}

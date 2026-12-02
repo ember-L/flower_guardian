@@ -115,6 +115,9 @@ class UserPlantUpdate(BaseModel):
     image_url: Optional[str] = None
     location: Optional[str] = None
     notes: Optional[str] = None
+    # 花盆外观样式存的是设备表的 plant_style（UserPlant 没有这一列），
+    # 这里开一个入口，让花园页的「换花盆」能一次 PUT 落库。
+    plant_style: Optional[str] = None
 
 
 # 提醒更新

@@ -1,385 +1,263 @@
-// 花盆与植物的 2D 形象（源自设计稿 APP/design/pot-card.html，用 react-native-svg 重绘）
-import React, { ReactNode } from 'react';
-import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import React, { useId, type ReactNode } from 'react';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { PlantStyle } from '../utils/potStyle';
 
 export type PotArtKind = PlantStyle | 'empty';
 
-interface PotArtProps {
+type ArtProps = { width: number };
+
+const GLAZE = {
+  fig: ['#F1AB7B', '#C77A55', '#854732'],
+  pothos: ['#FFFBEB', '#DBD6C2', '#A49D87'],
+  snake: ['#D3D9C1', '#9CA88D', '#596654'],
+  succulent: ['#E6D4AD', '#B9A17A', '#7F654B'],
+  flower: ['#F7C3AA', '#D6907B', '#9C574E'],
+  fern: ['#BDCFBA', '#829C89', '#45665B'],
+  empty: ['#F1AB7B', '#C77A55', '#854732'],
+};
+
+function Planter({ kind, width, children, trailing }: ArtProps & {
   kind: PotArtKind;
-  width: number;
-}
+  children?: ReactNode;
+  trailing?: ReactNode;
+}) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const [light, middle, dark] = GLAZE[kind];
+  const glaze = `url(#pot-glaze-${id})`;
 
-const VIEW_BOX = '0 0 196 268';
-const [VB_W, VB_H] = VIEW_BOX.split(' ').slice(2).map(Number);
-const RATIO = VB_H / VB_W;
-
-interface FrameProps {
-  width: number;
-  children: ReactNode;
-}
-
-function Frame({ width, children }: FrameProps) {
   return (
-    <Svg width={width} height={Math.round(width * RATIO)} viewBox={VIEW_BOX} fill="none">
+    <Svg width={width} height={Math.round(width * 268 / 196)} viewBox="0 0 196 268" fill="none">
+      <Defs>
+        <LinearGradient id={`pot-glaze-${id}`} x1="0%" y1="30%" x2="100%" y2="60%">
+          <Stop offset="0" stopColor={middle} />
+          <Stop offset="0.23" stopColor={light} />
+          <Stop offset="0.54" stopColor={middle} />
+          <Stop offset="0.9" stopColor={dark} />
+          <Stop offset="1" stopColor={middle} />
+        </LinearGradient>
+        <RadialGradient id={`pot-shadow-${id}`}>
+          <Stop offset="0" stopColor="#28392B" stopOpacity=".36" />
+          <Stop offset="0.57" stopColor="#28392B" stopOpacity=".17" />
+          <Stop offset="1" stopColor="#28392B" stopOpacity="0" />
+        </RadialGradient>
+      </Defs>
+      <Ellipse cx="105" cy="257" rx="58" ry="10" fill={`url(#pot-shadow-${id})`} />
+      <Path d="M77 244h54l-2 10q-25 7-50 0Z" fill={dark} />
+      <Path d="M56 183h96c-1 27-6 48-13 61-6 13-64 13-70 0-7-13-12-34-13-61Z" fill={glaze} stroke={dark} strokeOpacity=".36" />
+      <Path d="M63 207c16 9 66 9 82 0m-80 8c17 9 61 9 78 0m-76 8c16 8 58 8 74 0m-71 8c16 7 52 7 68 0m-64 8c15 6 45 6 60 0" stroke={dark} strokeOpacity=".36" strokeWidth="1.1" strokeLinecap="round" />
+      <Path d="M63 206c16 9 66 9 82 0m-80 8c17 9 61 9 78 0m-76 8c16 8 58 8 74 0m-71 8c16 7 52 7 68 0m-64 8c15 6 45 6 60 0" stroke="#FFF3D9" strokeOpacity=".39" strokeLinecap="round" />
+      <Path d="M76 203c-1 11 1 24 5 33" stroke="#FFF2D8" strokeOpacity=".33" strokeWidth="2.8" strokeLinecap="round" />
+      <Ellipse cx="104" cy="181" rx="50" ry="13" fill={light} stroke={dark} strokeOpacity=".52" />
+      <Ellipse cx="104" cy="182" rx="43" ry="9.5" fill="#51392E" />
+      <Path d="M65 185c9-9 69-10 78-1-8 7-68 10-78 1Z" fill="#70503C" />
+      <Path d="m75 183 2-.6m9 3 1.5-.5m30 .5 2-1m9-2 1.5.4m6 2 1-.5" stroke="#D0A882" strokeOpacity=".7" strokeWidth="1.6" strokeLinecap="round" />
       {children}
+      <Path d="M54 181c0 6 22 11 50 11s50-5 50-11l-1.5 12c-1 7-23 11-48.5 11S56.5 200 55.5 193Z" fill={glaze} stroke={dark} strokeOpacity=".45" />
+      <Path d="M56 183c6 6 27 9 48 9s42-3 48-9" stroke={light} strokeWidth="1.7" strokeLinecap="round" />
+      {trailing}
     </Svg>
   );
 }
 
-export function FigArt({ width }: { width: number }) {
+function FigLeaf({ transform, fill }: { transform: string; fill: string }) {
   return (
-    <Frame width={width}>
-        <Ellipse cx="104" cy="262" rx="47" ry="5.5" fill="#6b4a33" opacity=".14" />
-        <Path d="M64 196h80l-6.5 55a11 11 0 0 1-11 9H81.5a11 11 0 0 1-11-9z" fill="#C57A55" />
-        <Path d="M68 196h25l-6 64h-5.5a11 11 0 0 1-11-9z" fill="#D28A66" opacity=".7" />
-        <Rect x="60" y="178" width="88" height="20" rx="7" fill="#C57A55" />
-        <Rect x="60" y="193" width="88" height="5" rx="2.5" fill="#A85F3F" opacity=".45" />
-        <Ellipse cx="104" cy="179" rx="40" ry="7.6" fill="#B96B47" />
-        <Ellipse cx="104" cy="180" rx="33" ry="5.8" fill="#4A3B30" />
-        <Path d="M104 184c-4-20-3-38 1-56" stroke="#8D6A4C" strokeWidth="5" strokeLinecap="round" />
-        <G transform="translate(100 168) rotate(-60) scale(0.7)">
-          <Path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#3F6B45" stroke="#35603C" strokeOpacity=".3" strokeWidth="1.7" strokeLinejoin="round" />
-          <Path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" strokeOpacity=".24" strokeWidth="1.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(103 152) rotate(-30) scale(0.86)">
-          <Path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#4F7D52" stroke="#35603C" strokeOpacity=".3" strokeWidth="1.7" strokeLinejoin="round" />
-          <Path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" strokeOpacity=".24" strokeWidth="1.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(106 136) rotate(2) scale(0.97)">
-          <Path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#5D8B5B" stroke="#35603C" strokeOpacity=".3" strokeWidth="1.7" strokeLinejoin="round" />
-          <Path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" strokeOpacity=".24" strokeWidth="1.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(104 119) rotate(33) scale(0.85)">
-          <Path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#467246" stroke="#35603C" strokeOpacity=".3" strokeWidth="1.7" strokeLinejoin="round" />
-          <Path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" strokeOpacity=".24" strokeWidth="1.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(102 104) rotate(-12) scale(0.78)">
-          <Path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#58875A" stroke="#35603C" strokeOpacity=".3" strokeWidth="1.7" strokeLinejoin="round" />
-          <Path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" strokeOpacity=".24" strokeWidth="1.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(108 150) rotate(58) scale(0.68)">
-          <Path d="M0 0C-22-26-28-58-13-78c8-11 18-11 26 0C28-58 22-26 0 0Z" fill="#3F6B45" stroke="#35603C" strokeOpacity=".3" strokeWidth="1.7" strokeLinejoin="round" />
-          <Path d="M0-6C-2-30-2-56 0-74" stroke="#2F5A35" strokeOpacity=".24" strokeWidth="1.6" strokeLinecap="round" />
-        </G>
-    </Frame>
-  );
-}
-
-export function PothosArt({ width }: { width: number }) {
-  return (
-    <Frame width={width}>
-        <Ellipse cx="104" cy="262" rx="46" ry="5.5" fill="#6b4a33" opacity=".12" />
-        <Path d="M74 178h60l-5 66a11 11 0 0 1-11 10H90a11 11 0 0 1-11-10z" fill="#FBFAF7" />
-        <Path d="M78 178h20l-5 76h-3a11 11 0 0 1-11-10z" fill="#EFEDE7" />
-        <Rect x="66" y="162" width="76" height="20" rx="8" fill="#FDFCFA" />
-        <Rect x="66" y="177" width="76" height="5" rx="2.5" fill="#E7E3D9" opacity=".85" />
-        <Ellipse cx="104" cy="163" rx="35" ry="7" fill="#F4F2EC" />
-        <Ellipse cx="104" cy="164" rx="29" ry="5.4" fill="#4A3B30" />
-        <Path d="M104 166c6-26 14-52 26-78" stroke="#4F7D52" strokeWidth="2.8" strokeLinecap="round" />
-        <Path d="M105 152c-5-11-10-21-16-30" stroke="#4F7D52" strokeWidth="2.2" strokeLinecap="round" />
-        <G transform="translate(90 118) rotate(-56) scale(0.76)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(114 112) rotate(-26) scale(0.82)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(130 88) rotate(22) scale(0.88)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <Path d="M104 168c-2-16 0-30 4-44" stroke="#4F7D52" strokeWidth="2.6" strokeLinecap="round" />
-        <Path d="M92 172c-9 12-13 26-13 42" stroke="#4F7D52" strokeWidth="2.4" strokeLinecap="round" />
-        <Path d="M118 172c7 10 12 22 14 36" stroke="#4F7D52" strokeWidth="2.4" strokeLinecap="round" />
-        <Path d="M77 198c-6 14-8 28-4 42" stroke="#4F7D52" strokeWidth="2" strokeLinecap="round" strokeOpacity=".7" />
-        <Path d="M131 200c6 12 8 26 5 40" stroke="#4F7D52" strokeWidth="2" strokeLinecap="round" strokeOpacity=".7" />
-        <G transform="translate(94 168) rotate(-16) scale(0.95)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(114 166) rotate(14) scale(1)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(104 152) rotate(0) scale(1.05)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(88 182) rotate(-36) scale(0.84)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(121 184) rotate(30) scale(0.8)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(80 202) rotate(-22) scale(0.8)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(74 220) rotate(-8) scale(0.84)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(71 238) rotate(4) scale(0.76)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#6A9A63" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(128 208) rotate(24) scale(0.8)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(134 226) rotate(10) scale(0.82)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#5D8B5B" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(137 242) rotate(-6) scale(0.72)">
-          <Path d="M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z" fill="#4F7D52" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-    </Frame>
-  );
-}
-
-export function SnakeArt({ width }: { width: number }) {
-  return (
-    <Frame width={width}>
-        <Ellipse cx="104" cy="262" rx="46" ry="5.5" fill="#5c5348" opacity=".13" />
-        <Path d="M70 190h68l-6 58a11 11 0 0 1-11 9H87a11 11 0 0 1-11-9z" fill="#9AA894" />
-        <Path d="M74 190h20l-5 67h-4a11 11 0 0 1-11-9z" fill="#A9B6A2" opacity=".8" />
-        <Rect x="63" y="174" width="82" height="19" rx="6" fill="#A3B09B" />
-        <Rect x="63" y="188" width="82" height="5" rx="2.5" fill="#7E8C77" opacity=".45" />
-        <Ellipse cx="104" cy="175" rx="37" ry="7.4" fill="#96A48E" />
-        <Ellipse cx="104" cy="176" rx="31" ry="5.6" fill="#4A3B30" />
-        <G transform="translate(86 180) rotate(-20) scale(0.92)">
-          <Path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#3E6B48" stroke="#DCE7CF" strokeOpacity=".4" strokeWidth="1.8" strokeLinejoin="round" />
-          <Path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" strokeOpacity=".55" strokeWidth="3.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(98 181) rotate(2) scale(1.06)">
-          <Path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#446F4B" stroke="#DCE7CF" strokeOpacity=".4" strokeWidth="1.8" strokeLinejoin="round" />
-          <Path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" strokeOpacity=".55" strokeWidth="3.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(112 180) rotate(16) scale(0.98)">
-          <Path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#4F7D52" stroke="#DCE7CF" strokeOpacity=".4" strokeWidth="1.8" strokeLinejoin="round" />
-          <Path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" strokeOpacity=".55" strokeWidth="3.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(124 181) rotate(34) scale(0.74)">
-          <Path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#5D8B5B" stroke="#DCE7CF" strokeOpacity=".4" strokeWidth="1.8" strokeLinejoin="round" />
-          <Path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" strokeOpacity=".55" strokeWidth="3.6" strokeLinecap="round" />
-        </G>
-        <G transform="translate(76 182) rotate(-36) scale(0.72)">
-          <Path d="M0 0C-11-44-12-94-4-136c2-10 8-10 10 0 8 42 6 92-6 136Z" fill="#5D8B5B" stroke="#DCE7CF" strokeOpacity=".4" strokeWidth="1.8" strokeLinejoin="round" />
-          <Path d="M-5-42c4 3 9 3 13 0M-5-72c4 3 9 3 13 0M-4-102c4 3 8 3 12 0" stroke="#DCE7CF" strokeOpacity=".55" strokeWidth="3.6" strokeLinecap="round" />
-        </G>
-    </Frame>
-  );
-}
-
-// 多肉：低矮莲座，圆厚叶从中心向外摊开，暖灰绿
-const SUCCULENT_LEAF =
-  'M0 0C-11-3-18-13-17-25c1-10 8-17 17-17s16 7 17 17c1 12-6 22-17 25Z';
-const SUCCULENT_ANGLES = [-74, -45, -16, 16, 45, 74];
-const SUCCULENT_FILLS = ['#B7C4A8', '#A8B79A', '#9DAD90', '#B7C4A8', '#A8B79A', '#9DAD90'];
-
-export function SucculentArt({ width }: { width: number }) {
-  return (
-    <Frame width={width}>
-        <Ellipse cx="104" cy="262" rx="47" ry="5.5" fill="#5f5245" opacity=".13" />
-        <Path d="M62 202h84l-7 49a11 11 0 0 1-11 9H80a11 11 0 0 1-11-9z" fill="#C2A98C" />
-        <Path d="M66 202h24l-6 58h-4a11 11 0 0 1-11-9z" fill="#D0B79A" opacity=".75" />
-        <Rect x="58" y="186" width="92" height="19" rx="7" fill="#CBB295" />
-        <Rect x="58" y="200" width="92" height="5" rx="2.5" fill="#A98F72" opacity=".45" />
-        <Ellipse cx="104" cy="187" rx="40" ry="7.6" fill="#B49A7C" />
-        <Ellipse cx="104" cy="188" rx="33" ry="5.8" fill="#4A3B30" />
-        <Ellipse cx="104" cy="190" rx="30" ry="6" fill="#5C4A3D" opacity=".14" />
-        <G transform="translate(104 181)">
-          {SUCCULENT_ANGLES.map((deg, i) => (
-            <G key={deg} transform={`rotate(${deg})`}>
-              <Path d={SUCCULENT_LEAF} fill={SUCCULENT_FILLS[i]} stroke="#7E9370" strokeOpacity=".28" strokeWidth="1.6" strokeLinejoin="round" />
-              <Path d="M0-6C-1-16-1-26 0-36" stroke="#77906C" strokeOpacity=".22" strokeWidth="1.4" strokeLinecap="round" />
-            </G>
-          ))}
-        </G>
-        <G transform="translate(104 184)">
-          {[-32, 0, 32].map((deg) => (
-            <G key={deg} transform={`rotate(${deg}) scale(.56)`}>
-              <Path d={SUCCULENT_LEAF} fill="#C3CFB4" stroke="#8AA07C" strokeOpacity=".25" strokeWidth="1.6" strokeLinejoin="round" />
-            </G>
-          ))}
-        </G>
-        <Circle cx="104" cy="183" r="6.5" fill="#B0BFA0" />
-    </Frame>
-  );
-}
-
-// 开花：细茎与五瓣花，珊瑚粉/杏色，花盆沿用暖陶色
-const FLOWER_LEAF =
-  'M0 0C-25-7-33-33-21-47c8-9 19-6 21 3 2-9 13-12 21-3 12 14 4 40-21 47Z';
-
-function FlowerHead({ x, y, scale }: { x: number; y: number; scale: number }) {
-  return (
-    <G transform={`translate(${x} ${y}) scale(${scale})`}>
-      {[0, 72, 144, 216, 288].map((deg) => (
-        <Ellipse
-          key={deg}
-          cx="0"
-          cy="-13"
-          rx="8"
-          ry="13"
-          fill="#F0A38C"
-          stroke="#DE8B73"
-          strokeOpacity=".35"
-          strokeWidth="1.3"
-          transform={`rotate(${deg})`}
-        />
-      ))}
-      <Circle cx="0" cy="0" r="6.5" fill="#F6CE86" />
-      <Circle cx="0" cy="0" r="3" fill="#E9B766" />
+    <G transform={transform}>
+      <Path d="M0 0C-13-4-24-16-20-29c3-9-4-10-8-19-8-18 3-35 24-41 20 3 34 17 31 32-2 12-13 15-12 24C20-16 11-6 0 0Z" fill={fill} />
+      <Path d="M0 0c-11-8-23-16-18-29 3-9-6-14-9-23-5-17 5-31 23-37C-12-66 5-45 0 0Z" fill="#E0E7AB" opacity=".19" />
+      <Path d="M0 0C3-25-7-55-4-84m4 67-13-10M1-30l11-12M-1-45l-19-13m17 4 18-15" stroke="#DFE4A7" strokeOpacity=".54" strokeWidth="1.6" strokeLinecap="round" />
     </G>
   );
 }
 
-export function FlowerArt({ width }: { width: number }) {
+export function FigArt({ width }: ArtProps) {
   return (
-    <Frame width={width}>
-        <Ellipse cx="104" cy="262" rx="47" ry="5.5" fill="#6b4a33" opacity=".13" />
-        <Path d="M64 196h80l-6.5 55a11 11 0 0 1-11 9H81.5a11 11 0 0 1-11-9z" fill="#CE8A62" />
-        <Path d="M68 196h25l-6 64h-5.5a11 11 0 0 1-11-9z" fill="#DA9A74" opacity=".7" />
-        <Rect x="60" y="178" width="88" height="20" rx="7" fill="#CE8A62" />
-        <Rect x="60" y="193" width="88" height="5" rx="2.5" fill="#A8674A" opacity=".45" />
-        <Ellipse cx="104" cy="179" rx="40" ry="7.6" fill="#C17850" />
-        <Ellipse cx="104" cy="180" rx="33" ry="5.8" fill="#4A3B30" />
-        <Path d="M104 182c-2-34 0-62 5-92" stroke="#4F7D52" strokeWidth="2.8" strokeLinecap="round" />
-        <Path d="M105 146c-8-10-14-18-21-26" stroke="#4F7D52" strokeWidth="2.2" strokeLinecap="round" />
-        <Path d="M107 122c8-8 15-13 22-18" stroke="#4F7D52" strokeWidth="2.2" strokeLinecap="round" />
-        <G transform="translate(94 152) rotate(-54) scale(0.46)">
-          <Path d={FLOWER_LEAF} fill="#4F7D52" stroke="#3B5E40" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(110 126) rotate(58) scale(0.42)">
-          <Path d={FLOWER_LEAF} fill="#5D8B5B" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <G transform="translate(136 112) rotate(40) scale(0.48)">
-          <Path d={FLOWER_LEAF} fill="#6A9A63" stroke="#456B4A" strokeOpacity=".26" strokeWidth="1.6" strokeLinejoin="round" />
-          <Path d="M0-5c-2-14-2-28 0-38" stroke="#33582F" strokeOpacity=".2" strokeWidth="1.4" strokeLinecap="round" />
-        </G>
-        <FlowerHead x={109} y={86} scale={1} />
-        <FlowerHead x={84} y={118} scale={0.72} />
-    </Frame>
+    <Planter kind="fig" width={width}>
+      <Path d="M105 188c0-37-5-70-1-119m-1 83-26-30m26 17 22-29m-22 1-13-27" stroke="#655A3B" strokeWidth="4" strokeLinecap="round" />
+      <Path d="M105 185c-.8-46-5-65-1-107" stroke="#B59A5D" strokeWidth="1.3" strokeLinecap="round" />
+      <FigLeaf transform="translate(101 99) rotate(-41) scale(.78)" fill="#35634D" />
+      <FigLeaf transform="translate(103 81) rotate(10) scale(.66)" fill="#497C54" />
+      <FigLeaf transform="translate(111 122) rotate(52) scale(.77)" fill="#2C5D49" />
+      <FigLeaf transform="translate(91 133) rotate(-62) scale(.74)" fill="#3A7358" />
+      <FigLeaf transform="translate(102 117) rotate(-7) scale(.65)" fill="#6E965D" />
+      <FigLeaf transform="translate(105 155) rotate(66) scale(.63)" fill="#4B7B52" />
+    </Planter>
   );
 }
 
-// 蕨类：5-7 条从盆沿向外弯的细羽叶，深绿
-const FERN_LEAFLETS = [
-  { x: -1, y: -8, s: 1 },
-  { x: -4, y: -21, s: 0.95 },
-  { x: -8, y: -34, s: 0.88 },
-  { x: -11, y: -47, s: 0.78 },
-  { x: -14, y: -59, s: 0.66 },
-  { x: -17, y: -70, s: 0.52 },
-];
-
-interface FernFrondProps {
-  x: number;
-  y: number;
-  rotate: number;
-  scale: number;
-  flip?: boolean;
-}
-
-function FernFrond({ x, y, rotate, scale, flip }: FernFrondProps) {
+function PothosLeaf({ transform, fill }: { transform: string; fill: string }) {
   return (
-    <G transform={`translate(${x} ${y}) rotate(${rotate}) scale(${flip ? -scale : scale} ${scale})`}>
-      <Path d="M0 0C-4-26-10-52-18-78" stroke="#2F5A35" strokeWidth="2" strokeLinecap="round" />
-      {FERN_LEAFLETS.map((p, i) => (
-        <G key={i}>
-          <Ellipse
-            cx={p.x - 6.5}
-            cy={p.y}
-            rx={8 * p.s}
-            ry={3 * p.s}
-            fill={i % 2 === 0 ? '#4A7950' : '#3E6B48'}
-            transform={`rotate(-30 ${p.x - 6.5} ${p.y})`}
-          />
-          <Ellipse
-            cx={p.x + 5.5}
-            cy={p.y - 2}
-            rx={7.5 * p.s}
-            ry={2.8 * p.s}
-            fill={i % 2 === 0 ? '#35603C' : '#446F4B'}
-            transform={`rotate(28 ${p.x + 5.5} ${p.y - 2})`}
-          />
-        </G>
-      ))}
+    <G transform={transform}>
+      <Path d="M0 3C-8-8-23-2-24 11-26 29-9 36 8 47c1-13 16-24 14-38C20-3 6-7 0 3Z" fill={fill} />
+      <Path d="M0 3c-8-11-23-5-23 8 0 8 6 14 12 19-4-10 6-10 3-17C-9 9-5 6 0 3Zm6 29c4-9 14-12 14-21 4 12-7 22-12 36Z" fill="#D6DC87" opacity=".55" />
+      <Path d="M0 1c-1 16 3 29 8 43" stroke="#E4E9A9" strokeOpacity=".74" strokeWidth="1.6" strokeLinecap="round" />
     </G>
   );
 }
 
-const FERN_FRONDS = [
-  { x: 86, y: 182, rotate: -40, scale: 0.88, flip: false },
-  { x: 94, y: 183, rotate: -22, scale: 0.96, flip: false },
-  { x: 102, y: 183, rotate: -5, scale: 1.02, flip: false },
-  { x: 108, y: 183, rotate: 5, scale: 1.02, flip: true },
-  { x: 116, y: 182, rotate: 22, scale: 0.96, flip: true },
-  { x: 124, y: 181, rotate: 40, scale: 0.88, flip: true },
+export function PothosArt({ width }: ArtProps) {
+  return (
+    <Planter kind="pothos" width={width} trailing={
+      <G>
+        <Path d="M94 172c-28-5-45 12-39 31 7 22 0 31-7 42m64-75c28 0 46 18 47 39" stroke="#577C49" strokeWidth="2.4" strokeLinecap="round" />
+        <PothosLeaf transform="translate(58 181) rotate(40) scale(.56)" fill="#44794B" />
+        <PothosLeaf transform="translate(56 206) rotate(-24) scale(.49)" fill="#3D714E" />
+        <PothosLeaf transform="translate(51 233) rotate(34) scale(.38)" fill="#5C8753" />
+        <PothosLeaf transform="translate(149 185) rotate(-37) scale(.6)" fill="#4D8954" />
+        <PothosLeaf transform="translate(159 209) rotate(16) scale(.4)" fill="#739B5D" />
+      </G>
+    }>
+      <Path d="M105 188c-19-37-31-67-51-61m49 51c-9-33-7-53 6-70s29-17 36-11m-42 72c5-17 22-28 38-30" stroke="#61834E" strokeWidth="2.8" strokeLinecap="round" />
+      <PothosLeaf transform="translate(144 98) rotate(-43) scale(.58)" fill="#487950" />
+      <PothosLeaf transform="translate(111 107) rotate(107) scale(.73)" fill="#648F54" />
+      <PothosLeaf transform="translate(56 127) rotate(33) scale(.76)" fill="#39724E" />
+      <PothosLeaf transform="translate(137 138) rotate(-45) scale(.72)" fill="#3D784B" />
+      <PothosLeaf transform="translate(89 145) rotate(48) scale(.58)" fill="#578A50" />
+      <PothosLeaf transform="translate(111 160) rotate(-21) scale(.65)" fill="#79A15C" />
+    </Planter>
+  );
+}
+
+function Blade({ transform, fill }: { transform: string; fill: string }) {
+  return (
+    <G transform={transform}>
+      <Path d="M0 0C-14-25-20-86 1-141 4-117 19-66 7-16L4 0Z" fill={fill} stroke="#B9C47A" strokeWidth="2.7" strokeLinejoin="round" />
+      <Path d="M1-139C-20-86-14-25 0 0c-6-46-4-93 1-139Z" fill="#9FBC80" opacity=".35" />
+      <Path d="M-8-96q6 5 15 4m-17 10q8 6 20 4m-21 11q11 6 22 3M-11-53q10 7 23 4M-9-39q9 6 20 3m-17 9q6 5 15 3" stroke="#B9CF88" strokeOpacity=".46" strokeWidth="2.3" strokeLinecap="round" />
+    </G>
+  );
+}
+
+export function SnakeArt({ width }: ArtProps) {
+  return (
+    <Planter kind="snake" width={width}>
+      <Blade transform="translate(95 187) rotate(-24) scale(.71 .89)" fill="#366F57" />
+      <Blade transform="translate(119 186) rotate(22) scale(.88 .93)" fill="#285B48" />
+      <Blade transform="translate(104 185) rotate(-3) scale(.94 1.04)" fill="#467E61" />
+      <Blade transform="translate(89 186) rotate(-36) scale(.68 .65)" fill="#558360" />
+      <Blade transform="translate(122 187) rotate(35) scale(.7 .62)" fill="#4D8261" />
+      <Blade transform="translate(105 189) rotate(10) scale(.8 .73)" fill="#5A9270" />
+    </Planter>
+  );
+}
+
+function SucculentLeaf({ transform, fill }: { transform: string; fill: string }) {
+  return (
+    <G transform={transform}>
+      <Path d="M0 0c-16-8-25-28-22-43 3-15 11-25 22-25 12 0 20 9 23 23C27-27 16-9 0 0Z" fill={fill} stroke="#425C48" strokeOpacity=".48" strokeWidth="1.4" />
+      <Path d="M0 0c-16-8-25-28-22-43 3-15 11-25 22-25C-9-47-6-19 0 0Z" fill="#FFF1C9" opacity=".28" />
+      <Path d="M-18-55c4-8 10-13 18-13 9 0 15 5 19 13-12-6-26-5-37 0Z" fill="#DC9C85" opacity=".84" />
+      <Path d="M-13-46c-3 8-1 16 2 21" stroke="#FFF7DC" strokeOpacity=".62" strokeWidth="2.2" strokeLinecap="round" />
+    </G>
+  );
+}
+
+export function SucculentArt({ width }: ArtProps) {
+  return (
+    <Planter kind="succulent" width={width}>
+      <SucculentLeaf transform="translate(105 176) rotate(-52) scale(.86 .98)" fill="#7C9D7B" />
+      <SucculentLeaf transform="translate(103 172) rotate(39) scale(.86 1.02)" fill="#85A386" />
+      <SucculentLeaf transform="translate(102 174) rotate(-13) scale(.75 1.12)" fill="#9FB58F" />
+      <SucculentLeaf transform="translate(101 180) rotate(-75) scale(.7 .89)" fill="#76987E" />
+      <SucculentLeaf transform="translate(107 180) rotate(78) scale(.68 .88)" fill="#678D75" />
+      <SucculentLeaf transform="translate(105 180) rotate(12) scale(.66 .87)" fill="#ABC39F" />
+      <SucculentLeaf transform="translate(106 184) rotate(-38) scale(.62 .72)" fill="#A1BEA1" />
+      <SucculentLeaf transform="translate(103 184) rotate(42) scale(.62 .68)" fill="#91B194" />
+      <SucculentLeaf transform="translate(104 188) rotate(-6) scale(.49 .49)" fill="#C0CAA3" />
+    </Planter>
+  );
+}
+
+function Rose({ transform }: { transform: string }) {
+  return (
+    <G transform={transform}>
+      <Path d="M-24 4c-5-8-1-18 7-22 4-7 14-9 20-5 10-4 21 2 22 11 7 5 8 14 3 20-2 11-13 18-24 15-10 6-24-1-24-10-3-2-4-5-4-9Z" fill="#AF534E" />
+      <Path d="M-24-1c0-8 5-16 13-17 6-6 15-6 21-2 10-2 16 5 16 12-8-4-15-2-22 3-9-7-19-6-28 4Z" fill="#EDA996" />
+      <Path d="M-24 0c8-6 17-7 24 0 11-6 22-7 29-2 1 9-5 16-15 18C5 24-7 21-13 15c-8-2-12-8-11-15Z" fill="#D77E70" />
+      <Path d="M-19 5c4 6 12 8 18 6s12-3 24-5c-4 9-11 12-20 11-9 5-21-1-22-12Z" fill="#F3AC9C" />
+      <Path d="M-16-4c3-9 10-13 19-11 8-1 15 3 15 9-7 10-22 12-31 6Z" fill="#C1685B" />
+      <Path d="M-13-7c8-9 23-8 29 0-4 5-11 8-18 6-4-1-7-3-11-6Z" fill="#FFC9B2" />
+      <Path d="M-5-7c3-3 10-3 14 0-4 4-10 5-14 0Z" fill="#AA5349" />
+    </G>
+  );
+}
+
+function RoseLeaf({ transform }: { transform: string }) {
+  return (
+    <G transform={transform}>
+      <Path d="M0 0c-18-5-25-27-12-37l3 1 3-7 5 1 5-8c-1 9 7 11 10 19 5 13-4 27-14 31Z" fill="#517B56" />
+      <Path d="M0-2c-2-12-3-25 2-43m-3 29-8-8m8 3 9-11" stroke="#B2BF78" strokeOpacity=".67" strokeWidth="1.5" strokeLinecap="round" />
+    </G>
+  );
+}
+
+export function FlowerArt({ width }: ArtProps) {
+  return (
+    <Planter kind="flower" width={width}>
+      <Path d="M104 189c-1-48 5-77 5-109m-5 77c-8-23-21-32-32-48m35 35c9-19 22-30 36-39" stroke="#577851" strokeWidth="3" strokeLinecap="round" />
+      <RoseLeaf transform="translate(104 173) rotate(-64) scale(.95)" />
+      <RoseLeaf transform="translate(107 160) rotate(58) scale(1.04)" />
+      <RoseLeaf transform="translate(113 135) rotate(40) scale(.67)" />
+      <RoseLeaf transform="translate(97 144) rotate(-40) scale(.78)" />
+      <Path d="M138 105c-8-18 6-26 15-19 7 9-1 17-11 21Z" fill="#CB796B" />
+      <Path d="M139 105c3-3 1-11-2-14 4 3 7 7 8 10l9-3c-3 6-9 10-15 7Z" fill="#668358" />
+      <Rose transform="translate(70 109) rotate(-21) scale(.64)" />
+      <Rose transform="translate(108 73) rotate(9) scale(1.06)" />
+    </Planter>
+  );
+}
+
+const PINNAE = [
+  [-5, -36, .8], [-9, -49, 1], [-14, -62, 1], [-20, -75, .88],
+  [-28, -87, .75], [-36, -97, .61], [-44, -105, .46],
 ];
 
-export function FernArt({ width }: { width: number }) {
+function Frond({ transform, fill }: { transform: string; fill: string }) {
   return (
-    <Frame width={width}>
-        <Ellipse cx="104" cy="262" rx="46" ry="5.5" fill="#5c5348" opacity=".13" />
-        <Path d="M70 190h68l-6 58a11 11 0 0 1-11 9H87a11 11 0 0 1-11-9z" fill="#8FA08A" />
-        <Path d="M74 190h20l-5 67h-4a11 11 0 0 1-11-9z" fill="#9DAE96" opacity=".8" />
-        <Rect x="63" y="174" width="82" height="19" rx="6" fill="#98A993" />
-        <Rect x="63" y="188" width="82" height="5" rx="2.5" fill="#728468" opacity=".45" />
-        <Ellipse cx="104" cy="175" rx="37" ry="7.4" fill="#8C9D87" />
-        <Ellipse cx="104" cy="176" rx="31" ry="5.6" fill="#4A3B30" />
-        {FERN_FRONDS.map((frond, i) => (
-          <FernFrond key={i} {...frond} />
-        ))}
-    </Frame>
+    <G transform={transform}>
+      <Path d="M0 0c-5-26-4-52-22-78-10-16-23-28-34-33" stroke="#506D4B" strokeWidth="2" strokeLinecap="round" />
+      {PINNAE.map(([x, y, size]) => (
+        <G key={y} transform={`translate(${x} ${y}) scale(${size})`}>
+          <Path d="M1 1C-9-1-20-2-22-10c-2-7 5-10 10-7C-7-14-1-5 1 1Zm-2-2C1-12 9-22 15-18c8 6-2 16-16 17Z" fill={fill} />
+          <Path d="M-1-2c-6-3-10-7-15-9m17 9c6-4 9-8 11-11" stroke="#D1DC9C" strokeOpacity=".49" strokeWidth="1.3" strokeLinecap="round" />
+        </G>
+      ))}
+      <Path d="M-49-106c-2-10-8-12-13-10 0 6 6 10 13 10Z" fill={fill} />
+    </G>
   );
 }
 
-// 空盆：还没有设备时的形象，盆和土都在，只是没有植物
-export function EmptyArt({ width }: { width: number }) {
+export function FernArt({ width }: ArtProps) {
   return (
-    <Frame width={width}>
-        <Ellipse cx="104" cy="262" rx="47" ry="5.5" fill="#6b4a33" opacity=".12" />
-        <Circle cx="104" cy="138" r="27" stroke="#A98566" strokeOpacity=".42" strokeWidth="2" strokeDasharray="4 9" />
-        <Path d="M64 196h80l-6.5 55a11 11 0 0 1-11 9H81.5a11 11 0 0 1-11-9z" fill="#C57A55" />
-        <Path d="M68 196h25l-6 64h-5.5a11 11 0 0 1-11-9z" fill="#D28A66" opacity=".7" />
-        <Rect x="60" y="178" width="88" height="20" rx="7" fill="#C57A55" />
-        <Rect x="60" y="193" width="88" height="5" rx="2.5" fill="#A85F3F" opacity=".45" />
-        <Ellipse cx="104" cy="179" rx="40" ry="7.6" fill="#B96B47" />
-        <Ellipse cx="104" cy="180" rx="33" ry="5.8" fill="#4A3B30" />
-        <Ellipse cx="93" cy="181.5" rx="3" ry="1.6" fill="#6B5A4C" opacity=".75" />
-        <Ellipse cx="114" cy="178.5" rx="2.2" ry="1.2" fill="#6B5A4C" opacity=".6" />
-    </Frame>
+    <Planter kind="fern" width={width}>
+      <Frond transform="translate(101 189) rotate(24) scale(1.03)" fill="#719362" />
+      <Frond transform="translate(106 189) rotate(-15) scale(-.94 .94)" fill="#5E8A61" />
+      <Frond transform="translate(102 189) rotate(-13) scale(.91)" fill="#426E55" />
+      <Frond transform="translate(107 189) rotate(17) scale(-.86 .86)" fill="#3D735A" />
+      <Frond transform="translate(106 190) rotate(26) scale(-.65 .65)" fill="#79A66C" />
+      <Frond transform="translate(103 190) rotate(-28) scale(.61)" fill="#5F935E" />
+    </Planter>
   );
 }
 
-export function PotArt({ kind, width }: PotArtProps) {
+export function EmptyArt({ width }: ArtProps) {
+  return (
+    <Planter kind="empty" width={width}>
+      <Circle cx="104" cy="129" r="22" stroke="#AD7D59" strokeOpacity=".71" strokeWidth="1.8" strokeDasharray="2 5" strokeLinecap="round" />
+      <Path d="M94 129h20m-10-10v20" stroke="#925F43" strokeWidth="2" strokeLinecap="round" />
+    </Planter>
+  );
+}
+
+export function PotArt({ kind, width }: ArtProps & { kind: PotArtKind }) {
   switch (kind) {
-    case 'fig':
-      return <FigArt width={width} />;
-    case 'pothos':
-      return <PothosArt width={width} />;
-    case 'snake':
-      return <SnakeArt width={width} />;
-    case 'succulent':
-      return <SucculentArt width={width} />;
-    case 'flower':
-      return <FlowerArt width={width} />;
-    case 'fern':
-      return <FernArt width={width} />;
-    case 'empty':
-      return <EmptyArt width={width} />;
+    case 'fig': return <FigArt width={width} />;
+    case 'pothos': return <PothosArt width={width} />;
+    case 'snake': return <SnakeArt width={width} />;
+    case 'succulent': return <SucculentArt width={width} />;
+    case 'flower': return <FlowerArt width={width} />;
+    case 'fern': return <FernArt width={width} />;
+    case 'empty': return <EmptyArt width={width} />;
     default: {
-      // 类型上穷尽；运行时遇到未知 kind 也绝不静默画成 fig
       const exhaustive: never = kind;
       void exhaustive;
       return <EmptyArt width={width} />;

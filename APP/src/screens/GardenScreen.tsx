@@ -10,14 +10,20 @@ import {
   Modal,
   Alert,
   RefreshControl,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Icons } from '../components/Icon';
 import { colors, spacing } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
-import { UserPlant, getMyPlants, addToMyGarden, deleteMyPlant, updateUserPlant, GardenStats, CalendarData, getGardenStats, getCareCalendar, getCareRecords, addCareRecord, CareRecord } from '../services/plantService';
-import { unbindDevice } from '../services/deviceService';
+import { UserPlant, getMyPlants, addToMyGarden, deleteMyPlant, updateUserPlant, uploadPotCover, GardenStats, CalendarData, getGardenStats, getCareCalendar, getCareRecords, addCareRecord, CareRecord } from '../services/plantService';
+import { unbindDevice, getDevices } from '../services/deviceService';
+import { takePhoto, selectFromGallery } from '../services/recognitionService';
+import { API_BASE_URL } from '../services/config';
 import { DeviceQrModal } from '../components/DeviceQrModal';
+import { PotArt } from '../components/PotArt';
+import { STYLE_KINDS, STYLE_LABELS, normalizeStyle, kindFor, PlantStyle } from '../utils/potStyle';
 import { getApiErrorMessage, safeDaysSince, safeFormatDate, safeText } from '../utils/resilience';
 
 interface GardenScreenProps extends Partial<NavigationProps> {}
@@ -30,6 +36,14 @@ const environmentLabels: Record<string, string> = {
   'other': '其他位置',
 };
 
+// 后端返回的是 /static/pots/xxx 这种相对路径，展示前要拼上 API 根地址
+const getFullImageUrl = (url?: string | null): string | undefined => {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return API_BASE_URL + trimmed;
+};
+
 export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, onRequireLogin, onLogout }: GardenScreenProps) {
   const [plants, setPlants] = useState<UserPlant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +54,14 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
   const [plantCareRecords, setPlantCareRecords] = useState<Record<number, CareRecord[]>>({});
   const [editingPlant, setEditingPlant] = useState<UserPlant | null>(null);
   const [qrPlant, setQrPlant] = useState<UserPlant | null>(null);
+  // 花盆样式存在设备表上，这里缓存一份 device_code → plant_style
+  const [deviceStyles, setDeviceStyles] = useState<Record<string, string>>({});
+  // 设备在线状态单独记一份，卡片顶部要展示「在线 / 离线」，不参与样式推断
+  const [deviceOnline, setDeviceOnline] = useState<Record<string, boolean | undefined>>({});
+  const [editStyle, setEditStyle] = useState<PlantStyle | null>(null);
+  const [editImageUrl, setEditImageUrl] = useState<string | null>(null);
+  const [editInitialImageUrl, setEditInitialImageUrl] = useState<string | null>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
   const [newPlantName, setNewPlantName] = useState('');
   const [newPlantNickname, setNewPlantNickname] = useState('');
   const [newPlantLocation, setNewPlantLocation] = useState('other');
@@ -81,6 +103,22 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
       setLoading(true);
       const data = await getMyPlants();
       setPlants(data);
+
+      // 花盆外观样式与在线状态都不在 UserPlant 上，单独取一次设备列表；失败就回落到按名字推断
+      try {
+        const devices = await getDevices();
+        const styles: Record<string, string> = {};
+        const online: Record<string, boolean | undefined> = {};
+        devices.forEach(d => {
+          if (d.plant_style) styles[d.code] = d.plant_style;
+          online[d.code] = typeof d.online === 'boolean' ? d.online : undefined;
+        });
+        setDeviceStyles(styles);
+        setDeviceOnline(online);
+      } catch {
+        setDeviceStyles({});
+        setDeviceOnline({});
+      }
 
       // 加载每个植物的养护记录
       const records: Record<number, CareRecord[]> = {};
@@ -199,7 +237,45 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
     setNewPlantName(plant.plant_name || '');
     setNewPlantNickname(plant.nickname || '');
     setNewPlantLocation(plant.location || 'other');
+    const known = plant.device_code ? normalizeStyle(deviceStyles[plant.device_code]) : null;
+    setEditStyle(known || kindFor(plant.plant_name || '', 0));
+    setEditImageUrl(plant.image_url || null);
+    setEditInitialImageUrl(plant.image_url || null);
     setShowEditModal(true);
+  };
+
+  // 拍照 / 相册上传花盆封面：接口只存文件回 URL，点保存才写库
+  const handlePickCover = async (source: 'camera' | 'gallery') => {
+    if (!editingPlant) return;
+    if (coverBusy) return;
+    setCoverBusy(true);
+    try {
+      const result = source === 'camera' ? await takePhoto() : await selectFromGallery();
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
+      // 相册里可能是 png / webp / heic，扩展名要和真实内容一致，否则静态服务会按错的 MIME 返回
+      const uri = result.assets[0].uri;
+      const rawExt = (uri.split('?')[0].split('.').pop() || '').toLowerCase();
+      const ext = ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(rawExt) ? rawExt : 'jpg';
+      const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'heic' ? 'image/heic' : 'image/jpeg';
+      const uploaded = await uploadPotCover(editingPlant.id, {
+        uri,
+        type: mime,
+        name: 'pot-cover.' + ext,
+      });
+      setEditImageUrl(uploaded.photo_url);
+    } catch (error) {
+      Alert.alert('上传失败', getApiErrorMessage(error, '照片上传失败，请稍后重试'));
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+
+  // 换网络/连不上时跳到配网向导（PotSetup 带 code 会走到「重新配网」分支）
+  const handleReprovision = () => {
+    const code = editingPlant?.device_code;
+    if (!code) return;
+    setShowEditModal(false);
+    onNavigate?.('PotSetup', { code });
   };
 
   const handleSaveEdit = async () => {
@@ -208,29 +284,51 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
       Alert.alert('请输入植物名称');
       return;
     }
+    const nextName = safeText(newPlantName, 60);
+    const nextNickname = safeText(newPlantNickname, 60) || nextName;
+    const deviceCode = editingPlant.device_code || null;
+    const nextImageUrl = editImageUrl || null;
     setBusy(true);
     try {
-      await updateUserPlant(editingPlant.id, {
-        plant_name: safeText(newPlantName, 60),
-        nickname: safeText(newPlantNickname, 60) || safeText(newPlantName, 60),
+      // plant_style 由后端转写到设备表，所以只在有设备时提交
+      const payload: {
+        plant_name: string;
+        nickname: string;
+        location: string;
+        plant_style?: PlantStyle;
+        image_url?: string;
+      } = {
+        plant_name: nextName,
+        nickname: nextNickname,
         location: newPlantLocation,
-      });
-      setPlants(plants.map(p => {
+      };
+      if (deviceCode && editStyle) payload.plant_style = editStyle;
+      if (nextImageUrl !== editInitialImageUrl) payload.image_url = nextImageUrl || '';
+
+      await updateUserPlant(editingPlant.id, payload);
+      setPlants(prev => prev.map(p => {
         if (p.id === editingPlant.id) {
           return {
             ...p,
-            plant_name: safeText(newPlantName, 60),
-            nickname: safeText(newPlantNickname, 60) || safeText(newPlantName, 60),
+            plant_name: nextName,
+            nickname: nextNickname,
             location: newPlantLocation,
+            image_url: nextImageUrl || undefined,
           };
         }
         return p;
       }));
+      if (deviceCode && editStyle) {
+        setDeviceStyles(prev => ({ ...prev, [deviceCode]: editStyle }));
+      }
       setShowEditModal(false);
       setEditingPlant(null);
       setNewPlantName('');
       setNewPlantNickname('');
       setNewPlantLocation('other');
+      setEditStyle(null);
+      setEditImageUrl(null);
+      setEditInitialImageUrl(null);
     } catch (error) {
       Alert.alert('失败', getApiErrorMessage(error, '无法更新植物信息'));
     } finally {
@@ -267,6 +365,12 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
     } finally {
       setBusy(false);
     }
+  };
+
+  // 卡片上的花盆外观：设备表里有就用它，没有就按植物名推断
+  const styleForPlant = (plant: UserPlant): PlantStyle => {
+    const known = plant.device_code ? normalizeStyle(deviceStyles[plant.device_code]) : null;
+    return known || kindFor(plant.plant_name || '', 0);
   };
 
   const handlePlantPress = (plant: UserPlant) => {
@@ -433,101 +537,150 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
             </TouchableOpacity>
           </View>
         ) : (
-          filteredPlants.map((plant) => (
-            <TouchableOpacity key={plant.id} onPress={() => handlePlantPress(plant)} activeOpacity={0.8}>
-              <View style={styles.plantCard}>
-                <View style={styles.plantImage}>
-                  <Icons.Flower2 size={50} color="rgba(255,255,255,0.3)" />
-                  <TouchableOpacity onPress={() => handleDeletePlant(plant)} style={styles.deleteButton}
-                    accessibilityRole="button"
-                    accessibilityLabel="删除植物">
-                    <Icons.X size={16} color="#fff" />
-                  </TouchableOpacity>
-                  <View style={styles.plantImageOverlay}>
-                    <Text style={styles.plantNickname} numberOfLines={1}>{safeText(plant.nickname || plant.plant_name, 40)}</Text>
-                    <Text style={styles.plantName} numberOfLines={1}>{safeText(plant.plant_name, 60)}</Text>
-                    {(plant.location || plant.device_code) && (
-                      <View style={styles.plantMetaRow}>
-                        {plant.location && (
-                          <View style={styles.plantEnvBadge}>
-                            <Text style={styles.plantEnvText}>{environmentLabels[plant.location] || plant.location}</Text>
-                          </View>
-                        )}
-                        {plant.device_code && (
-                          <TouchableOpacity
-                            onPress={(event) => {
-                              // 阻止整卡跳转，只打开二维码
-                              event.stopPropagation();
-                              setQrPlant(plant);
-                            }}
-                            style={styles.qrChip}
-                            accessibilityRole="button"
-                            accessibilityLabel="查看花盆二维码"
-                          >
-                            <Text style={styles.qrChipText}>二维码</Text>
-                          </TouchableOpacity>
-                        )}
-                      </View>
+          filteredPlants.map((plant: UserPlant) => {
+            const photo = getFullImageUrl(plant.image_url);
+            const careRecords = plantCareRecords[plant.id] || [];
+            const lastWatering = careRecords.find(r => r.care_type === 'watering');
+            const wateringCount = careRecords.filter(r => r.care_type === 'watering').length;
+            const wateredDays = lastWatering ? safeDaysSince(lastWatering.created_at) : null;
+            const waterLabel = !lastWatering || wateredDays === null
+              ? '浇水'
+              : wateredDays === 0
+                ? '今天已浇'
+                : wateredDays === 1
+                  ? '昨天浇过'
+                  : wateredDays + ' 天前浇过';
+            const online = plant.device_code ? deviceOnline[plant.device_code] : undefined;
+            // 设备在线状态可能取不到（接口失败或设备从未上报），取不到时不要谎报「状态良好」
+            const stateText = !plant.device_code
+              ? '未连接设备'
+              : online === false
+                ? '设备离线'
+                : wateredDays !== null && wateredDays >= 7
+                  ? '该浇水了'
+                  : online === true
+                    ? '状态良好'
+                    : '状态未知';
+            const stateColor = stateText === '该浇水了'
+              ? colors.warning
+              : stateText === '状态良好'
+                ? colors.success
+                : stateText === '设备离线'
+                  ? colors.error
+                  : colors['text-tertiary'];
+            return (
+              <TouchableOpacity key={plant.id} onPress={() => handlePlantPress(plant)} activeOpacity={0.9} style={styles.plantCardWrap}>
+                <View style={styles.plantCard}>
+                  <View style={styles.plantHero}>
+                    {photo ? (
+                      <Image source={{ uri: photo }} style={styles.plantPhoto} resizeMode={'cover'} />
+                    ) : (
+                      <LinearGradient
+                        colors={['#FFF4F7', '#FBE6EC']}
+                        start={{ x: 0.1, y: 0 }}
+                        end={{ x: 0.9, y: 1 }}
+                        style={styles.heroPlain}
+                      >
+                        <View style={styles.heroArt}>
+                          <PotArt kind={styleForPlant(plant)} width={126} />
+                        </View>
+                      </LinearGradient>
                     )}
-                  </View>
-                </View>
-                <View style={styles.plantInfo}>
-                  <View style={styles.plantStats}>
-                    <View style={styles.statItem}>
-                      <Icons.Clock size={20} color={colors.primary} />
-                      <Text style={styles.plantStatValue}>
-                        {safeFormatDate(plant.created_at, { year: 'numeric', month: '2-digit' })}
-                      </Text>
-                      <Text style={styles.plantStatLabel}>入园日期</Text>
+                    {photo ? (
+                      <LinearGradient
+                        colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']}
+                        style={styles.heroScrim}
+                      />
+                    ) : null}
+                    <View style={styles.heroTop}>
+                      <View style={[styles.heroChip, photo ? styles.heroChipOnPhoto : null]}>
+                        <Text
+                          style={[styles.heroChipText, photo ? styles.heroChipTextOnPhoto : null]}
+                          numberOfLines={1}
+                        >
+                          {environmentLabels[plant.location || 'other'] || '其他位置'}
+                        </Text>
+                      </View>
+                      <View style={[styles.heroChip, photo ? styles.heroChipOnPhoto : null]}>
+                        <View style={[styles.heroDot, { backgroundColor: stateColor }]} />
+                        <Text
+                          style={[styles.heroChipText, photo ? styles.heroChipTextOnPhoto : null]}
+                          numberOfLines={1}
+                        >
+                          {stateText}
+                        </Text>
+                      </View>
+                      <View style={styles.heroSpacer} />
+                      {plant.device_code ? (
+                        <TouchableOpacity
+                          onPress={(event) => { event.stopPropagation(); setQrPlant(plant); }}
+                          style={[styles.heroQr, photo ? styles.heroQrOnPhoto : null]}
+                          hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                          accessibilityRole={'button'}
+                          accessibilityLabel={'查看花盆二维码'}
+                        >
+                          <Text style={[styles.heroQrText, photo ? styles.heroQrTextOnPhoto : null]}>二维码</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      <TouchableOpacity
+                        onPress={(event) => { event.stopPropagation(); handleDeletePlant(plant); }}
+                        style={styles.heroDelete}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityRole={'button'}
+                        accessibilityLabel={'删除植物'}
+                      >
+                        <Icons.X size={15} color={'#fff'} />
+                      </TouchableOpacity>
                     </View>
-                    <TouchableOpacity onPress={() => handleWaterPlant(plant.id)} style={styles.statItem}
-                      accessibilityRole="button"
-                      accessibilityLabel="快速浇水">
-                      <Icons.Droplets size={20} color={colors.info} />
-                      <Text style={[styles.plantStatValue, { color: colors.info }]}>
-                        {(() => {
-                          const records = plantCareRecords[plant.id] || [];
-                          const lastWatering = records.find(r => r.care_type === 'watering');
-                          if (lastWatering) {
-                            const days = safeDaysSince(lastWatering.created_at);
-                            if (days === null) return '浇水';
-                            if (days === 0) return '今天已浇';
-                            if (days === 1) return '昨天浇';
-                            return `${days}天前`;
-                          }
-                          return '浇水';
-                        })()}
+                    <View style={[styles.heroText, photo ? null : styles.heroTextPlain]}>
+                      <Text
+                        style={[styles.heroNickname, photo ? styles.heroNicknameOnPhoto : null]}
+                        numberOfLines={1}
+                      >
+                        {safeText(plant.nickname || plant.plant_name, 40)}
                       </Text>
-                      <Text style={styles.plantStatLabel}>
-                        {(() => {
-                          const records = plantCareRecords[plant.id] || [];
-                          const count = records.filter(r => r.care_type === 'watering').length;
-                          return count > 0 ? `${count}次记录` : '快速操作';
-                        })()}
+                      <Text
+                        style={[styles.heroPlantName, photo ? styles.heroPlantNameOnPhoto : null]}
+                        numberOfLines={1}
+                      >
+                        {safeText(plant.plant_name, 60)}
                       </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleEditPlant(plant)} style={styles.statItem}
-                      accessibilityRole="button"
-                      accessibilityLabel="编辑植物">
-                      <Icons.Edit2 size={20} color={colors.success} />
-                      <Text style={[styles.plantStatValue, { color: colors.success }]}>编辑</Text>
-                      <Text style={styles.plantStatLabel}>修改信息</Text>
-                    </TouchableOpacity>
+                    </View>
                   </View>
-                  {/* <View style={styles.plantActions}>
-                    <TouchableOpacity onPress={() => handleWaterPlant(plant.id)} style={styles.actionButton} activeOpacity={0.7}>
-                      <Icons.Droplets size={16} color={colors.info} />
-                      <Text style={styles.actionButtonText}>已浇水</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleEditPlant(plant)} style={styles.actionButton} activeOpacity={0.7}>
-                      <Icons.Edit2 size={16} color={colors.success} />
-                      <Text style={[styles.actionButtonText, { color: colors.success }]}>编辑</Text>
-                    </TouchableOpacity>
-                  </View> */}
+                  <View style={styles.plantInfo}>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.infoHint} numberOfLines={1}>
+                        {wateringCount > 0 ? '已记录 ' + wateringCount + ' 次浇水' : '还没有浇水记录'}
+                      </Text>
+                      <Text style={styles.infoDate}>
+                        {safeFormatDate(plant.created_at, { year: 'numeric', month: '2-digit' }) + ' 入盆'}
+                      </Text>
+                    </View>
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        onPress={() => handleWaterPlant(plant.id)}
+                        style={[styles.actionBtn, styles.actionBtnWater]}
+                        accessibilityRole={'button'}
+                        accessibilityLabel={'快速浇水'}
+                      >
+                        <Icons.Droplets size={16} color={colors.info} />
+                        <Text style={[styles.actionBtnText, { color: colors.info }]}>{waterLabel}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleEditPlant(plant)}
+                        style={[styles.actionBtn, styles.actionBtnEdit]}
+                        accessibilityRole={'button'}
+                        accessibilityLabel={'编辑花盆'}
+                      >
+                        <Icons.Edit2 size={16} color={colors['text-secondary']} />
+                        <Text style={[styles.actionBtnText, { color: colors['text-secondary'] }]}>编辑</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 </View>
-              </View>
-            </TouchableOpacity>
-          ))
+              </TouchableOpacity>
+            );
+          })
         )}
       </ScrollView>
 
@@ -593,7 +746,8 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
 
       <Modal visible={showEditModal} animationType="slide" transparent onRequestClose={() => setShowEditModal(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, styles.modalScroll]}>
+            <ScrollView showsVerticalScrollIndicator={false}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>编辑植物</Text>
               <TouchableOpacity onPress={() => setShowEditModal(false)}
@@ -639,6 +793,88 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
                 </TouchableOpacity>
               ))}
             </View>
+
+            <Text style={styles.inputLabel}>花盆照片</Text>
+            <View style={styles.coverRow}>
+              <View style={styles.coverPreview}>
+                {getFullImageUrl(editImageUrl) ? (
+                  <Image source={{ uri: getFullImageUrl(editImageUrl)! }} style={styles.coverPreviewImage} resizeMode="cover" />
+                ) : (
+                  <PotArt kind={editStyle || 'empty'} width={46} />
+                )}
+              </View>
+              <View style={styles.coverActions}>
+                <TouchableOpacity
+                  onPress={() => handlePickCover('camera')}
+                  style={styles.coverButton}
+                  disabled={coverBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="拍摄花盆照片"
+                >
+                  <Icons.Camera size={16} color={colors.primary} />
+                  <Text style={styles.coverButtonText}>{coverBusy ? '上传中…' : '拍照'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handlePickCover('gallery')}
+                  style={styles.coverButton}
+                  disabled={coverBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="从相册选择花盆照片"
+                >
+                  <Icons.Image size={16} color={colors.primary} />
+                  <Text style={styles.coverButtonText}>相册</Text>
+                </TouchableOpacity>
+                {editImageUrl ? (
+                  <TouchableOpacity
+                    onPress={() => setEditImageUrl(null)}
+                    style={styles.coverClear}
+                    accessibilityRole="button"
+                    accessibilityLabel="移除花盆照片"
+                  >
+                    <Text style={styles.coverClearText}>移除</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+
+            <Text style={styles.inputLabel}>花盆样式</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.styleScroll}>
+              <View style={styles.styleRow}>
+                {STYLE_KINDS.map(kind => {
+                  const active = (editStyle || 'empty') === kind;
+                  return (
+                    <TouchableOpacity
+                      key={kind}
+                      onPress={() => setEditStyle(kind)}
+                      style={[styles.styleCard, active && styles.styleCardActive]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={'花盆样式 ' + STYLE_LABELS[kind]}
+                    >
+                      <PotArt kind={kind} width={56} />
+                      <Text style={[styles.styleName, active && styles.styleNameActive]}>
+                        {STYLE_LABELS[kind]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+
+            {editingPlant?.device_code ? (
+              <TouchableOpacity
+                onPress={handleReprovision}
+                style={styles.reprovisionRow}
+                accessibilityRole="button"
+                accessibilityLabel="重新配网"
+              >
+                <Icons.Wifi size={16} color={colors.info} />
+                <Text style={styles.reprovisionText}>重新连接 Wi-Fi</Text>
+                <Text style={styles.reprovisionHint}>{editingPlant.device_code}</Text>
+                <Icons.ChevronRight size={16} color={colors['text-tertiary']} />
+              </TouchableOpacity>
+            ) : null}
+
             <TouchableOpacity onPress={handleSaveEdit} style={styles.submitButton}
               disabled={isSubmitting}
               accessibilityRole="button"
@@ -647,6 +883,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
             >
               <Text style={styles.submitButtonText}>保存修改</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -695,25 +932,41 @@ const styles = StyleSheet.create({
   emptySubtitle: { fontSize: 14, color: colors['text-secondary'], marginBottom: spacing.lg },
   emptyAddButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.primary, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: 12 },
   emptyAddButtonText: { color: '#fff', fontSize: 15, fontWeight: '500' },
-  plantCard: { backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden', marginBottom: spacing.md, shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 },
-  plantImage: { height: 160, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  deleteButton: { position: 'absolute', top: spacing.sm, right: spacing.sm, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.3)', alignItems: 'center', justifyContent: 'center' },
-  plantImageOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: spacing.md, backgroundColor: 'rgba(0,0,0,0.5)' },
-  plantNickname: { fontSize: 20, fontWeight: 'bold', color: '#fff' },
-  plantName: { fontSize: 14, color: 'rgba(255,255,255,0.8)' },
-  plantMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xs },
-  plantEnvBadge: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: 8, marginRight: spacing.xs },
-  plantEnvText: { color: '#fff', fontSize: 12 },
-  qrChip: { backgroundColor: 'rgba(255,255,255,0.24)', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: 8 },
-  qrChipText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  plantInfo: { padding: spacing.md },
-  plantStats: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: spacing.md },
-  statItem: { alignItems: 'center', padding: spacing.sm, backgroundColor: colors.background, borderRadius: 12, flex: 1, marginHorizontal: spacing.xs },
-  plantStatValue: { fontSize: 14, fontWeight: 'bold', color: colors.text, marginTop: spacing.xs },
-  plantStatLabel: { fontSize: 12, color: colors['text-tertiary'], marginTop: 2 },
-  plantActions: { flexDirection: 'row', gap: spacing.sm },
-  actionButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingVertical: spacing.sm, borderRadius: 12, borderWidth: 1, borderColor: colors.info },
-  actionButtonText: { fontSize: 14, fontWeight: '500', color: colors.info },
+  // iOS 的阴影会被 overflow: hidden 裁掉，所以外层负责阴影、内层负责裁圆角
+  plantCardWrap: { marginBottom: spacing.lg, borderRadius: 20, backgroundColor: colors.surface, shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.08, shadowRadius: 18, elevation: 4 },
+  plantCard: { backgroundColor: colors.surface, borderRadius: 20, overflow: 'hidden' },
+  plantHero: { height: 176, position: 'relative', justifyContent: 'flex-end' },
+  heroPlain: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  heroArt: { position: 'absolute', right: -6, bottom: 0 },
+  heroScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  plantPhoto: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  heroTop: { position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  heroChip: { flexDirection: 'row', alignItems: 'center', height: 24, paddingHorizontal: 9, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.88)' },
+  heroChipOnPhoto: { backgroundColor: 'rgba(0,0,0,0.32)' },
+  heroChipText: { fontSize: 11.5, fontWeight: '500', color: colors['text-secondary'] },
+  heroChipTextOnPhoto: { color: '#fff' },
+  heroDot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
+  heroSpacer: { flex: 1 },
+  heroQr: { height: 24, paddingHorizontal: 9, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.88)' },
+  heroQrOnPhoto: { backgroundColor: 'rgba(0,0,0,0.32)' },
+  heroQrText: { fontSize: 11.5, fontWeight: '600', color: colors.primaryDark },
+  heroQrTextOnPhoto: { color: '#fff' },
+  heroDelete: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.28)' },
+  heroText: { paddingHorizontal: 14, paddingBottom: 12 },
+  heroTextPlain: { paddingRight: 126 },
+  heroNickname: { fontSize: 21, fontWeight: '700', color: colors.text, letterSpacing: 0.2 },
+  heroNicknameOnPhoto: { color: '#fff' },
+  heroPlantName: { marginTop: 3, fontSize: 12.5, color: colors['text-secondary'] },
+  heroPlantNameOnPhoto: { color: 'rgba(255,255,255,0.82)' },
+  plantInfo: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  infoHint: { flex: 1, fontSize: 12.5, color: colors['text-secondary'], marginRight: spacing.sm },
+  infoDate: { fontSize: 11.5, color: colors['text-tertiary'] },
+  actionRow: { flexDirection: 'row', gap: spacing.sm, marginTop: 12 },
+  actionBtn: { flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 12 },
+  actionBtnWater: { backgroundColor: colors.infoLight },
+  actionBtnEdit: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+  actionBtnText: { fontSize: 13, fontWeight: '600' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
@@ -727,4 +980,23 @@ const styles = StyleSheet.create({
   locationChipTextActive: { color: '#fff' },
   submitButton: { backgroundColor: colors.primary, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.sm },
   submitButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  // 编辑弹窗：可滚动内容 + 照片与样式选择
+  modalScroll: { maxHeight: '88%' },
+  coverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+  coverPreview: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  coverPreviewImage: { width: '100%', height: '100%' },
+  coverActions: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  coverButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 10, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface },
+  coverButtonText: { fontSize: 13, color: colors.primary, fontWeight: '600' },
+  coverClear: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
+  coverClearText: { fontSize: 12, color: colors['text-tertiary'] },
+  styleScroll: { marginBottom: spacing.md },
+  styleRow: { flexDirection: 'row', gap: spacing.sm, paddingRight: spacing.md },
+  styleCard: { width: 76, alignItems: 'center', paddingVertical: spacing.sm, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: 'transparent' },
+  styleCardActive: { borderColor: colors.primary, backgroundColor: '#fff5f7' },
+  styleName: { fontSize: 11, color: colors['text-secondary'], marginTop: 2 },
+  styleNameActive: { color: colors.primary, fontWeight: '600' },
+  reprovisionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderRadius: 12, backgroundColor: colors.infoLight, marginBottom: spacing.md },
+  reprovisionText: { fontSize: 14, color: colors.info, fontWeight: '500' },
+  reprovisionHint: { flex: 1, fontSize: 12, color: colors['text-tertiary'], textAlign: 'right' },
 });

@@ -25,9 +25,10 @@ import { PotCard, potViewsFromDevices } from '../components/PotCard';
 import { EmptyArt } from '../components/PotArt';
 import type { PotView } from '../components/PotCard';
 import { PotAddGuide } from '../components/PotAddGuide';
+import { PhotoCaptureModal } from '../components/PhotoCaptureModal';
 import { getDevices } from '../services/deviceService';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
-import { takePhoto, selectFromGallery, recognizePlant, RecognitionResult } from '../services/recognitionService';
+import { recognizePlant, RecognitionResult } from '../services/recognitionService';
 import { getPopularPlants, Plant } from '../services/plantService';
 import { getWeatherTips, WeatherData } from '../services/weatherService';
 import { API_BASE_URL } from '../services/config';
@@ -66,6 +67,7 @@ interface IdentifyScreenProps extends Partial<NavigationProps> {}
 
 export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, onRequireLogin }: IdentifyScreenProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [showPlantCard, setShowPlantCard] = useState(false);
   const [recognitionResult, setRecognitionResult] = useState<RecognitionResult | null>(null);
   const [plantNickname, setPlantNickname] = useState('');
@@ -346,26 +348,11 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
     };
   }, [reducedMotion, pulseAnim, floatAnim, slideAnim]);
 
-  const handleIdentify = async (source: 'camera' | 'gallery') => {
-    if (busyRef.current) return;
+  const handleIdentify = async (imageUri: string) => {
+    if (busyRef.current || !imageUri) return;
     busyRef.current = true;
     try {
       setIsLoading(true);
-      const response = source === 'camera'
-        ? await takePhoto()
-        : await selectFromGallery();
-
-      if (response.canceled || !response.assets || response.assets.length === 0) {
-        setIsLoading(false);
-        return;
-      }
-
-      const imageUri = response.assets[0].uri;
-      if (!imageUri) {
-        setIsLoading(false);
-        return;
-      }
-
       // 保存照片URI用于显示
       setCapturedImageUri(imageUri);
 
@@ -683,143 +670,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
           </View>
 
           {/* 主识别区域卡片 */}
-          <Animated.View
-            style={[
-              styles.identifyCard,
-              { transform: [{ translateY: slideAnim }] },
-            ]}
-          >
-            {!showPlantCard ? (
-              <>
-                <View style={styles.identifyHeader}>
-                  <View style={styles.identifyBadge}>
-                    <Icons.Camera size={14} color={colors.primary} />
-                    <Text style={styles.identifyBadgeText}>AI 智能识别</Text>
-                  </View>
-                  <Text style={styles.identifyTitle}>拍照识别植物</Text>
-                  <Text style={styles.identifyDesc}>拍一张植物照片，AI帮你识别种类和养护方法</Text>
-                </View>
 
-                {/* 大拍照按钮 - 脉动效果 */}
-                <View style={styles.buttonContainer}>
-                  {isLoading ? (
-                    <View style={styles.loadingContainer}>
-                      <View style={styles.loadingCircle}>
-                        <ActivityIndicator size="large" color={colors.primary} />
-                      </View>
-                      <Text style={styles.loadingText}>AI 正在识别中...</Text>
-                      <Text style={styles.loadingSubtext}>请稍候，正在分析植物特征</Text>
-                    </View>
-                  ) : (
-                    <>
-                      <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-                        <TouchableOpacity
-                          onPress={() => handleIdentify('camera')}
-                          activeOpacity={0.9}
-                          style={styles.mainButton}
-                        >
-                          <View style={styles.mainButtonInner}>
-                            <Icons.Camera size={36} color="#fff" />
-                          </View>
-                          <View style={styles.mainButtonGlow} />
-                        </TouchableOpacity>
-                      </Animated.View>
-                      <Text style={styles.buttonHint}>点击拍照识别</Text>
-
-                      {/* 相册导入 */}
-                      <View style={styles.galleryButton}>
-                        <TouchableOpacity
-                          onPress={() => handleIdentify('gallery')}
-                          style={styles.galleryButtonInner}
-                          activeOpacity={0.7}
-                        >
-                          <Icons.Image size={18} color={colors.primary} />
-                          <Text style={styles.galleryButtonText}>从相册选择</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </>
-                  )}
-                </View>
-              </>
-            ) : (
-              // 识别结果展示
-              <View>
-                <View style={styles.resultHeader}>
-                  <View style={styles.resultBadge}>
-                    <Icons.Check size={14} color="#fff" />
-                    <Text style={styles.resultBadgeText}>识别成功</Text>
-                  </View>
-                </View>
-
-                {/* 检测结果标签 */}
-                {detectionTags.length > 0 && (
-                  <View style={styles.detectionTagsCard}>
-                    <Text style={styles.detectionTagsTitle}>检测结果</Text>
-                    <View style={styles.detectionTagsList}>
-                      {detectionTags.map((tag, index) => (
-                        <View key={index} style={styles.detectionTag}>
-                          <View style={[styles.detectionTagDot, { backgroundColor: tag.color }]} />
-                          <Text style={styles.detectionTagName}>{tag.name}</Text>
-                          <Text style={styles.detectionTagSeparator}>×</Text>
-                          <Text style={[styles.detectionTagCount, { color: tag.color }]}>{tag.count}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                <View style={styles.resultCard}>
-                  {capturedImageUri && typeof capturedImageUri === 'string' && capturedImageUri.trim().length > 0 ? (
-                    <View style={styles.resultImageContainer}>
-                      {/* 图片 */}
-                      <Image source={{ uri: capturedImageUri }} style={styles.resultImage} />
-                      {/* 检测框覆盖层 */}
-                      <BboxOverlay
-                        imageUri={capturedImageUri}
-                        bboxes={detectionBboxes}
-                        containerHeight={200}
-                        containerWidth={Dimensions.get('window').width - spacing.md * 2}
-                      />
-                    </View>
-                  ) : (
-                    <View style={styles.resultPlantIcon}>
-                      <Icons.Flower2 size={32} color={colors.primary} />
-                    </View>
-                  )}
-                  <View style={styles.resultInfo}>
-                    <Text style={styles.plantName}>
-                      {recognitionResult?.name || '识别中...'}
-                    </Text>
-                    <View style={styles.confidenceBadge}>
-                      <Text style={styles.confidenceText}>
-                        {Math.round((recognitionResult?.confidence || 0) * 100)}% 匹配
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* 操作按钮 */}
-                <View style={styles.resultButtons}>
-                  <TouchableOpacity
-                    onPress={closePlantCard}
-                    style={styles.retryButton}
-                    activeOpacity={0.7}
-                  >
-                    <Icons.ArrowLeft size={16} color={colors['text-secondary']} />
-                    <Text style={styles.retryButtonText}>重新识别</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handleAddToGarden}
-                    style={styles.addButton}
-                    activeOpacity={0.7}
-                  >
-                    <Icons.Plus size={18} color="#fff" />
-                    <Text style={styles.addButtonText}>加入花园</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-          </Animated.View>
 
 
 
@@ -827,7 +678,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
 
           {/* 今日小贴士 - 天气卡片 */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>今日小贴士</Text>
             {weatherLoading ? (
               <View style={styles.weatherLoading}>
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -967,6 +817,134 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               )})}
             </ScrollView>
           </View>
+                    <Animated.View
+            style={[
+              styles.identifyCard,
+              { transform: [{ translateY: slideAnim }] },
+            ]}
+          >
+            {!showPlantCard ? (
+              <>
+                <View style={styles.identifyHeader}>
+                  <View style={styles.identifyBadge}>
+                    <Icons.Camera size={14} color={colors.primary} />
+                    <Text style={styles.identifyBadgeText}>AI 智能识别</Text>
+                  </View>
+                  <Text style={styles.identifyTitle}>拍照识别植物</Text>
+                  <Text style={styles.identifyDesc}>拍一张植物照片，AI帮你识别种类和养护方法</Text>
+                </View>
+
+                {/* 大拍照按钮 - 脉动效果 */}
+                <View style={styles.buttonContainer}>
+                  {isLoading ? (
+                    <View style={styles.loadingContainer}>
+                      <View style={styles.loadingCircle}>
+                        <ActivityIndicator size="large" color={colors.primary} />
+                      </View>
+                      <Text style={styles.loadingText}>AI 正在识别中...</Text>
+                      <Text style={styles.loadingSubtext}>请稍候，正在分析植物特征</Text>
+                    </View>
+                  ) : (
+                    <>
+                      <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                        <TouchableOpacity
+                          onPress={() => setCameraOpen(true)}
+                          accessibilityRole="button"
+                          accessibilityLabel="拍照识别"
+                          activeOpacity={0.9}
+                          style={styles.mainButton}
+                        >
+                          <View style={styles.mainButtonInner}>
+                            <Icons.Camera size={36} color="#fff" />
+                          </View>
+                          <View style={styles.mainButtonGlow} />
+                        </TouchableOpacity>
+                      </Animated.View>
+                      <Text style={styles.buttonHint}>点击拍照识别</Text>
+
+                    </>
+                  )}
+                </View>
+              </>
+            ) : (
+              // 识别结果展示
+              <View>
+                <View style={styles.resultHeader}>
+                  <View style={styles.resultBadge}>
+                    <Icons.Check size={14} color="#fff" />
+                    <Text style={styles.resultBadgeText}>识别成功</Text>
+                  </View>
+                </View>
+
+                {/* 检测结果标签 */}
+                {detectionTags.length > 0 && (
+                  <View style={styles.detectionTagsCard}>
+                    <Text style={styles.detectionTagsTitle}>检测结果</Text>
+                    <View style={styles.detectionTagsList}>
+                      {detectionTags.map((tag, index) => (
+                        <View key={index} style={styles.detectionTag}>
+                          <View style={[styles.detectionTagDot, { backgroundColor: tag.color }]} />
+                          <Text style={styles.detectionTagName}>{tag.name}</Text>
+                          <Text style={styles.detectionTagSeparator}>×</Text>
+                          <Text style={[styles.detectionTagCount, { color: tag.color }]}>{tag.count}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                <View style={styles.resultCard}>
+                  {capturedImageUri && typeof capturedImageUri === 'string' && capturedImageUri.trim().length > 0 ? (
+                    <View style={styles.resultImageContainer}>
+                      {/* 图片 */}
+                      <Image source={{ uri: capturedImageUri }} style={styles.resultImage} />
+                      {/* 检测框覆盖层 */}
+                      <BboxOverlay
+                        imageUri={capturedImageUri}
+                        bboxes={detectionBboxes}
+                        containerHeight={200}
+                        containerWidth={Dimensions.get('window').width - spacing.md * 2}
+                      />
+                    </View>
+                  ) : (
+                    <View style={styles.resultPlantIcon}>
+                      <Icons.Flower2 size={32} color={colors.primary} />
+                    </View>
+                  )}
+                  <View style={styles.resultInfo}>
+                    <Text style={styles.plantName}>
+                      {recognitionResult?.name || '识别中...'}
+                    </Text>
+                    <View style={styles.confidenceBadge}>
+                      <Text style={styles.confidenceText}>
+                        {Math.round((recognitionResult?.confidence || 0) * 100)}% 匹配
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* 操作按钮 */}
+                <View style={styles.resultButtons}>
+                  <TouchableOpacity
+                    onPress={closePlantCard}
+                    style={styles.retryButton}
+                    activeOpacity={0.7}
+                  >
+                    <Icons.ArrowLeft size={16} color={colors['text-secondary']} />
+                    <Text style={styles.retryButtonText}>重新识别</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleAddToGarden}
+                    style={styles.addButton}
+                    activeOpacity={0.7}
+                  >
+                    <Icons.Plus size={18} color="#fff" />
+                    <Text style={styles.addButtonText}>加入花园</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </Animated.View>
                     {/* 快捷功能 - 横向卡片 */}
           <View style={[styles.section, styles.lastRow]}>
             <Text style={styles.sectionTitle}>快捷功能</Text>
@@ -1001,6 +979,9 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
 
       </ScrollView>
 
+      {cameraOpen ? (
+        <PhotoCaptureModal title="拍照识别植物" onClose={() => setCameraOpen(false)} onPhoto={handleIdentify} />
+      ) : null}
       <PotAddGuide
         visible={showPotGuide}
         onClose={() => setShowPotGuide(false)}
@@ -1338,30 +1319,6 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
     marginTop: spacing.md,
   },
-  galleryButton: {
-    width: '100%',
-    marginTop: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  galleryButtonInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.md,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    borderRadius: 14,
-    backgroundColor: colors.primary + '08',
-  },
-  galleryButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.primary,
-    marginLeft: spacing.sm,
-  },
-
   // Result
   resultHeader: {
     alignItems: 'center',

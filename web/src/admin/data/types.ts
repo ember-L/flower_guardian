@@ -102,6 +102,17 @@ export type Reading = {
   created_at: string;
 };
 
+/** 上报报文的入参（固件与模拟器共用）；后端字段全部可选。 */
+export type ReadingInput = {
+  soil_moisture?: number | null;
+  soil_temp?: number | null;
+  air_temp?: number | null;
+  air_humidity?: number | null;
+  light_lux?: number | null;
+  firmware?: string;
+  ip_address?: string | null;
+};
+
 export type Thresholds = {
   moistureMin: number;
   moistureMax: number;

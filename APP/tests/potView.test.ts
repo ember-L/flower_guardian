@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { potViewFromDevice, potViewsFromDevices } from "../src/utils/potView.ts";
 
 const base = {
-  code: "FG-ESP32-001", name: "花盆 FG-ESP32-001", plant_name: "", plant_style: null,
+  code: "FG-ESP32-001", name: "小花1", plant_name: "", plant_style: null,
   last_seen: null, need_water: false,
 };
 
@@ -48,4 +48,67 @@ test("style wins over name and invalid style falls back", () => {
   assert.equal(potViewFromDevice({ ...base, plant_name: "绿萝", plant_style: "succulent" } as any, 0).kind, "succulent");
   assert.equal(potViewFromDevice({ ...base, plant_name: "龟背竹" } as any, 0).kind, "fig");
   assert.equal(potViewFromDevice({ ...base, plant_name: "绿萝", plant_style: "bonsai" } as any, 0).kind, "pothos");
+});
+
+// 首页卡片曾经把植物名同时写进 plantName 和 nickname，出现「两个绿箩」
+test("pot name comes from device.name, never repeats the plant name", () => {
+  const view = potViewFromDevice(
+    { ...base, name: "小花1", plant_name: "绿箩", plant_style: "pothos" } as any,
+    0,
+  );
+  assert.equal(view.plantName, "绿箩");
+  assert.equal(view.potName, "小花1");
+  assert.notEqual(view.potName, view.plantName);
+  // 没有花盆名时退回空串，卡片就不渲染副标题
+  assert.equal(potViewFromDevice({ ...base, name: "", plant_name: "绿箩" } as any, 0).potName, "");
+});
+
+test("readings outside the device thresholds are flagged", () => {
+  const device = {
+    ...base,
+    name: "小花1",
+    plant_name: "绿箩",
+    need_water: false,
+    online: true,
+    latest: { device_code: base.code, soil_moisture: 22, soil_temp: 33.5, light_lux: 42000 },
+    thresholds: {
+      moistureMin: 35, moistureMax: 70, tempMin: 12, tempMax: 30, luxMin: 500, luxMax: 30000,
+    },
+  };
+  const view = potViewFromDevice(device as any, 0);
+  assert.equal(view.moistureAlert, true); // 22 < 35
+  assert.equal(view.soilTempAlert, true); // 33.5 > 30
+  assert.equal(view.lightAlert, true); // 42000 > 30000
+});
+
+test("in-range readings are not flagged", () => {
+  const device = {
+    ...base,
+    plant_name: "绿箩",
+    latest: { device_code: base.code, soil_moisture: 48, soil_temp: 22.4, light_lux: 8000 },
+  };
+  const view = potViewFromDevice(device as any, 0);
+  assert.equal(view.moistureAlert, false);
+  assert.equal(view.soilTempAlert, false);
+  assert.equal(view.lightAlert, false);
+});
+
+// 后端 need_water（阈值 30%）与卡片阈值口径不同：缺水时即使数字仍在 35–70 区间，也要标红
+test("need_water alone is enough to flag moisture", () => {
+  const device = {
+    ...base,
+    plant_name: "绿箩",
+    need_water: true,
+    latest: { device_code: base.code, soil_moisture: 32, soil_temp: 22.4, light_lux: 8000 },
+  };
+  const view = potViewFromDevice(device as any, 0);
+  assert.equal(view.moistureAlert, true);
+});
+
+test("missing readings are never flagged (muted dash instead)", () => {
+  const view = potViewFromDevice({ ...base, plant_name: "绿箩", latest: null } as any, 0);
+  assert.equal(view.moisture, "--");
+  assert.equal(view.moistureAlert, false);
+  assert.equal(view.soilTempAlert, false);
+  assert.equal(view.lightAlert, false);
 });

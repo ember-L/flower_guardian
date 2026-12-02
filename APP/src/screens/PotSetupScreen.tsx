@@ -375,6 +375,13 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
     enterStep2();
   };
 
+  // step2 回 step1：保留已填名称/位置（step2InitRef 已置位），只清掉本步的错误提示
+  const goToStep1 = () => {
+    setNameError(null);
+    setSaveError(null);
+    setStep(1);
+  };
+
   const openWifiSettings = async () => {
     try {
       if (Platform.OS === 'ios') {
@@ -989,31 +996,31 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
             );
           })}
         </View>
-      </View>
 
-      <View style={styles.deviceStrip}>
-        <View style={styles.deviceStripHead}>
-          <Text style={styles.deviceStripCode}>{code}</Text>
-          <View style={styles.statusLine}>
-            <View
-              style={[
-                styles.statusDot,
-                { backgroundColor: device?.online === true ? colors.success : colors['text-light'] },
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                { color: device?.online === true ? colors.success : colors['text-tertiary'] },
-              ]}
-            >
-              {device?.online === true ? '在线' : '未上线'}
-            </Text>
+        <View style={styles.deviceMeta}>
+          <View style={styles.deviceMetaRow}>
+            <Text style={styles.deviceMetaCode}>{code}</Text>
+            <View style={styles.statusLine}>
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: device?.online === true ? colors.success : colors['text-light'] },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusText,
+                  { color: device?.online === true ? colors.success : colors['text-tertiary'] },
+                ]}
+              >
+                {device?.online === true ? '在线' : '未上线'}
+              </Text>
+            </View>
           </View>
+          {device?.online === true ? null : (
+            <Text style={styles.deviceMetaHint}>未上线不影响填写，联网后会自动同步</Text>
+          )}
         </View>
-        {device?.online === true ? null : (
-          <Text style={styles.deviceStripHint}>未上线不影响填写，联网后会自动同步</Text>
-        )}
       </View>
     </>
   );
@@ -1059,7 +1066,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
         </View>
         {photoError ? <Text style={styles.errorText}>{photoError}</Text> : null}
         {recognition ? (
-          <View style={styles.recognitionBox}>
+          <View style={[styles.recognitionBox, styles.recognitionBoxTight]}>
             <Text style={styles.recognitionText}>
               识别结果：{recognition.name}（置信度 {Math.round(recognition.confidence * 100)}%）
             </Text>
@@ -1067,18 +1074,20 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
           </View>
         ) : null}
 
-        <Text style={styles.inputLabel}>植物名称（可留空）</Text>
-        <View style={styles.inputWrap}>
-          <TextInput
-            style={styles.input}
-            value={plantName}
-            onChangeText={handlePlantNameChange}
-            placeholder="例如：绿萝"
-            placeholderTextColor={colors['text-light']}
-            maxLength={100}
-            editable={!saving}
-            accessibilityLabel="植物名称"
-          />
+        <View style={styles.fieldGroup}>
+          <Text style={styles.inputLabel}>植物名称（可留空）</Text>
+          <View style={[styles.inputWrap, styles.inputWrapLast]}>
+            <TextInput
+              style={styles.input}
+              value={plantName}
+              onChangeText={handlePlantNameChange}
+              placeholder="例如：绿萝"
+              placeholderTextColor={colors['text-light']}
+              maxLength={100}
+              editable={!saving}
+              accessibilityLabel="植物名称"
+            />
+          </View>
         </View>
       </View>
 
@@ -1265,7 +1274,14 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
         <View style={styles.footer}>
           <View style={styles.footerRow}>
             <TouchableOpacity
-              style={[styles.primaryBtn, styles.footerBtn]}
+              style={[styles.secondaryBtn, styles.flexBtn, styles.btnGap, styles.footerBtn]}
+              onPress={goToStep1}
+              accessibilityLabel="上一步"
+            >
+              <Text style={styles.secondaryBtnText}>上一步</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.primaryBtn, styles.flexBtn, styles.footerBtn]}
               onPress={handleStep2Next}
               accessibilityLabel="下一步"
             >
@@ -1484,6 +1500,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     ...shadows.sm,
   },
+  fieldGroup: {
+    marginTop: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
   onlineCard: {
     backgroundColor: colors.successLight,
     borderWidth: 1,
@@ -1551,9 +1573,10 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   inputLabel: {
-    fontSize: fontSize.md,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
     color: colors['text-secondary'],
-    marginBottom: spacing.xs,
+    marginBottom: spacing.sm,
   },
   inputWrap: {
     flexDirection: 'row',
@@ -1565,6 +1588,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.md,
+  },
+  inputWrapLast: {
+    marginBottom: 0,
   },
   input: {
     flex: 1,
@@ -1630,7 +1656,7 @@ const styles = StyleSheet.create({
   },
   btnRow: {
     flexDirection: 'row',
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
   flexBtn: {
     flex: 1,
@@ -1716,7 +1742,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    marginBottom: spacing.sm,
   },
   locationChip: {
     minHeight: 44,
@@ -1737,21 +1762,24 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontWeight: fontWeight.semibold,
   },
-  deviceStrip: {
-    paddingHorizontal: spacing.xs,
-    marginBottom: spacing.sm,
+  deviceMeta: {
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
   },
-  deviceStripHead: {
+  deviceMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  deviceStripCode: {
+  deviceMetaCode: {
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
     color: colors.text,
+    letterSpacing: 0.3,
   },
-  deviceStripHint: {
+  deviceMetaHint: {
     marginTop: spacing.xs,
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
@@ -1777,6 +1805,10 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     marginBottom: spacing.md,
   },
+  recognitionBoxTight: {
+    marginTop: spacing.sm,
+    marginBottom: 0,
+  },
   recognitionText: {
     fontSize: fontSize.sm,
     color: colors.text,
@@ -1787,11 +1819,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    marginTop: spacing.xs,
   },
   styleCard: {
     width: '48.5%',
     alignItems: 'center',
-    paddingVertical: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
     paddingHorizontal: spacing.sm,
     borderRadius: borderRadius.md,
     borderWidth: 1,
@@ -1804,9 +1838,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(244, 68, 102, 0.06)',
   },
   styleName: {
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
     fontSize: fontSize.md,
-    color: colors['text-secondary'],
+    fontWeight: fontWeight.medium,
+    color: colors.text,
     textAlign: 'center',
   },
   styleNameActive: {
@@ -1823,12 +1858,14 @@ const styles = StyleSheet.create({
   emptyCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing.sm,
+    minHeight: 64,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     borderRadius: borderRadius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.background,
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
   },
   emptyTextWrap: {
     flex: 1,

@@ -40,7 +40,7 @@ describe("deviceFlash route", () => {
 
   it("lists deviceFlash between devices and alerts", () => {
     const sensors = NAV_GROUPS.find((group) => group.label === "传感器");
-    expect(sensors?.keys).toEqual(["devices", "deviceFlash", "alerts"]);
+    expect(sensors?.keys).toEqual(["devices", "deviceFlash", "simulator", "alerts"]);
   });
 
   it("inserts the sidebar entry right after devices", () => {
@@ -48,5 +48,29 @@ describe("deviceFlash route", () => {
       item.kind === "route" ? item.key : "config:" + item.group,
     );
     expect(keys.indexOf("deviceFlash")).toBe(keys.indexOf("devices") + 1);
+  });
+});
+
+describe("simulator route", () => {
+  it("resolves /simulator and maps the key back to it", () => {
+    expect(routeKeyFromPath("/simulator")).toBe("simulator");
+    expect(pathForRoute("simulator")).toBe("/simulator");
+  });
+
+  it("titles the route 花盆模拟器 in the 传感器 group", () => {
+    expect(routeTitle("simulator")).toBe("花盆模拟器");
+    expect(ROUTES.simulator).toEqual({
+      title: "花盆模拟器",
+      group: "传感器",
+      iconName: "activity",
+    });
+  });
+
+  it("sits in the sidebar between deviceFlash and alerts", () => {
+    const keys = SIDEBAR_NAV.map((item) =>
+      item.kind === "route" ? item.key : "config:" + item.group,
+    );
+    expect(keys.indexOf("simulator")).toBe(keys.indexOf("deviceFlash") + 1);
+    expect(keys.indexOf("alerts")).toBe(keys.indexOf("simulator") + 1);
   });
 });

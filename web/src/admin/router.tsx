@@ -12,6 +12,7 @@ import { LoginPage } from "./views/LoginPage";
 import { Orders } from "./views/Orders";
 import { Overview } from "./views/Overview";
 import { Plants } from "./views/Plants";
+import { PotSimulator } from "./views/PotSimulator";
 import { Products } from "./views/Products";
 import { SmsLogs } from "./views/SmsLogs";
 import { Stats } from "./views/Stats";
@@ -38,6 +39,7 @@ export const router = createHashRouter([
           { path: "devices", element: <Devices /> },
           { path: "devices/flash", element: <DeviceFlash /> },
           { path: "devices/:code", element: <DeviceDetail /> },
+          { path: "simulator", element: <PotSimulator /> },
           { path: "alerts", element: <Alerts /> },
           { path: "products", element: <Products /> },
           { path: "orders", element: <Orders /> },

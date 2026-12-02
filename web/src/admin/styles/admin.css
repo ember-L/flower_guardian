@@ -2237,3 +2237,297 @@ table { border-collapse: collapse; width: 100%; }
   .preview__img { max-height: calc(100vh - 170px); }
 }
 
+/* ── 花盆模拟器 ─────────────────────────────────────────────── */
+/* 一个控制台：状态条 + 实时读数在上，左边设备清单、右边场景与日志。
+   旧版四张 KPI 卡叠在页头、表格撑出卡片、右栏五块传感器挤在 430px 里，
+   所以这里整块重排：读数摊平成一条、表格收进可滚动容器、右栏改成窄卡。 */
+
+.sim-head { margin-bottom: 14px; align-items: center; }
+.sim-head p { max-width: 54ch; }
+
+/* 状态条：一行读数，替代四张等宽 KPI 卡 */
+.sim-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--elev-1);
+}
+
+.sim-stat { display: flex; align-items: baseline; gap: 8px; }
+.sim-stat + .sim-stat { padding-left: 20px; border-left: 1px solid var(--hairline); }
+.sim-stat__label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.sim-stat__value {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.sim-stat__value small { margin-left: 2px; color: var(--muted-2); font-size: 11px; font-weight: 600; letter-spacing: 0; }
+.sim-stat.is-danger .sim-stat__value { color: var(--danger); }
+.sim-stats__note { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted-2); font-size: 11.5px; }
+.sim-stats__note .icon { flex: none; color: var(--green-2); }
+
+/* 实时读数：五块并排的小卡摊平成一条读数带 */
+.sim-live-card { margin-bottom: 12px; }
+/* 桌面把趋势与回执收到读数右侧，live 卡压低一档，首屏能多看几行设备 */
+.sim-live-body { display: grid; grid-template-columns: minmax(0, 1fr) 272px; column-gap: 26px; padding-top: 12px; }
+.sim-live-body > .sim-readout { grid-column: 1; grid-row: 1; }
+.sim-live-body > .sim-live-foot { grid-column: 2; grid-row: 1; margin: 0; padding: 2px 0 0 0; border-top: 0; flex-direction: column; align-items: stretch; gap: 8px; }
+.sim-live-body > .sim-packet { grid-column: 1 / -1; margin-top: 12px; }
+.sim-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 14px; }
+.sim-readout__item { min-width: 0; }
+.sim-readout__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.sim-readout__label .icon { flex: none; width: 14px; height: 14px; color: var(--green-2); }
+.sim-readout__label .badge { height: 18px; margin-left: 2px; padding: 0 6px; font-size: 9.5px; }
+.sim-readout__value {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.sim-readout__value small { margin-left: 2px; color: var(--muted-2); font-size: 11.5px; font-weight: 600; letter-spacing: 0; }
+.sim-gauge { display: block; height: 3px; margin-top: 8px; border-radius: 99px; background: var(--hairline); overflow: hidden; }
+.sim-gauge i { display: block; height: 100%; border-radius: inherit; background: var(--green-2); transition: width .45s var(--ease); }
+.sim-gauge.is-bad i { background: var(--danger); }
+.sim-readout__meta {
+  margin-top: 5px;
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 没有历史读数时不摆一大块空状态，一行说明就够 */
+.sim-live-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 0 2px;
+  color: var(--muted-2);
+  font-size: 12px;
+}
+.sim-live-empty .icon { flex: none; color: var(--muted-2); }
+
+.sim-live-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.sim-trend { display: flex; flex: 1 1 280px; align-items: center; gap: 10px; min-width: 0; color: var(--muted-2); font-size: 11px; }
+.sim-trend svg { flex: 1 1 auto; max-width: none; height: 30px; }
+.sim-live-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted-2); font-size: 11px; }
+.sim-error { color: var(--danger); }
+
+/* 报文预览收进 details：默认一行，展开才占地方 */
+.sim-packet {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.sim-packet summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 11.5px;
+  list-style: none;
+  cursor: pointer;
+}
+.sim-packet summary::-webkit-details-marker { display: none; }
+.sim-packet summary::before { content: "▸"; color: var(--muted-2); font-size: 10px; }
+.sim-packet[open] summary::before { content: "▾"; }
+.sim-packet summary:hover { color: var(--ink); }
+.sim-packet summary code { margin-left: auto; color: var(--muted-2); font-family: var(--font-mono); font-size: 10.5px; }
+.sim-packet > pre {
+  margin: 0;
+  padding: 0 12px 12px;
+  overflow-x: auto;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* 主栅格：设备清单在左，场景与日志在右 */
+.sim-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+/* 右栏跟左栏等高：124px = 卡片头 + 搜索栏，日志再多也不会把整页撑长，改为卡内滚动 */
+.sim-side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; height: calc(min(54vh, 560px) + 124px); min-width: 0; }
+
+.sim-devices { min-width: 0; }
+.sim-log-card { display: flex; flex-direction: column; min-height: 0; }
+.sim-devices .toolbar { padding: 12px 16px; }
+/* 20 行设备不该把页面拉成一屏半：表格自己滚，表头钉住 */
+.sim-table-wrap { max-height: min(54vh, 560px); overflow: auto; }
+.sim-table { width: 100%; min-width: 0; table-layout: fixed; }
+.sim-table thead th { position: sticky; top: 0; z-index: 2; padding: 9px 12px; }
+.sim-table tbody td { padding: 9px 12px; font-size: 12.5px; }
+.sim-col-state { width: 104px; }
+.sim-col-metric { width: 84px; }
+.sim-col-actions { width: 152px; }
+
+.sim-row { cursor: pointer; }
+.sim-row:hover td { background: var(--surface-2); }
+.sim-row.is-focus td { background: var(--green-wash); }
+.sim-row.is-focus td:first-child { box-shadow: inset 3px 0 0 var(--green-2); }
+
+.sim-device-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sim-device-name .mono {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  letter-spacing: -.01em;
+}
+.sim-device-name small { color: var(--muted-2); font-size: 10.5px; }
+.sim-device-name .mono,
+.sim-device-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.sim-state-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.sim-state-cell small { color: var(--muted-2); font-size: 10px; font-variant-numeric: tabular-nums; }
+
+.sim-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.sim-actions .btn { padding: 0 10px; }
+
+/* 场景卡：七颗 chip 换行两排，比纵向排七行省一半高度 */
+.sim-scenario .card__head { align-items: flex-start; }
+.sim-controls { display: grid; gap: 12px; margin-top: 14px; }
+.sim-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sim-field .segmented button { padding: 0 10px; }
+.sim-range { flex: none; width: 140px; accent-color: var(--green-2); }
+.sim-note { margin-top: 12px; color: var(--muted-2); font-size: 10.5px; line-height: 1.6; }
+
+/* 日志：窄栏里时间/编号一行、正文下一行，比三列横排好读 */
+.sim-log-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding-top: 10px; }
+.sim-log { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.sim-log li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 8px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--hairline);
+  font-size: 11.5px;
+}
+.sim-log li:last-child { border-bottom: 0; }
+.sim-log time { color: var(--muted-2); font-family: var(--font-mono); font-size: 10.5px; }
+.sim-log code { color: var(--green-2); font-family: var(--font-mono); font-size: 10.5px; }
+.sim-log span { grid-column: 1 / -1; min-width: 0; color: var(--ink-2); line-height: 1.5; }
+.sim-log li.is-error span { color: var(--danger); }
+
+/* 手动报文：五个输入框一行排开，和上面的读数带对齐 */
+.sim-manual {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline-soft);
+}
+.sim-manual__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.sim-manual__title { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
+.sim-manual__title .icon { width: 14px; height: 14px; color: var(--green-2); }
+.sim-manual__hint { margin-left: 8px; color: var(--muted-2); font-size: 11px; }
+.sim-manual__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.sim-manual__field { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: var(--muted); font-size: 11.5px; }
+.sim-manual__field small { margin-left: 4px; color: var(--muted-2); font-size: 10.5px; }
+.sim-manual__field .input { width: 100%; height: 32px; font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sim-manual__field.is-bad .input { border-color: var(--danger); box-shadow: 0 0 0 3px var(--coral-soft); }
+.sim-manual__error { margin-top: 8px; color: var(--danger); font-size: 11.5px; }
+.sim-manual > .sim-manual__fields + .sim-manual__error { margin-bottom: 0; }
+
+.sim-live { display: inline-flex; align-items: center; gap: 5px; color: var(--green-2); font-size: 11.5px; font-weight: 600; }
+.sim-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green-2);
+  box-shadow: 0 0 0 3px rgba(44, 122, 86, .16);
+  animation: sim-pulse 1.9s var(--ease) infinite;
+}
+.sim-dot.is-idle { background: var(--muted-2); box-shadow: none; animation: none; }
+
+@keyframes sim-pulse {
+  0%, 100% { opacity: .5; transform: scale(.86); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.sim-empty { padding: 20px 4px; text-align: center; color: var(--muted-2); font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-dot { animation: none; }
+}
+
+/* 单列后右栏的卡片并排，免得场景卡和日志卡各占半屏 */
+@media (max-width: 1180px) {
+  .sim-grid { grid-template-columns: minmax(0, 1fr); }
+  .sim-side { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; align-items: start; height: auto; }
+  .sim-live-body { display: block; padding-top: 14px; }
+  .sim-live-body > .sim-live-foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--hairline-soft); flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .sim-table-wrap { max-height: none; }
+  .sim-table thead th { position: static; }
+  .sim-log { max-height: 240px; }
+}
+
+@media (min-width: 1181px) {
+  .sim-side { position: sticky; top: 16px; }
+  .sim-live-body > .sim-live-foot .sim-trend { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 8px; }
+  .sim-live-body > .sim-live-foot .sim-trend svg { grid-column: 1 / -1; height: 30px; }
+  .sim-live-body > .sim-live-foot .sim-live-meta { flex-direction: row; flex-wrap: wrap; gap: 2px 12px; }
+}
+
+@media (max-width: 860px) {
+  .sim-side { grid-template-columns: minmax(0, 1fr); }
+  .sim-manual__hint { display: none; }
+  .sim-manual .sim-actions { flex-wrap: wrap; }
+  .sim-readout { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px; }
+  .sim-stat + .sim-stat { padding-left: 14px; }
+  .sim-stats { gap: 10px 14px; }
+  .sim-stats__note { flex-basis: 100%; margin-left: 0; }
+  .sim-packet summary code { display: none; }
+}
+
+/* 手机上表格不再横向滚动：只留编号/状态/操作，读数去上面的读数带看 */
+@media (max-width: 760px) {
+  .sim-col-air,
+  .sim-col-moist { display: none; }
+  .sim-col-state { width: 92px; }
+  .sim-col-actions { width: 138px; }
+  .sim-table { min-width: 0; }
+  .sim-table thead th,
+  .sim-table tbody td { padding: 8px 10px; }
+  .sim-live-meta { font-size: 10.5px; }
+}

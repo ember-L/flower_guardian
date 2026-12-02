@@ -7,6 +7,7 @@ import { colors, spacing, borderRadius, shadows, fontSize, fontWeight } from '..
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getPlants, getPlantCategories, getPopularPlants, Plant, PlantCategory } from '../services/plantService';
 import { API_BASE_URL } from '../services/config';
+import { IdentifyEntry } from '../components/IdentifyEntry';
 
 interface EncyclopediaScreenProps extends Partial<NavigationProps> {}
 
@@ -178,6 +179,9 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
               </TouchableOpacity>
             )}
           </View>
+
+          {/* 拍照识别入口 - 复用首页识别能力，识别后直达百科 */}
+          <IdentifyEntry onOpenPlant={(plantId) => handlePlantPress({ id: plantId } as Plant)} />
 
           {/* 难度筛选 - 水平滚动 */}
           <View style={styles.section}>

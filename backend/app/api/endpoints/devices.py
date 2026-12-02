@@ -116,6 +116,7 @@ def _device_response(db: Session, device: Device) -> DeviceResponse:
         plant_style=_normalize_style(device.plant_style),
         online=_is_online(device),
         has_plant=_has_plant(device),
+        thresholds=_thresholds(device),
     )
 
 
@@ -234,6 +235,7 @@ def list_devices(
             plant_style=_normalize_style(d.plant_style),
             online=_is_online(d),
             has_plant=_has_plant(d),
+            thresholds=_thresholds(d),
         ))
     return result
 

@@ -24,6 +24,7 @@ import type {
   Product,
   ProductInput,
   Reading,
+  ReadingInput,
   SmsLog,
   User,
   YoloSummary,
@@ -250,6 +251,15 @@ export const api = {
     request<Reading[]>(
       `/api/admin/devices/${encodeURIComponent(code)}/readings?hours=${hours}&limit=${limit}`,
     ),
+  /* 模拟器：走跟固件完全一样的公开上报接口，不需要 admin token。
+     一次只发一条，节奏由调用方控制；超时压缩到 8 秒，避免面板被单台设备拖住。 */
+  simulateReading: (code: string, body: ReadingInput): Promise<Reading> =>
+    request<Reading>("/api/devices/" + encodeURIComponent(code) + "/readings", {
+      method: "POST",
+      body,
+      auth: false,
+      timeout: 8000,
+    }),
   /* 告警挂在 /api/device-alerts（无 /admin 前缀）；确认是 POST …/acknowledge。 */
   deviceAlerts: (params: { page?: number; size?: number; acknowledged?: boolean } = {}): Promise<
     ListResult<Alert> & { total?: number; page?: number; page_size?: number }

@@ -1,9 +1,9 @@
 // 病症诊断页面 - 现代简洁移动端设计
 import React, { useState, useEffect, useRef } from 'react';
 import { useReducedMotion, getApiErrorMessage } from '../utils/resilience';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Alert, Animated, Easing, Image, Dimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Alert, Animated, Easing, Image, Dimensions, Modal, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
+import { PhotoCaptureModal } from '../components/PhotoCaptureModal';
 import { Icons } from '../components/Icon';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
 import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget } from '../constants/theme';
@@ -23,6 +23,8 @@ interface DiagnosisScreenProps extends Partial<NavigationProps> {}
 
 export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }: DiagnosisScreenProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [diagnosisResult, setDiagnosisResult] = useState<DiagnosisResult | null>(null);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [detectionBboxes, setDetectionBboxes] = useState<BboxItem[]>([]);
@@ -83,58 +85,26 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
     }
   };
 
-  const handleDiagnose = async (source: 'camera' | 'gallery') => {
-    // 检查登录状态
-    if (!isLoggedIn) {
-      Alert.alert(
-        '提示',
-        '登录后可保存诊断记录，是否登录？',
-        [
-          { text: '取消', style: 'cancel' },
-          { text: '登录', onPress: () => {
-            if (onRequireLogin) onRequireLogin();
-          }},
-          { text: '继续诊断', onPress: () => proceedWithDiagnosis(source) },
-        ]
-      );
-      return;
+  const handleDiagnose = () => {
+    if (isLoggedIn) {
+      setCameraOpen(true);
+    } else if (Platform.OS === 'web') {
+      setShowLoginPrompt(true);
+    } else {
+      Alert.alert('提示', '登录后可保存诊断记录，是否登录？', [
+        { text: '取消', style: 'cancel' },
+        { text: '登录', onPress: onRequireLogin },
+        { text: '继续诊断', onPress: () => setCameraOpen(true) },
+      ]);
     }
-
-    proceedWithDiagnosis(source);
   };
 
-  const proceedWithDiagnosis = async (source: 'camera' | 'gallery') => {
-    if (busyRef.current) return;
+  const proceedWithDiagnosis = async (tempImageUri: string) => {
+    if (busyRef.current || !tempImageUri) return;
     busyRef.current = true;
     try {
       setIsLoading(true);
       setDiagnosisResult(null);
-
-      let result;
-      if (source === 'camera') {
-        const { status } = await ImagePicker.requestCameraPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert('权限不足', '需要相机权限');
-          setIsLoading(false);
-          return;
-        }
-        result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
-      } else {
-        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (status !== 'granted') {
-          Alert.alert('权限不足', '需要相册权限');
-          setIsLoading(false);
-          return;
-        }
-        result = await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
-      }
-
-      if (result.canceled || !result.assets?.length) {
-        setIsLoading(false);
-        return;
-      }
-
-      const tempImageUri = result.assets[0].uri;
 
       // 使用合并接口，一次请求完成上传和识别
       const diagnosisResult: DiagnosisResult = await pestRecognitionService.uploadAndRecognize(tempImageUri);
@@ -293,27 +263,15 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
         {!diagnosisResult && !isLoading && (
           <View style={styles.content}>
             {/* 主操作按钮 */}
-            <TouchableOpacity style={styles.primaryBtn} onPress={() => handleDiagnose('camera')} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.primaryBtn} onPress={handleDiagnose} accessibilityRole="button" accessibilityLabel="拍照诊断" activeOpacity={0.8}>
               <View style={styles.primaryBtnIcon}>
                 <Icons.Camera size={28} color={colors.white} />
               </View>
               <View style={styles.primaryBtnText}>
                 <Text style={styles.primaryBtnTitle}>拍照诊断</Text>
-                <Text style={styles.primaryBtnDesc}>拍摄植物病害部位</Text>
+                <Text style={styles.primaryBtnDesc}>拍摄或从相册选择病害照片</Text>
               </View>
               <Icons.ChevronRight size={20} color={colors.white} />
-            </TouchableOpacity>
-
-            {/* 次要按钮 */}
-            <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleDiagnose('gallery')} activeOpacity={0.8}>
-              <View style={styles.secondaryBtnIcon}>
-                <Icons.Image size={24} color={colors.primary} />
-              </View>
-              <View style={styles.secondaryBtnText}>
-                <Text style={styles.secondaryBtnTitle}>相册选择</Text>
-                <Text style={styles.secondaryBtnDesc}>从相册选取照片</Text>
-              </View>
-              <Icons.ChevronRight size={18} color={colors['text-tertiary']} />
             </TouchableOpacity>
 
             {/* 技巧卡片 */}
@@ -535,6 +493,33 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
           </View>
         )}
       </ScrollView>
+      {showLoginPrompt ? (
+        <Modal transparent animationType="fade" onRequestClose={() => setShowLoginPrompt(false)}>
+          <View style={styles.promptOverlay}>
+            <View style={styles.promptCard} accessibilityViewIsModal>
+              <Text style={styles.promptTitle} accessibilityRole="header">登录后可保存诊断记录</Text>
+              <TouchableOpacity style={styles.promptAction} accessibilityRole="button" onPress={() => {
+                setShowLoginPrompt(false);
+                setCameraOpen(true);
+              }}>
+                <Text style={styles.promptContinue}>继续诊断</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.promptAction} accessibilityRole="button" onPress={() => {
+                setShowLoginPrompt(false);
+                onRequireLogin?.();
+              }}>
+                <Text style={styles.promptText}>登录</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.promptAction} accessibilityRole="button" onPress={() => setShowLoginPrompt(false)}>
+                <Text style={styles.promptText}>取消</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+      {cameraOpen ? (
+        <PhotoCaptureModal title="拍照诊断" onClose={() => setCameraOpen(false)} onPhoto={proceedWithDiagnosis} />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -647,40 +632,15 @@ const styles = StyleSheet.create({
     color: colors.white + '85',
   },
 
-  // 次要按钮
-  secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.xl,
-    padding: spacing.lg,
-    marginBottom: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.md,
+  promptOverlay: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: '#0008' },
+  promptCard: {
+    width: '100%', maxWidth: 340, alignSelf: 'center', padding: spacing.md,
+    borderRadius: borderRadius.xl, backgroundColor: colors.surface,
   },
-  secondaryBtnIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.primaryLight + '15',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  secondaryBtnText: {
-    flex: 1,
-  },
-  secondaryBtnTitle: {
-    fontSize: fontSize.lg,
-    fontWeight: fontWeight.semibold,
-    color: colors.text,
-    marginBottom: 2,
-  },
-  secondaryBtnDesc: {
-    fontSize: fontSize.sm,
-    color: colors['text-secondary'],
-  },
+  promptTitle: { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text, marginBottom: spacing.sm },
+  promptAction: { minHeight: touchTarget.minimum, justifyContent: 'center', alignItems: 'center', padding: spacing.sm },
+  promptContinue: { fontSize: fontSize.md, fontWeight: fontWeight.bold, color: '#B9284D' },
+  promptText: { fontSize: fontSize.md, color: colors.text },
 
   // 技巧卡片
   tipsCard: {

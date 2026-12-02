@@ -67,8 +67,34 @@ class DeviceQrResponse(BaseModel):
     plant_style: Optional[PlantStyle] = None
 
 
+# ───────────────────────────────────────────────────────────────────────────
+# 管理后台"设备管理"模块（阈值告警 / 标定 / 告警确认）
+# ───────────────────────────────────────────────────────────────────────────
+
+class ThresholdPayload(BaseModel):
+    """阈值设置（camelCase 与前端字段一一对应）"""
+    moistureMin: float = Field(35, ge=0, le=100)
+    moistureMax: float = Field(70, ge=0, le=100)
+    tempMin: float = Field(12, ge=-40, le=80)
+    tempMax: float = Field(30, ge=-40, le=80)
+    airTempMin: float = Field(5, ge=-40, le=80)
+    airTempMax: float = Field(35, ge=-40, le=80)
+    airHumidityMin: float = Field(20, ge=0, le=100)
+    airHumidityMax: float = Field(90, ge=0, le=100)
+    luxMin: float = Field(500, ge=0)
+    luxMax: float = Field(30000, ge=0)
+    alarm: bool = True
+
+
+class CalibrationPayload(BaseModel):
+    """土壤湿度两点标定（airRaw 干土 ADC / waterRaw 湿土 ADC）"""
+    airRaw: int = Field(3200, ge=0, le=65535)
+    waterRaw: int = Field(1300, ge=0, le=65535)
+    source: Optional[str] = None
+
+
 class DeviceResponse(BaseModel):
-    """设备列表里的每一项：设备信息 + 最新一条读数 + 是否需要浇水"""
+    """设备列表里的每一项：设备信息 + 最新一条读数 + 是否需要浇水 + 阈值"""
     code: str
     name: str
     plant_name: str
@@ -82,6 +108,8 @@ class DeviceResponse(BaseModel):
     plant_style: Optional[PlantStyle] = None
     online: bool = False
     has_plant: bool = False
+    # 首页卡片按同一套阈值给越界读数标红
+    thresholds: Optional[ThresholdPayload] = None
 
     class Config:
         from_attributes = True
@@ -118,32 +146,6 @@ class DeviceBindRequest(BaseModel):
     plant_name: Optional[str] = None
     location: Optional[str] = None
     name: Optional[str] = None
-
-
-# ───────────────────────────────────────────────────────────────────────────
-# 管理后台"设备管理"模块（阈值告警 / 标定 / 告警确认）
-# ───────────────────────────────────────────────────────────────────────────
-
-class ThresholdPayload(BaseModel):
-    """阈值设置（camelCase 与前端字段一一对应）"""
-    moistureMin: float = Field(35, ge=0, le=100)
-    moistureMax: float = Field(70, ge=0, le=100)
-    tempMin: float = Field(12, ge=-40, le=80)
-    tempMax: float = Field(30, ge=-40, le=80)
-    airTempMin: float = Field(5, ge=-40, le=80)
-    airTempMax: float = Field(35, ge=-40, le=80)
-    airHumidityMin: float = Field(20, ge=0, le=100)
-    airHumidityMax: float = Field(90, ge=0, le=100)
-    luxMin: float = Field(500, ge=0)
-    luxMax: float = Field(30000, ge=0)
-    alarm: bool = True
-
-
-class CalibrationPayload(BaseModel):
-    """土壤湿度两点标定（airRaw 干土 ADC / waterRaw 湿土 ADC）"""
-    airRaw: int = Field(3200, ge=0, le=65535)
-    waterRaw: int = Field(1300, ge=0, le=65535)
-    source: Optional[str] = None
 
 
 class AdminDeviceCreate(BaseModel):
