@@ -108,7 +108,7 @@ Flower_Guardian/
 
 ### 环境要求
 
-- Docker & Docker Compose
+- Docker Engine 20.10+，以及 Docker Compose **v2**（`docker compose`，带空格的插件形式）。不推荐用 `docker-compose` 1.29.x：Docker Engine 25 起镜像 inspect 不再返回 `ContainerConfig`，v1 在重建已存在容器时会抛 `KeyError: 'ContainerConfig'`。
 - Python 3.11+
 - Node.js 18+ (本地开发)
 - Xcode (iOS 开发)
@@ -135,9 +135,55 @@ docker compose ps
 | <http://localhost:8000/health> | 健康检查和模型加载状态 |
 
 - 默认入口绑定 `127.0.0.1`，API 和数据库只在 Compose 网络内监听。用 `.env` 中的 `WEB_PORT` 更改入口端口，避免使用 Vite 开发端口 `4177`。公网部署请通过 HTTPS 反向代理访问此入口。
+- 直接用公网 IP 访问：把 `WEB_BIND_ADDRESS` 改成 `0.0.0.0`，`WEB_PORT` 改成 `80`，再放通云厂商安全组和本机防火墙的 80 端口。`docker compose ps` 里 `PORTS` 列应显示 `0.0.0.0:80->80/tcp`；若仍显示 `127.0.0.1:8000->80/tcp`，说明改动没生效，检查 `.env` 是否在运行 `docker compose` 的目录下。
 - 数据库、上传照片、植物图片、花盆封面和上传模型使用命名卷。`docker compose down` 保留数据，`docker compose down -v` 会删除这些卷。固件从宿主机 `backend/firmware_images/` 只读挂载。
 - 首次启动会初始化一套 PostgreSQL 数据。已有部署请先备份数据库和上传文件，再将数据迁移到新卷。`ADMIN_INITIAL_PASSWORD` 只在创建 `admin` 时生效。已有数据库中的管理员密码保持原值，数据库密码也需在 PostgreSQL 中更新后才能更换 `.env` 中的值。
 - 第三方服务所需的环境变量可以加到 `.env`。如果后端启动失败，运行 `docker compose logs -f backend db`。代码更新后用 `docker compose up -d --build --wait` 重建服务。
+
+#### 报错 `KeyError: 'ContainerConfig'`
+
+出现在 `docker-compose`（v1，Python 实现）执行 `up` 并重建已有容器时，属于 v1 与 Docker Engine 25+ 的不兼容，与本项目的配置无关。两种处理：
+
+```bash
+# 方案一（推荐）：装 Compose v2 插件，之后统一用 "docker compose"
+# 注意：Ubuntu 自带的 apt 源里没有 docker-compose-plugin，
+# 必须先配好 Docker 官方源，或者直接下载单文件二进制：
+sudo mkdir -p /usr/libexec/docker/cli-plugins
+sudo curl -SL --max-time 300 \
+  https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 \
+  -o /usr/libexec/docker/cli-plugins/docker-compose
+sudo chmod +x /usr/libexec/docker/cli-plugins/docker-compose
+docker compose version
+
+# 方案二（临时）：让 v1 不要走"重建已有容器"的代码路径
+docker-compose down      # 只删容器，命名卷 pgdata/uploads 等保留
+docker-compose up -d
+```
+
+若 GitHub 直连超时，把下载地址换成 `https://ghfast.top/` 或 `https://gh-proxy.com/` 前缀的镜像地址。ARM 服务器把文件名里的 `x86_64` 换成 `aarch64`。Compose v2 要求 Docker Engine 20.10+；`docker version` 显示引擎过旧时，改装较老的 Compose（如 `v2.24.7`）。
+
+`down` 不加 `-v` 不会删除命名卷，数据库和上传文件都还在。执行前可用 `docker volume ls | grep flower` 确认卷名。
+
+#### backend 一直 unhealthy，web 不启动
+
+`docker compose up` 报 `dependency failed to start: container ...-backend-1 is unhealthy` 时，先跑只读自检脚本，它不会拉镜像、不会重建容器、不会碰数据卷：
+
+```bash
+bash deploy/diagnose.sh
+```
+
+脚本会打印 compose 解析出的绑定地址、三个容器的 State/Health/RestartCount、各自最近 200 行日志、内存磁盘余量，以及 backend 到 `db:5432` 的连通性。
+
+按输出对号入座：
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `oom=true` 或 `exit=137` | 内存不足，pip 装 torch 或加载 YOLO 时被杀 | 升到 4GB 内存，或加 2GB swap |
+| 日志有 `password authentication failed` | `.env` 的 `POSTGRES_PASSWORD` 与已有 `pgdata` 卷里初始化的密码不一致 | 改回原密码；确需更换先在 psql 里 `ALTER USER` |
+| 日志卡在建表 / `create_all` | 数据库没就绪 | 先确认 db 容器 healthy，再 `docker compose up -d backend` |
+| 日志停在加载模型，无报错 | CPU 上加载两个 19MB YOLO 权重，属正常冷启动 | 等 3-5 分钟，healthcheck 窗口已放宽到 5 分钟 |
+
+backend 的启动顺序是：导入即建表并跑 6 段列迁移 → 导入路由时同步加载 `plant.pt`/`pest.pt` → lifespan 里播种数据 → 最后才监听 8000。所以 `/health` 能返回 200 时，进程已经完整起来了。
 
 #### 构建源加速（可选）
 

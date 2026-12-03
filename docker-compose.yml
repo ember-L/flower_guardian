@@ -65,8 +65,11 @@ services:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      # CPU 上加载 YOLO 权重 + 建表播种较慢，给足冷启动时间。
+      # 用 retries×interval 而不是只靠 start_period 争取启动时间：
+      # start_period 在旧版 docker-compose / docker-py 上可能不生效，
+      # 而 retries 各版本都支持。30×10s = 5 分钟窗口。
+      retries: 30
+      # CPU 上加载 YOLO 权重 + 建表播种较慢，给足冷启动时间（生效时失败不计入 retries）。
       start_period: 180s
     logging:
       driver: json-file
@@ -87,7 +90,9 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "flower_user", "-d", "flower_guardian"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      # 首次 initdb 需要几十秒：20×5s = 100 秒窗口，同样不依赖 start_period。
+      retries: 20
+      start_period: 30s
     logging:
       driver: json-file
       options:
