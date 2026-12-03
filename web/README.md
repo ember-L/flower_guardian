@@ -77,6 +77,8 @@ web/
 
 ## 静态部署
 
+需要同源访问 API 时，从仓库根目录启动 Nginx 和后端，见 [Docker Compose 部署指南](../README.md#使用-docker-compose-启动)。
+
 `npm run build` 产出 `dist/`，交给任意静态服务器即可，不需要 Node 运行时：
 
 ```bash

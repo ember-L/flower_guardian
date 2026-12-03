@@ -9,7 +9,8 @@ import { difficultyColors } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getPlants, getPlantCategories, getPopularPlants, Plant, PlantCategory } from '../services/plantService';
 import { API_BASE_URL } from '../services/config';
-import { IdentifyEntry } from '../components/IdentifyEntry';
+import { IdentifyEntry, IdentifyOutcome } from '../components/IdentifyEntry';
+import { findEncyclopediaMatch } from '../utils/encyclopediaMatch';
 
 interface EncyclopediaScreenProps extends Partial<NavigationProps> {}
 
@@ -116,6 +117,19 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
     }
   };
 
+  // 页头相机识别完，按名字找百科条目；找不到就直说，别把用户丢在原地
+  const handleRecognized = async (outcome: IdentifyOutcome) => {
+    const match = await findEncyclopediaMatch(outcome.name);
+    if (match) {
+      handlePlantPress(match);
+      return;
+    }
+    Alert.alert(
+      '百科里还没有这条',
+      `暂时没有「${outcome.name}」的百科条目，可以换个角度重拍，或到首页把它加入花园。`,
+    );
+  };
+
   const handleDifficultyPress = (level?: number) => {
     setSelectedDifficulty(level ?? null);
     if (level) {
@@ -148,7 +162,10 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
         title="养护百科"
         subtitle="查找植物与养护方法"
         icon={Icons.BookOpen}
-      />
+      >
+        {/* 拍照识别就是页头右侧的一颗相机图标，和花园的「+」、商城的购物车同一位置 */}
+        <IdentifyEntry onRecognized={handleRecognized} />
+      </TabHero>
 
       <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollView}>
         <View style={styles.content}>
@@ -172,9 +189,6 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
               </TouchableOpacity>
             )}
           </View>
-
-          {/* 拍照识别入口 - 复用首页识别能力，识别后直达百科 */}
-          <IdentifyEntry onOpenPlant={(plantId) => handlePlantPress({ id: plantId } as Plant)} />
 
           {/* 难度筛选 - 水平滚动 */}
           <View style={styles.section}>

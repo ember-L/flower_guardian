@@ -614,20 +614,20 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     : '登录后可扫码添加花盆，查看实时数据。'}
                 </Text>
                 <TouchableOpacity
-                  style={styles.addPotButton}
+                  style={[styles.addPotButton, !isLoggedIn && styles.homeActionFill]}
                   activeOpacity={0.85}
                   onPress={handleAddPotPress}
                   accessibilityRole="button"
                 >
                   {isLoggedIn ? (
-                    <Icons.Plus size={16} color={palette.rose} />
+                    <Icons.Plus size={16} color={palette.roseDeep} />
                   ) : (
-                    <Icons.User size={16} color={palette.rose} />
+                    <Icons.User size={16} color={colors.white} />
                   )}
-                  <Text style={styles.addPotButtonText}>
+                  <Text style={[styles.addPotButtonText, !isLoggedIn && styles.homeActionText]}>
                     {isLoggedIn ? '扫码添加花盆' : '去登录'}
                   </Text>
-                  <Icons.ChevronRight size={16} color={palette.rose} />
+                  <Icons.ChevronRight size={16} color={isLoggedIn ? palette.roseDeep : colors.white} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.addGuideLink}
@@ -697,10 +697,10 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     onPress={() => { if (!busyRef.current) setCameraOpen(true); }}
                     accessibilityRole="button"
                     activeOpacity={0.85}
-                    style={styles.identifyButton}
+                    style={[styles.identifyButton, styles.homeActionFill]}
                   >
                     <Icons.Camera size={20} color={colors.white} />
-                    <Text style={styles.identifyButtonText}>拍照识别</Text>
+                    <Text style={[styles.identifyButtonText, styles.homeActionText]}>拍照识别</Text>
                     <Icons.ChevronRight size={18} color={colors.white} />
                   </TouchableOpacity>
                 )}
@@ -787,107 +787,116 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
 
           {/* 天气与养护建议 */}
           <View style={styles.section}>
-            {weatherData ? (
-              <View style={styles.weatherCard}>
-                <View style={styles.weatherSummary}>
-                  <View style={styles.weatherLocationRow}>
-                    <Icons.MapPin size={14} color={palette.roseDeep} />
-                    <Text style={styles.weatherLocation}>{weatherData.location}</Text>
-                  </View>
-                  <View style={styles.weatherMainInfo}>
-                    <Text style={styles.weatherTemp}>{weatherData.temp}°</Text>
-                    <View style={styles.weatherDetails}>
-                      <Text style={styles.weatherCondition}>{weatherData.condition}</Text>
-                      <Text style={styles.weatherTempRange}>
-                        最高 {weatherData.tempMax}° · 最低 {weatherData.tempMin}°
+            <View style={styles.weatherCard}>
+              <View style={styles.weatherHeader}>
+                <View style={styles.weatherBadge}>
+                  <Icons.Cloud size={20} color={palette.roseDeep} />
+                </View>
+                <Text style={styles.weatherTitle} accessibilityRole="header">天气小助手</Text>
+                {weatherData && (
+                  <TouchableOpacity
+                    style={styles.refreshButton}
+                    onPress={fetchWeatherTip}
+                    disabled={weatherLoading}
+                    activeOpacity={0.65}
+                    accessibilityRole="button"
+                    accessibilityLabel="刷新天气和养护建议"
+                    accessibilityState={{ disabled: weatherLoading, busy: weatherLoading }}
+                  >
+                    {weatherLoading ? (
+                      <ActivityIndicator size="small" color={palette.roseDeep} />
+                    ) : (
+                      <Icons.RefreshCw size={16} color={palette.roseDeep} />
+                    )}
+                  </TouchableOpacity>
+                )}
+              </View>
+              {weatherData ? (
+                <>
+                  <LinearGradient colors={[palette.roseMist, palette.roseWash]} style={styles.weatherSummary}>
+                    <View style={styles.weatherLocationRow}>
+                      <Icons.MapPin size={14} color={palette.roseDeep} />
+                      <Text style={styles.weatherLocation}>{weatherData.location}</Text>
+                    </View>
+                    <View style={styles.weatherMainInfo}>
+                      <Text style={styles.weatherTemp}>{weatherData.temp}°</Text>
+                      <View style={styles.weatherDetails}>
+                        <Text style={styles.weatherCondition}>{weatherData.condition}</Text>
+                        <Text style={styles.weatherTempRange}>
+                          最高 {weatherData.tempMax}° · 最低 {weatherData.tempMin}°
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.weatherMetrics}>
+                      <View style={styles.weatherMetricItem}>
+                        <View style={styles.weatherMetricHeading}>
+                          <Icons.Droplets size={14} color={palette.roseDeep} />
+                          <Text style={styles.weatherMetricLabel}>湿度</Text>
+                        </View>
+                        <Text style={styles.weatherMetricValue}>{weatherData.humidity}%</Text>
+                      </View>
+                      <View style={styles.weatherMetricItem}>
+                        <View style={styles.weatherMetricHeading}>
+                          <Icons.Wind size={14} color={palette.roseDeep} />
+                          <Text style={styles.weatherMetricLabel}>风速</Text>
+                        </View>
+                        <Text style={styles.weatherMetricValue}>{weatherData.windSpeed}</Text>
+                      </View>
+                      <View style={styles.weatherMetricItem}>
+                        <View style={styles.weatherMetricHeading}>
+                          <Icons.Sun size={14} color={palette.roseDeep} />
+                          <Text style={styles.weatherMetricLabel}>紫外线</Text>
+                        </View>
+                        <Text style={styles.weatherMetricValue}>UV {weatherData.uvIndex}</Text>
+                      </View>
+                    </View>
+                  </LinearGradient>
+                  <View style={styles.weatherTipSection}>
+                    <View style={styles.weatherTipHeader}>
+                      <Icons.Leaf size={17} color={palette.roseDeep} />
+                      <Text style={styles.weatherTipTitle} accessibilityRole="header">今日养护建议</Text>
+                    </View>
+                    <Text style={styles.weatherTipText}>{weatherTip}</Text>
+                    {weatherError && (
+                      <Text accessibilityLiveRegion="polite" style={styles.weatherErrorText}>
+                        刷新失败，请重试
                       </Text>
-                    </View>
+                    )}
                   </View>
-                  <View style={styles.weatherMetrics}>
-                    <View style={styles.weatherMetricItem}>
-                      <View style={styles.weatherMetricHeading}>
-                        <Icons.Droplets size={14} color={palette.roseDeep} />
-                        <Text style={styles.weatherMetricLabel}>湿度</Text>
-                      </View>
-                      <Text style={styles.weatherMetricValue}>{weatherData.humidity}%</Text>
-                    </View>
-                    <View style={styles.weatherMetricItem}>
-                      <View style={styles.weatherMetricHeading}>
-                        <Icons.Wind size={14} color={palette.roseDeep} />
-                        <Text style={styles.weatherMetricLabel}>风速</Text>
-                      </View>
-                      <Text style={styles.weatherMetricValue}>{weatherData.windSpeed}</Text>
-                    </View>
-                    <View style={styles.weatherMetricItem}>
-                      <View style={styles.weatherMetricHeading}>
-                        <Icons.Sun size={14} color={palette.roseDeep} />
-                        <Text style={styles.weatherMetricLabel}>紫外线</Text>
-                      </View>
-                      <Text style={styles.weatherMetricValue}>UV {weatherData.uvIndex}</Text>
-                    </View>
+                </>
+              ) : weatherLoading ? (
+                <View style={styles.weatherLoading}>
+                  <ActivityIndicator size="small" color={palette.roseDeep} />
+                  <Text accessibilityLiveRegion="polite" style={styles.weatherLoadingText}>正在获取天气…</Text>
+                </View>
+              ) : weatherError ? (
+                // 失败态必须和空态分开：用户要知道是「取不到」而不是「还没取」
+                <View style={styles.weatherErrorCard}>
+                  <Icons.AlertCircle size={24} color={palette.roseDeep} />
+                  <View style={styles.weatherErrorTextBlock}>
+                    <Text style={styles.weatherErrorTitle}>暂时取不到天气</Text>
+                    <Text style={styles.weatherErrorText}>检查一下网络连接，再试一次</Text>
                   </View>
+                  <TouchableOpacity
+                    style={styles.weatherErrorRetry}
+                    onPress={fetchWeatherTip}
+                    accessibilityRole="button"
+                    accessibilityLabel="重试获取天气"
+                  >
+                    <Text style={styles.weatherErrorRetryText}>重试</Text>
+                  </TouchableOpacity>
                 </View>
-
-                <View style={styles.weatherTipSection}>
-                  <View style={styles.weatherTipHeader}>
-                    <Icons.Leaf size={17} color={palette.roseDeep} />
-                    <Text style={styles.weatherTipTitle} accessibilityRole="header">今日养护建议</Text>
-                    <TouchableOpacity
-                      style={styles.refreshButton}
-                      onPress={fetchWeatherTip}
-                      disabled={weatherLoading}
-                      activeOpacity={0.65}
-                      accessibilityRole="button"
-                      accessibilityLabel="刷新天气和养护建议"
-                      accessibilityState={{ disabled: weatherLoading, busy: weatherLoading }}
-                    >
-                      {weatherLoading ? (
-                        <ActivityIndicator size="small" color={palette.roseDeep} />
-                      ) : (
-                        <Icons.RefreshCw size={16} color={palette.roseDeep} />
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.weatherTipText}>{weatherTip}</Text>
-                  {weatherError && (
-                    <Text accessibilityLiveRegion="polite" style={styles.weatherErrorText}>
-                      刷新失败，请重试
-                    </Text>
-                  )}
-                </View>
-              </View>
-            ) : weatherLoading ? (
-              <View style={styles.weatherLoading}>
-                <ActivityIndicator size="small" color={palette.roseDeep} />
-                <Text accessibilityLiveRegion="polite" style={styles.weatherLoadingText}>正在获取天气…</Text>
-              </View>
-            ) : weatherError ? (
-              // 失败态必须和空态分开：用户要知道是「取不到」而不是「还没取」
-              <View style={styles.weatherErrorCard}>
-                <Icons.AlertCircle size={24} color={palette.roseDeep} />
-                <View style={styles.weatherErrorTextBlock}>
-                  <Text style={styles.weatherErrorTitle}>暂时取不到天气</Text>
-                  <Text style={styles.weatherErrorText}>检查一下网络连接，再试一次</Text>
-                </View>
+              ) : (
                 <TouchableOpacity
-                  style={styles.weatherErrorRetry}
+                  style={styles.weatherEmpty}
                   onPress={fetchWeatherTip}
                   accessibilityRole="button"
-                  accessibilityLabel="重试获取天气"
                 >
-                  <Text style={styles.weatherErrorRetryText}>重试</Text>
+                  <Text style={styles.weatherEmptyText}>获取今日天气和养护建议</Text>
+                  <Icons.ChevronRight size={16} color={palette.roseDeep} />
                 </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={styles.weatherEmpty}
-                onPress={fetchWeatherTip}
-                accessibilityRole="button"
-              >
-                <Icons.Lightbulb size={24} color={palette.roseDeep} />
-                <Text style={styles.weatherEmptyText}>点击获取今日小贴士</Text>
-              </TouchableOpacity>
-            )}
+              )}
+            </View>
           </View>
 
           {/* 今日推荐植物 - 横向滚动。
@@ -1156,7 +1165,7 @@ const styles = StyleSheet.create({
     ...typography.body,
     flexShrink: 1,
     fontWeight: fontWeight.semibold,
-    color: palette.rose,
+    color: palette.roseDeep,
   },
   addGuideLink: {
     marginTop: spacing.sm,
@@ -1258,13 +1267,18 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     gap: spacing.sm,
     borderRadius: borderRadius.control,
-    backgroundColor: palette.rose,
+  },
+  homeActionFill: {
+    backgroundColor: colors.primaryInk,
+    borderColor: colors.primaryInk,
+  },
+  homeActionText: {
+    color: colors.white,
   },
   identifyButtonText: {
     ...typography.bodyLarge,
     flex: 1,
     fontWeight: fontWeight.semibold,
-    color: colors.white,
   },
   // Result
   resultHeader: {
@@ -1494,32 +1508,36 @@ const styles = StyleSheet.create({
   },
 
   // 天气与养护建议
-  weatherLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.roseWash,
-    borderRadius: borderRadius.xxl,
-    borderWidth: 1,
-    borderColor: palette.roseLine,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  weatherLoadingText: {
-    ...typography.body,
-    color: palette.roseDeep,
-    flexShrink: 1,
-  },
   weatherCard: {
     backgroundColor: colors.surface,
     borderRadius: borderRadius.xxl,
     borderWidth: 1,
     borderColor: palette.roseLine,
-    overflow: 'hidden',
+    padding: spacing.md,
+    gap: spacing.md,
+  },
+  weatherHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  weatherBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.md,
+    backgroundColor: palette.roseMist,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weatherTitle: {
+    ...typography.subhead,
+    color: colors.text,
+    flex: 1,
   },
   weatherSummary: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
   },
   weatherLocationRow: {
     flexDirection: 'row',
@@ -1528,46 +1546,47 @@ const styles = StyleSheet.create({
   },
   weatherLocation: {
     ...typography.label,
-    color: colors['text-secondary'],
+    color: palette.roseDeep,
     flexShrink: 1,
   },
   weatherMainInfo: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    marginVertical: spacing.sm,
+    columnGap: spacing.md,
+    rowGap: spacing.xs,
+    marginBottom: spacing.xs,
   },
   weatherTemp: {
     ...typography.display,
     fontVariant: ['tabular-nums'],
-    color: colors.text,
-    flexShrink: 1,
+    color: palette.roseDeep,
   },
   weatherDetails: {
     flexShrink: 1,
     gap: spacing.xs,
   },
   weatherCondition: {
-    ...typography.subhead,
+    ...typography.bodyLarge,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
-    textAlign: 'right',
   },
   weatherTempRange: {
     ...typography.label,
     color: colors['text-secondary'],
-    textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
   weatherMetrics: {
     flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: palette.roseLine,
-    paddingTop: spacing.sm + spacing.xs,
-    gap: spacing.sm,
+    flexWrap: 'wrap',
+    gap: spacing.xs,
   },
   weatherMetricItem: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 68,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    padding: spacing.sm,
     gap: spacing.xs,
   },
   weatherMetricHeading: {
@@ -1587,13 +1606,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   weatherTipSection: {
-    backgroundColor: palette.roseWash,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: palette.roseLine,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.md,
-    gap: spacing.xs,
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
   },
   weatherTipHeader: {
     flexDirection: 'row',
@@ -1604,7 +1618,7 @@ const styles = StyleSheet.create({
     ...typography.body,
     fontWeight: fontWeight.semibold,
     color: palette.roseDeep,
-    flex: 1,
+    flexShrink: 1,
   },
   weatherTipText: {
     ...typography.body,
@@ -1614,44 +1628,60 @@ const styles = StyleSheet.create({
     width: touchTarget.minimum,
     height: touchTarget.minimum,
     borderRadius: borderRadius.control,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.roseLine,
+    backgroundColor: palette.roseWash,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  weatherLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: palette.roseWash,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+  },
+  weatherLoadingText: {
+    ...typography.body,
+    color: palette.roseDeep,
+    flexShrink: 1,
   },
   weatherEmpty: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    minHeight: touchTarget.minimum,
     backgroundColor: palette.roseWash,
-    borderRadius: borderRadius.xxl,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: palette.roseLine,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
     gap: spacing.sm,
+  },
+  weatherEmptyText: {
+    ...typography.body,
+    color: palette.roseDeep,
+    fontWeight: fontWeight.medium,
+    flexShrink: 1,
   },
   weatherErrorCard: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     backgroundColor: palette.roseWash,
-    borderRadius: borderRadius.xxl,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: palette.roseLine,
-    gap: spacing.md,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
   },
   weatherErrorTextBlock: {
-    flex: 1,
-    gap: 2,
+    flexGrow: 1,
+    flexBasis: 128,
+    gap: spacing.xs,
   },
   weatherErrorTitle: {
-    fontSize: typography.body.fontSize,
+    ...typography.body,
     fontWeight: fontWeight.semibold,
     color: colors.text,
   },
   weatherErrorText: {
-    fontSize: fontSize.md,
+    ...typography.body,
     color: colors['text-secondary'],
   },
   weatherErrorRetry: {
@@ -1659,19 +1689,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: borderRadius.control,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    backgroundColor: colors.surface,
   },
   weatherErrorRetryText: {
-    fontSize: fontSize.md,
+    ...typography.body,
     fontWeight: fontWeight.semibold,
     color: colors.primaryInk,
-  },
-  weatherEmptyText: {
-    ...typography.body,
-    color: palette.roseDeep,
-    fontWeight: fontWeight.medium,
-    flexShrink: 1,
   },
 
   // Recommend

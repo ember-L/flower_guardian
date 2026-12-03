@@ -6,6 +6,10 @@ import { Platform } from 'react-native';
 import { SmartReminder } from './reminderService';
 import { palette } from '../theme/tokens';
 
+// Web 端没有本地通知的原生实现（expo-notifications 在 web 上只支持很少一部分 API，
+// 调用 cancelAllScheduledNotificationsAsync 等会抛 UnavailabilityError）
+const SUPPORTS_LOCAL_NOTIFICATIONS = Platform.OS !== 'web';
+
 // 通知类型映射
 const TYPE_NAMES: Record<string, string> = {
   water: '浇水',
@@ -18,23 +22,25 @@ class ReminderNotificationService {
 
   // 初始化服务
   init = async () => {
+    if (!SUPPORTS_LOCAL_NOTIFICATIONS) {
+      console.log('[ReminderNotification] Web 端不支持本地通知，已跳过初始化');
+      return;
+    }
+
     // 设置通知渠道（Android）
     // Expo Go 58 的 Android 通知渠道原生实现存在已知 bug（expo/expo#53907）：
     // setNotificationChannelAsync / getNotificationChannelAsync 会抛
     // NullPointerException（getClass() on null）。因此 Expo Go 中跳过，渠道只在开发构建里创建。
-    if (Platform.OS === 'android') {
-      if (isRunningInExpoGo()) {
-      } else {
-        try {
-          await Notifications.setNotificationChannelAsync('reminders', {
-            name: '植物养护提醒',
-            importance: Notifications.AndroidImportance.HIGH,
-            vibrationPattern: [0, 250, 250, 250],
-            lightColor: palette.brandPink,
-          });
-        } catch (error) {
-          console.warn('[ReminderNotification] 创建通知渠道失败，提醒可能无法按时弹出:', error);
-        }
+    if (Platform.OS === 'android' && !isRunningInExpoGo()) {
+      try {
+        await Notifications.setNotificationChannelAsync('reminders', {
+          name: '植物养护提醒',
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: palette.brandPink,
+        });
+      } catch (error) {
+        console.warn('[ReminderNotification] 创建通知渠道失败，提醒可能无法按时弹出:', error);
       }
     }
 
@@ -44,6 +50,9 @@ class ReminderNotificationService {
 
   // 调度提醒通知
   scheduleReminder = async (reminder: SmartReminder): Promise<boolean> => {
+    if (!SUPPORTS_LOCAL_NOTIFICATIONS) {
+      return false;
+    }
     if (!reminder.enabled || !reminder.next_due) {
       return false;
     }
@@ -99,6 +108,10 @@ class ReminderNotificationService {
 
   // 取消单个提醒的通知
   cancelReminder = async (reminderId: number): Promise<void> => {
+    if (!SUPPORTS_LOCAL_NOTIFICATIONS) {
+      this.scheduledIds.delete(reminderId);
+      return;
+    }
     const notificationId = this.scheduledIds.get(reminderId);
     if (notificationId) {
       try {
@@ -112,6 +125,10 @@ class ReminderNotificationService {
 
   // 取消所有通知
   cancelAllNotifications = async (): Promise<void> => {
+    if (!SUPPORTS_LOCAL_NOTIFICATIONS) {
+      this.scheduledIds.clear();
+      return;
+    }
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
       this.scheduledIds.clear();
@@ -137,6 +154,10 @@ class ReminderNotificationService {
 
   // 测试通知
   testNotification = async (): Promise<void> => {
+    if (!SUPPORTS_LOCAL_NOTIFICATIONS) {
+      console.log('[ReminderNotification] Web 端不支持本地通知，无法发送测试通知');
+      return;
+    }
     try {
       await Notifications.scheduleNotificationAsync({
         content: {

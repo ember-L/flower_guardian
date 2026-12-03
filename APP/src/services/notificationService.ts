@@ -86,32 +86,28 @@ class NotificationService {
       // 设置渠道（Android 必需）
       // 注意：Expo Go 58 的 Android 通知渠道原生实现有已知 bug（expo/expo#53907），
       // setNotificationChannelAsync 会抛 NullPointerException，Expo Go 中直接跳过。
-      if (Platform.OS === 'android') {
-        if (isRunningInExpoGo()) {
-        } else {
-          try {
-            await Notifications.setNotificationChannelAsync('default', {
-              name: 'default',
-              importance: Notifications.AndroidImportance.HIGH,
-              vibrationPattern: [0, 250, 250, 250],
-              lightColor: notificationColors.light,
-            });
+      if (Platform.OS === 'android' && !isRunningInExpoGo()) {
+        try {
+          await Notifications.setNotificationChannelAsync('default', {
+            name: 'default',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: notificationColors.light,
+          });
 
-            await Notifications.setNotificationChannelAsync('reminders', {
-              name: '浇水提醒',
-              importance: Notifications.AndroidImportance.HIGH,
-              vibrationPattern: [0, 250, 250, 250],
-              lightColor: notificationColors.light,
-            });
-          } catch (error) {
-            console.warn('[NotificationService] 创建通知渠道失败，通知可能无法正常弹出:', error);
-          }
+          await Notifications.setNotificationChannelAsync('reminders', {
+            name: '浇水提醒',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: notificationColors.light,
+          });
+        } catch (error) {
+          console.warn('[NotificationService] 创建通知渠道失败，通知可能无法正常弹出:', error);
         }
       }
 
       // 获取推送令牌（用于服务器推送）
-      if (!canUseRemotePush()) {
-      } else {
+      if (canUseRemotePush()) {
         try {
           // 获取 Expo Push Token（需要正确的 projectId）
           const tokenData = await Notifications.getExpoPushTokenAsync({
@@ -120,6 +116,7 @@ class NotificationService {
           this.expoPushToken = tokenData.data;
           await this.registerPushToken(this.expoPushToken);
         } catch (e) {
+          console.warn('[NotificationService] 获取 Expo Push Token 失败，本地通知不受影响');
         }
       }
 
@@ -215,15 +212,18 @@ class NotificationService {
   // 发送本地通知
   triggerNotification = async (title: string, body: string, data: NotificationData) => {
     try {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title,
-          body,
-          data,
-          sound: true,
-        },
-        trigger: null, // 立即发送
-      });
+      // Web 端没有本地通知实现，只记录历史并通知监听者，避免抛 UnavailabilityError
+      if (Platform.OS !== 'web') {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title,
+            body,
+            data,
+            sound: true,
+          },
+          trigger: null, // 立即发送
+        });
+      }
 
       // 同时添加到历史记录
       const notification: NotificationItem = {

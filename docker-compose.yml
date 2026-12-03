@@ -1,20 +1,21 @@
-name: flower-guardian
+# 2.4 是同时被 docker-compose v1 与 docker compose v2 接受的最低版本：
+# v1 需要 version 键才会按 services: 结构解析，v2 只把它当兼容标记。
+# 不写顶层 name:，项目名回退为目录名 Flower_Guardian -> flower_guardian，
+# 与既有卷 flower_guardian_* 保持一致；写 name: flower-guardian 会生成
+# 新的 flower-guardian_* 卷，看起来像数据丢失。
+version: "2.4"
 
-# 所有服务统一限制日志体积，避免 json-file 日志无限增长。
-x-logging: &default-logging
-  driver: json-file
-  options:
-    max-size: "10m"
-    max-file: "3"
-
+# 每个服务都限制日志体积，避免 json-file 无限增长。
+# 这里刻意不用顶层 x-logging 锚点：docker-compose v1 旧版本不认顶层 x- 字段，
+# 会直接报 "'x-logging' does not match any of the regexes"，宁可重复几行也要兼容。
 services:
   web:
     build:
       context: .
       dockerfile: web/Dockerfile
       args:
-        NODE_IMAGE: "${NODE_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/node:22-bookworm-slim}"
-        NGINX_IMAGE: "${NGINX_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/nginx:stable-alpine}"
+        NODE_IMAGE: "${NODE_IMAGE:-node:22-bookworm-slim}"
+        NGINX_IMAGE: "${NGINX_IMAGE:-nginx:stable-alpine}"
         NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmmirror.com}"
     ports:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8000}:80"
@@ -27,7 +28,11 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
-    logging: *default-logging
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
 
   backend:
@@ -35,7 +40,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       args:
-        PYTHON_IMAGE: "${PYTHON_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/python:3.11-slim-bookworm}"
+        PYTHON_IMAGE: "${PYTHON_IMAGE:-python:3.11-slim-bookworm}"
         APT_MIRROR: "${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn/debian}"
         APT_SECURITY_MIRROR: "${APT_SECURITY_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn/debian-security}"
         PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
@@ -63,11 +68,15 @@ services:
       retries: 5
       # CPU 上加载 YOLO 权重 + 建表播种较慢，给足冷启动时间。
       start_period: 180s
-    logging: *default-logging
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
 
   db:
-    image: "${POSTGRES_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/postgres:16-alpine}"
+    image: "${POSTGRES_IMAGE:-postgres:16-alpine}"
     environment:
       POSTGRES_USER: flower_user
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -79,7 +88,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    logging: *default-logging
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
 
 volumes:

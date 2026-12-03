@@ -151,6 +151,8 @@ docker compose ps
 | `NPM_REGISTRY` | npmmirror |
 | `PYTHON_IMAGE` / `NODE_IMAGE` / `NGINX_IMAGE` / `POSTGRES_IMAGE` | 官方 Docker Hub 标签 |
 
+`docker-compose.yml` 用 `version: "2.4"`，并且只使用 docker-compose v1 与 `docker compose` v2 都支持的字段：不写顶层 `name:`，也不依赖顶层 `x-` 扩展字段（日志限制在三个服务里各写一份）。因此在 v1.27+ 和 v2 下都能解析；v2 会打印 version 已废弃的 warning，属预期提示。若 v1 版本低于 1.27 报 `Version "2.4" is not supported`，把版本改成 `"2.3"` 即可。
+
 基础镜像仍从 Docker Hub 拉取。要加速这一层，可给 Docker 引擎配置 `registry-mirrors`（示例见 `deploy/docker-daemon.json.example`；Docker Desktop 在 Settings → Docker Engine 中修改），或把四个镜像变量改成镜像站地址（例如 `docker.m.daocloud.io/library/python:3.11-slim-bookworm`）。修改引擎配置后需重启 Docker。
 
 PyTorch 轮子镜像缺失对应版本时会自动回退到 `download.pytorch.org`，构建不会因单一镜像不可用而中断。

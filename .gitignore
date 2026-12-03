@@ -9,6 +9,7 @@ APP/tests/*
 !APP/tests/photoFormData.test.ts
 backend/admin_ui
 .codegraph
+shots/
 # ===============================
 # Frontend (React Native)
 # ===============================
