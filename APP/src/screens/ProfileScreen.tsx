@@ -1,22 +1,24 @@
 // 我的屏幕 - 使用纯 StyleSheet
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Alert, Image } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, borderRadius, typography, fontWeight, palette } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getCurrentUser } from '../services/auth';
 import { GardenStats, getGardenStats } from '../services/plantService';
 
 interface ProfileScreenProps extends Partial<NavigationProps> {}
 
+// 菜单图标的色相不承载任何含义 —— 八个入口八种颜色，只是把调色板摊开给人看。
+// 统一收进玫瑰家族；最后两个（设置、反馈）留灰，用来区分「常用」与「偶尔」。
 const menuItems = [
-  { id: '1', icon: Icons.BookOpen, title: '养花日记', subtitle: '记录植物成长', screen: 'Diary', color: colors.secondary },
-  { id: '2', icon: Icons.Stethoscope, title: '病症诊断', subtitle: 'AI诊断病虫害', screen: 'Diagnosis', color: colors.error },
-  { id: '3', icon: Icons.History, title: '诊断历史', subtitle: '查看历史诊断记录', screen: 'DiagnosisHistory', color: colors.info },
-  { id: '4', icon: Icons.Sparkles, title: '新手推荐', subtitle: '场景问答选植物', screen: 'Recommendation', color: colors.warning },
-  { id: '5', icon: Icons.Bell, title: '提醒管理', subtitle: '智能提醒设置', screen: 'Reminder', color: colors.primary },
-  { id: '6', icon: Icons.MapPin, title: '地址管理', subtitle: '收货地址管理', screen: 'Address', color: colors.success },
+  { id: '1', icon: Icons.BookOpen, title: '养花日记', subtitle: '记录植物成长', screen: 'Diary', color: palette.rose },
+  { id: '2', icon: Icons.Stethoscope, title: '病症诊断', subtitle: 'AI诊断病虫害', screen: 'Diagnosis', color: palette.rose },
+  { id: '3', icon: Icons.History, title: '诊断历史', subtitle: '查看历史诊断记录', screen: 'DiagnosisHistory', color: palette.rose },
+  { id: '4', icon: Icons.Sparkles, title: '新手推荐', subtitle: '场景问答选植物', screen: 'Recommendation', color: palette.rose },
+  { id: '5', icon: Icons.Bell, title: '提醒管理', subtitle: '智能提醒设置', screen: 'Reminder', color: palette.rose },
+  { id: '6', icon: Icons.MapPin, title: '地址管理', subtitle: '收货地址管理', screen: 'Address', color: palette.rose },
   // { id: '7', icon: Icons.Bell, title: '通知中心', subtitle: '查看提醒通知', screen: 'Notification', color: colors.warning },
   { id: '8', icon: Icons.Settings, title: '设置', subtitle: '偏好设置', screen: 'Settings', color: colors['text-secondary'] },
   { id: '9', icon: Icons.HelpCircle, title: '帮助反馈', subtitle: '联系我们', screen: 'Help', color: colors['text-secondary'] },
@@ -25,6 +27,9 @@ const menuItems = [
 export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn: propIsLoggedIn, onRequireLogin, onLogout }: ProfileScreenProps) {
   const [displayUser, setDisplayUser] = useState<any>(null);
   const [stats, setStats] = useState<GardenStats | null>(null);
+  const insets = useSafeAreaInsets();
+  // 底栏是绝对定位的，滚动内容要自己让出「64 + 安全区」的高度，否则页脚被压住
+  const scrollBottomPad = 64 + insets.bottom + spacing.md;
 
   useEffect(() => {
     if (propIsLoggedIn) {
@@ -91,7 +96,10 @@ export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn:
   };
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: scrollBottomPad }]}
+      >
         {/* 用户信息 */}
         <View style={styles.profileHeader}>
           {isLoggedIn ? (
@@ -132,19 +140,19 @@ export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn:
         {/* 快捷统计 */}
         <View style={styles.statsCard}>
           <View style={styles.statItem}>
-            <View style={[styles.statIcon, { backgroundColor: colors.primary + '15' }]}><Icons.Clock size={18} color={colors.primary} /></View>
+            <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.Clock size={18} color={palette.rose} /></View>
             <Text style={styles.statNumber}>{stats?.this_month_cares || 0}</Text>
             <Text style={styles.statLabel}>本月养护</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
-            <View style={[styles.statIcon, { backgroundColor: colors.secondary + '15' }]}><Icons.CheckCircle size={18} color={colors.secondary} /></View>
+            <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.CheckCircle size={18} color={palette.rose} /></View>
             <Text style={styles.statNumber}>{stats?.health_distribution?.good || 0}</Text>
             <Text style={styles.statLabel}>健康植物</Text>
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
-            <View style={[styles.statIcon, { backgroundColor: colors.warning + '15' }]}><Icons.Heart size={18} color={colors.warning} /></View>
+            <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.Heart size={18} color={palette.rose} /></View>
             <Text style={styles.statNumber}>{stats?.health_distribution?.fair || 0}</Text>
             <Text style={styles.statLabel}>正常植物</Text>
           </View>
@@ -155,7 +163,7 @@ export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn:
           <Text style={styles.menuSectionTitle}>功能入口</Text>
           {menuItems.map((item, index) => (
             <TouchableOpacity key={item.id} style={[styles.menuItem, index < menuItems.length - 1 && styles.menuItemBorder]} activeOpacity={0.7} onPress={() => handleMenuPress(item.screen)}>
-              <View style={[styles.menuIcon, { backgroundColor: item.color + '15' }]}><item.icon size={20} color={item.color} /></View>
+              <View style={[styles.menuIcon, { backgroundColor: item.color === palette.rose ? palette.roseTint : colors.divider }]}><item.icon size={20} color={item.color} /></View>
               <View style={styles.menuContent}><Text style={styles.menuTitle}>{item.title}</Text><Text style={styles.menuSubtitle}>{item.subtitle}</Text></View>
               <Icons.ChevronRight size={18} color={colors['text-tertiary']} />
             </TouchableOpacity>
@@ -181,37 +189,73 @@ export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn:
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  profileHeader: { backgroundColor: colors.surface, paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.xl * 1.5 },
+  // The 640 Rule：纵向滚动内容统一收进 640 并居中
+  scrollContent: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  profileHeader: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
+    // 统计卡不再压到头部边缘，改用一块连续的粉色氛围底把两张卡连起来
+    borderBottomLeftRadius: borderRadius.xxl,
+    borderBottomRightRadius: borderRadius.xxl,
+  },
   profileRow: { flexDirection: 'row', alignItems: 'center' },
   avatarContainer: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6, overflow: 'hidden' },
-  avatarImage: { width: 80, height: 80, borderRadius: 40 },
-  avatarBadge: { position: 'absolute', bottom: -2, right: -2, width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
-  loginButton: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.lg },
-  loginButtonText: { fontSize: 20, fontWeight: 'bold', color: colors.primary, marginTop: spacing.sm },
-  loginButtonSubtext: { fontSize: 14, color: colors['text-secondary'], marginTop: spacing.xs },
+  avatar: { width: 80, height: 80, borderRadius: borderRadius.full, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarImage: { width: 80, height: 80, borderRadius: borderRadius.full },
+  avatarBadge: { position: 'absolute', bottom: -2, right: -2, width: 28, height: 28, borderRadius: borderRadius.full, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  loginButton: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.lg },
+  loginButtonText: { ...typography.title, fontWeight: fontWeight.bold, color: colors.primaryInk, marginTop: spacing.md },
+  loginButtonSubtext: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginTop: spacing.xs },
   profileInfo: { marginLeft: spacing.lg, alignItems: 'flex-start', flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
-  userName: { fontSize: 22, fontWeight: 'bold', color: colors.text },
-  levelBadge: { backgroundColor: colors.warning, paddingHorizontal: spacing.md, paddingVertical: 4, borderRadius: 12, alignItems: 'center', marginTop: spacing.sm },
-  levelText: { color: colors.white, fontSize: 12, fontWeight: '600' },
-  plantCount: { fontSize: 14, color: colors['text-tertiary'], marginTop: spacing.xs },
-  statsCard: { flexDirection: 'row', marginHorizontal: spacing.lg, marginTop: -spacing.lg, backgroundColor: colors.surface, borderRadius: 16, padding: spacing.md, shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 6 },
+  userName: { ...typography.headline, color: colors.text },
+  levelBadge: { backgroundColor: colors.warning, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: borderRadius.full, alignItems: 'center', marginTop: spacing.sm },
+  levelText: { color: colors.white, fontSize: typography.label.fontSize, fontWeight: fontWeight.semibold },
+  plantCount: { fontSize: typography.body.fontSize, color: colors['text-tertiary'], marginTop: spacing.xs },
+  statsCard: {
+    flexDirection: 'row',
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xxl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
+  },
   statItem: { flex: 1, alignItems: 'center' },
-  statIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
-  statNumber: { fontSize: 20, fontWeight: 'bold', color: colors.text },
-  statLabel: { fontSize: 12, color: colors['text-tertiary'], marginTop: 2 },
-  statDivider: { width: 1, backgroundColor: colors.border },
-  menuSection: { marginTop: spacing.xl, marginHorizontal: spacing.lg, backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden', shadowColor: colors.black, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 12, elevation: 1 },
-  menuSectionTitle: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, color: colors.warning, fontSize: 14, fontWeight: '500' },
-  menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  statIcon: { width: 36, height: 36, borderRadius: borderRadius.full, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
+  statNumber: { ...typography.title, fontWeight: fontWeight.bold, color: colors.text, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], marginTop: 2 },
+  statDivider: { width: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
+  menuSection: {
+    marginTop: spacing.xl,
+    marginHorizontal: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xxl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  menuSectionTitle: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
+    color: colors['text-tertiary'],
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.medium,
+    letterSpacing: 0.3,
+  },
+  menuItem: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: spacing.md, paddingVertical: spacing.md },
   menuItemBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  menuIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: spacing.sm },
+  menuIcon: { width: 36, height: 36, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
   menuContent: { flex: 1 },
-  menuTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
-  menuSubtitle: { fontSize: 13, color: colors['text-tertiary'] },
-  footer: { alignItems: 'center', paddingVertical: spacing.xl },
-  footerText: { fontSize: 13, color: colors['text-tertiary'] },
-  logoutButton: { marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.error + '10', paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center' },
-  logoutText: { color: colors.error, fontSize: 16, fontWeight: '600' },
+  menuTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.medium, color: colors.text },
+  menuSubtitle: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], marginTop: 2 },
+  footer: { alignItems: 'center', paddingTop: spacing.xl, paddingBottom: spacing.sm, gap: 2 },
+  footerText: { fontSize: typography.label.fontSize, color: colors['text-tertiary'] },
+  logoutButton: { marginHorizontal: spacing.lg, marginTop: spacing.xl, backgroundColor: colors.error + '10', minHeight: 48, justifyContent: 'center', paddingVertical: spacing.md, borderRadius: borderRadius.control, alignItems: 'center' },
+  logoutText: { color: colors.error, fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
 });

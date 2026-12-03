@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing, palette, alpha } from '../constants/theme';
+import { TabHero } from '../components/TabHero';
+import { colors, spacing, palette, alpha, borderRadius, typography, fontWeight, textScale } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { UserPlant, getMyPlants, addToMyGarden, updateUserPlant, uploadPotCover, GardenStats, CalendarData, getGardenStats, getCareCalendar, getCareRecords, addCareRecord, CareRecord } from '../services/plantService';
 import { getDevices } from '../services/deviceService';
@@ -333,50 +334,37 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.headerPanel}>
-        <View style={styles.header}>
-          <View style={styles.headerTop}>
-            <View style={styles.headerTitle}>
-              <Icons.Flower2 size={24} color={gardenPalette.green} />
-              <Text style={styles.headerTitleText}>我的花园</Text>
-            </View>
-            <TouchableOpacity onPress={handleAddPlantPress} style={styles.addButton}
-              accessibilityRole="button"
-              accessibilityLabel="添加花盆">
-              <Icons.Plus size={16} color={gardenPalette.green} />
-              <Text style={styles.addButtonText}>添加花盆</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.headerSubtitle}>
-            {plants.length > 0 ? `已养护 ${plants.length} 株植物` : '快来添加你的第一株植物吧'}
-          </Text>
-        </View>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <TabHero
+        title="我的花园"
+        subtitle={plants.length > 0 ? `已养护 ${plants.length} 株植物` : '添加花盆，记录植物养护'}
+        icon={Icons.Flower2}
+        actions={[{ label: '添加花盆', icon: Icons.Plus, onPress: handleAddPlantPress }]}
+      />
 
-        {plants.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.locationFilter}>
+      {plants.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.locationFilter} contentContainerStyle={styles.locationFilterContent}>
+          <TouchableOpacity
+            onPress={() => setSelectedLocation(null)}
+            style={[styles.filterChip, !selectedLocation && styles.filterChipActive]}
+          >
+            <Text style={[styles.filterChipText, !selectedLocation && styles.filterChipTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+              全部
+            </Text>
+          </TouchableOpacity>
+          {uniqueLocations.map(loc => (
             <TouchableOpacity
-              onPress={() => setSelectedLocation(null)}
-              style={[styles.filterChip, !selectedLocation && styles.filterChipActive]}
+              key={loc}
+              onPress={() => setSelectedLocation(loc)}
+              style={[styles.filterChip, selectedLocation === loc && styles.filterChipActive]}
             >
-              <Text style={[styles.filterChipText, !selectedLocation && styles.filterChipTextActive]}>
-                全部
+              <Text style={[styles.filterChipText, selectedLocation === loc && styles.filterChipTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+                {environmentLabels[loc] || loc} ({locationStats[loc] || 0})
               </Text>
             </TouchableOpacity>
-            {uniqueLocations.map(loc => (
-              <TouchableOpacity
-                key={loc}
-                onPress={() => setSelectedLocation(loc)}
-                style={[styles.filterChip, selectedLocation === loc && styles.filterChipActive]}
-              >
-                <Text style={[styles.filterChipText, selectedLocation === loc && styles.filterChipTextActive]}>
-                  {environmentLabels[loc] || loc} ({locationStats[loc] || 0})
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        )}
-      </View>
+          ))}
+        </ScrollView>
+      )}
 
       {/* 统计卡片 */}
       {isLoggedIn && stats && (
@@ -390,7 +378,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
             <Text style={styles.statLabel}>本月养护</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={[styles.statValue, { color: gardenPalette.green }]}>
+            <Text style={[styles.statValue, { color: gardenPalette.accentInk }]}>
               {stats.health_distribution.good}
             </Text>
             <Text style={styles.statLabel}>健康</Text>
@@ -424,7 +412,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
         {!isLoggedIn ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIcon}>
-              <Icons.Flower2 size={40} color={colors['text-tertiary']} />
+              <Icons.Flower2 size={40} color={gardenPalette.plant} />
             </View>
             <Text style={styles.emptyTitle}>登录后使用</Text>
             <Text style={styles.emptySubtitle}>登录后可管理你的花园</Text>
@@ -459,7 +447,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
         ) : filteredPlants.length === 0 ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIcon}>
-              <Icons.Flower2 size={40} color={colors['text-tertiary']} />
+              <Icons.Flower2 size={40} color={gardenPalette.plant} />
             </View>
             <Text style={styles.emptyTitle}>花园空空如也</Text>
             <Text style={styles.emptySubtitle}>添加你的第一株植物，开始养护之旅</Text>
@@ -492,7 +480,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
                   <GardenPotSensors view={view} />
                   <View style={styles.detailLink}>
                     <Text style={styles.detailLinkText}>查看花盆详情</Text>
-                    <Icons.ChevronRight size={16} color={gardenPalette.green} />
+                    <Icons.ChevronRight size={16} color={gardenPalette.accentInk} />
                   </View>
                 </TouchableOpacity>
                 <View style={styles.plantInfo}>
@@ -514,7 +502,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
                       <Text style={[styles.actionBtnText, styles.actionWaterText]}>记录浇水</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => handleEditPlant(plant)} style={[styles.actionBtn, styles.actionBtnEdit]} accessibilityRole="button" accessibilityLabel="编辑花盆">
-                      <Icons.Edit2 size={16} color={gardenPalette.green} />
+                      <Icons.Edit2 size={16} color={gardenPalette.accentInk} />
                       <Text style={styles.actionBtnText}>编辑</Text>
                     </TouchableOpacity>
                   </View>
@@ -735,82 +723,77 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: gardenPalette.background },
-  headerPanel: { backgroundColor: gardenPalette.sage, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md },
-  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  headerTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  headerTitleText: { fontSize: 25, fontWeight: '800', color: gardenPalette.ink },
-  addButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: gardenPalette.surface, paddingHorizontal: 12, minHeight: 44, borderRadius: 14 },
-  addButtonText: { color: gardenPalette.green, fontSize: 13, fontWeight: '700' },
-  headerSubtitle: { fontSize: 13, color: gardenPalette.muted, marginTop: spacing.xs },
-  locationFilter: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  locationFilter: { flexGrow: 0, marginTop: spacing.lg },
+  locationFilterContent: { paddingHorizontal: spacing.lg },
   filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: gardenPalette.surface, marginRight: spacing.sm },
-  filterChipActive: { backgroundColor: gardenPalette.green },
-  filterChipText: { fontSize: 12, color: gardenPalette.green },
-  filterChipTextActive: { color: colors.white, fontWeight: '700' },
+  filterChipActive: { backgroundColor: gardenPalette.accent },
+  filterChipText: { fontSize: typography.label.fontSize, color: gardenPalette.accentInk },
+  filterChipTextActive: { color: colors.white, fontWeight: fontWeight.bold },
   statsContainer: { flexDirection: 'row', paddingHorizontal: spacing.lg, marginTop: spacing.md, gap: spacing.sm },
   statCard: { flex: 1, backgroundColor: gardenPalette.surface, borderRadius: 12, padding: spacing.md, alignItems: 'center' },
-  statValue: { fontSize: 24, fontWeight: 'bold', color: colors.text },
-  statLabel: { fontSize: 12, color: colors['text-secondary'], marginTop: 2 },
+  statValue: { ...typography.headline, color: colors.text, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: typography.label.fontSize, color: colors['text-secondary'], marginTop: 2 },
   calendarContainer: { paddingHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: spacing.sm },
-  calendarTitle: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.sm },
+  calendarTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text, marginBottom: spacing.sm },
   calendarDay: { width: 40, height: 50, alignItems: 'center', justifyContent: 'center', marginRight: spacing.xs, backgroundColor: colors.surface, borderRadius: 8 },
-  calendarDayText: { fontSize: 14, color: colors.text },
-  calendarDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary, marginTop: 2 },
+  calendarDayText: { fontSize: typography.body.fontSize, color: colors.text },
+  calendarDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: gardenPalette.accent, marginTop: 2 },
   list: { flex: 1 },
   listContent: { padding: spacing.lg, paddingBottom: spacing.xxl * 3, width: '100%', maxWidth: 640, alignSelf: 'center' },
   loadingContainer: { alignItems: 'center', paddingVertical: spacing.xxl * 2 },
-  loadingText: { fontSize: 16, color: colors['text-secondary'] },
+  loadingText: { fontSize: typography.bodyLarge.fontSize, color: colors['text-secondary'] },
   emptyContainer: { alignItems: 'center', paddingVertical: spacing.xxl * 2 },
-  emptyIcon: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
-  emptyTitle: { fontSize: 18, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
-  emptySubtitle: { fontSize: 14, color: colors['text-secondary'], marginBottom: spacing.lg },
-  emptyAddButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.primary, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: 12 },
-  emptyAddButtonText: { color: colors.white, fontSize: 15, fontWeight: '500' },
+  emptyIcon: { width: 88, height: 88, borderRadius: 44, backgroundColor: gardenPalette.wash, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
+  emptyTitle: { ...typography.subhead, color: colors.text, marginBottom: spacing.xs },
+  emptySubtitle: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginBottom: spacing.lg },
+  // 花园的动作色和全 App 是同一个粉：这一页没有「自己的绿」，
+  // 绿色只出现在花叶图标和花盆插画里，不参与按钮与面板
+  emptyAddButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: gardenPalette.accent, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: 12 },
+  emptyAddButtonText: { color: colors.white, fontSize: typography.body.fontSize, fontWeight: fontWeight.medium },
   plantCard: { marginBottom: spacing.md, borderRadius: 22, borderWidth: 1, borderColor: gardenPalette.line, backgroundColor: gardenPalette.surface, overflow: 'hidden' },
   detailLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 },
-  detailLinkText: { color: gardenPalette.green, fontSize: 13, fontWeight: '700' },
+  detailLinkText: { color: gardenPalette.accentInk, fontSize: typography.label.fontSize, fontWeight: fontWeight.bold },
   plantInfo: { borderTopWidth: 1, borderTopColor: gardenPalette.line, padding: 12, gap: 10 },
   infoRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   infoItem: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
-  infoText: { fontSize: 12, color: gardenPalette.muted, flexShrink: 1 },
+  infoText: { fontSize: typography.label.fontSize, color: gardenPalette.muted, flexShrink: 1 },
   actionRow: { flexDirection: 'row', gap: spacing.sm },
   actionBtn: { minHeight: 44, padding: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 11 },
-  actionBtnWater: { flex: 1, backgroundColor: gardenPalette.green },
-  actionBtnEdit: { flex: 0.65, backgroundColor: gardenPalette.sage },
-  actionBtnText: { fontSize: 13, fontWeight: '700', color: gardenPalette.green, flexShrink: 1 },
+  actionBtnWater: { flex: 1, backgroundColor: gardenPalette.accent },
+  actionBtnEdit: { flex: 0.65, backgroundColor: gardenPalette.wash },
+  actionBtnText: { fontSize: typography.label.fontSize, fontWeight: fontWeight.bold, color: gardenPalette.accentInk, flexShrink: 1 },
   actionWaterText: { color: colors.white },
   actionDisabled: { opacity: 0.7 },
   modalOverlay: { flex: 1, backgroundColor: alpha(palette.black, 0.5), justifyContent: 'flex-end' },
   modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: colors.text },
-  inputLabel: { fontSize: 14, color: colors['text-secondary'], marginBottom: spacing.xs },
+  modalTitle: { ...typography.subhead, fontWeight: fontWeight.bold, color: colors.text },
+  inputLabel: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginBottom: spacing.xs },
   input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: spacing.md, paddingVertical: spacing.md, color: colors.text, marginBottom: spacing.md },
   locationChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   locationChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: 16, backgroundColor: colors.background },
-  locationChipActive: { backgroundColor: colors.primary },
-  locationChipText: { fontSize: 12, color: colors['text-secondary'] },
+  locationChipActive: { backgroundColor: gardenPalette.accent },
+  locationChipText: { fontSize: typography.label.fontSize, color: colors['text-secondary'] },
   locationChipTextActive: { color: colors.white },
-  submitButton: { backgroundColor: colors.primary, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.sm },
-  submitButtonText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  submitButton: { backgroundColor: gardenPalette.accent, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.sm },
+  submitButtonText: { color: colors.white, fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
   // 编辑弹窗：可滚动内容 + 照片与样式选择
   modalScroll: { maxHeight: '88%' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
   coverPreview: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   coverPreviewImage: { width: '100%', height: '100%' },
   coverActions: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
-  coverButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 10, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface },
-  coverButtonText: { fontSize: 13, color: colors.primary, fontWeight: '600' },
+  coverButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 10, borderWidth: 1, borderColor: gardenPalette.accentInk, backgroundColor: colors.surface },
+  coverButtonText: { fontSize: typography.label.fontSize, color: gardenPalette.accentInk, fontWeight: fontWeight.semibold },
   coverClear: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
-  coverClearText: { fontSize: 12, color: colors['text-tertiary'] },
+  coverClearText: { fontSize: typography.label.fontSize, color: colors['text-tertiary'] },
   styleScroll: { marginBottom: spacing.md },
   styleRow: { flexDirection: 'row', gap: spacing.sm, paddingRight: spacing.md },
   styleCard: { width: 76, alignItems: 'center', paddingVertical: spacing.sm, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: 'transparent' },
   styleCardActive: { borderColor: colors.primary, backgroundColor: palette.roseVeil },
-  styleName: { fontSize: 11, color: colors['text-secondary'], marginTop: 2 },
-  styleNameActive: { color: colors.primary, fontWeight: '600' },
+  styleName: { fontSize: typography.caption.fontSize, color: colors['text-secondary'], marginTop: 2 },
+  styleNameActive: { color: colors.primaryInk, fontWeight: fontWeight.semibold },
   reprovisionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderRadius: 12, backgroundColor: colors.infoLight, marginBottom: spacing.md },
-  reprovisionText: { fontSize: 14, color: colors.info, fontWeight: '500' },
-  reprovisionHint: { flex: 1, fontSize: 12, color: colors['text-tertiary'], textAlign: 'right' },
+  reprovisionText: { fontSize: typography.body.fontSize, color: colors.info, fontWeight: fontWeight.medium },
+  reprovisionHint: { flex: 1, fontSize: typography.label.fontSize, color: colors['text-tertiary'], textAlign: 'right' },
 });

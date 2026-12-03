@@ -2,7 +2,7 @@
 // 将 className 字符串转换为 StyleSheet 样式
 
 import { StyleSheet } from 'react-native';
-import { colors, palette } from '../theme/tokens';
+import { colors, palette, fontWeight } from '../theme/tokens';
 
 // 颜色映射（复用主题 Token，避免重复维护色值）
 
@@ -234,13 +234,13 @@ export function tw(...classNames: string[]) {
       }
 
       if (cls === 'font-bold') {
-        styles.push({ fontWeight: '700' });
+        styles.push({ fontWeight: fontWeight.bold });
       }
       if (cls === 'font-semibold') {
-        styles.push({ fontWeight: '600' });
+        styles.push({ fontWeight: fontWeight.semibold });
       }
       if (cls === 'font-medium') {
-        styles.push({ fontWeight: '500' });
+        styles.push({ fontWeight: fontWeight.medium });
       }
       if (cls === 'italic') {
         styles.push({ fontStyle: 'italic' });

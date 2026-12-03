@@ -42,13 +42,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ### Docker 部署
 
-```bash
-# 构建镜像
-docker build -t flower-guardian-backend .
-
-# 运行容器
-docker run -d -p 8000:8000 --name backend flower-guardian-backend
-```
+从仓库根目录启动 Web、FastAPI 和 PostgreSQL。启动命令、环境变量和数据卷说明见[根目录部署指南](../README.md#使用-docker-compose-启动)。
 
 ## 📁 项目结构
 

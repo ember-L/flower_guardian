@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { getMyOrders, Order } from '../services/storeService';
-import { colors, spacing, shadows, alpha, palette } from '../constants/theme';
+import { colors, spacing, shadows, alpha, palette, borderRadius, typography, fontWeight } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
 
@@ -23,7 +23,7 @@ const statusMap: Record<string, { label: string; color: string }> = {
   cancelled: { label: '已取消', color: colors.error },
 };
 
-export function OrdersScreen({ onNavigate, onGoBack, isLoggedIn, onRequireLogin }: OrdersScreenProps) {
+export function OrdersScreen({ onNavigate, onTabChange, onGoBack, isLoggedIn, onRequireLogin }: OrdersScreenProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -92,8 +92,9 @@ export function OrdersScreen({ onNavigate, onGoBack, isLoggedIn, onRequireLogin 
   const handleGoBack = () => {
     if (onGoBack) {
       onGoBack();
-    } else if (onNavigate) {
-      onNavigate('Store');
+    } else if (onTabChange) {
+      // 商城是 Tab，不是子页面：切 Tab 才不会在返回栈里留下一层假的「订单」
+      onTabChange('Store');
     }
   };
 
@@ -110,8 +111,8 @@ export function OrdersScreen({ onNavigate, onGoBack, isLoggedIn, onRequireLogin 
       {/* 头部 - 渐变背景 */}
       <View style={styles.headerGradient}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onGoBack}>
-            <Icons.ArrowLeft size={24} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" style={styles.backBtn} onPress={onGoBack}>
+            <Icons.ArrowLeft size={24} color={palette.roseDeep} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>我的订单</Text>
           <View style={styles.placeholder} />
@@ -140,17 +141,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  headerGradient: { backgroundColor: colors.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
+  // 头部不再整块铺粉：粉是「可以做的事」的颜色，页面顶部只留一层暖纸
+  headerGradient: { backgroundColor: palette.roseWash, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     padding: spacing.lg, paddingTop: spacing.xl * 1.5, paddingBottom: spacing.lg,
   },
   backBtn: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: alpha(palette.white, 0.2),
+    width: 36, height: 36, borderRadius: borderRadius.full, backgroundColor: palette.roseTint,
     justifyContent: 'center', alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 24, fontWeight: 'bold', color: colors.white, flex: 1, textAlign: 'center',
+    ...typography.headline, color: colors.text, flex: 1, textAlign: 'center',
   },
   placeholder: { width: 36 },
   listContent: {
@@ -169,19 +171,19 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   orderNo: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     fontFamily: 'monospace',
     color: colors['text-secondary'],
   },
   status: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   orderItems: {
     marginBottom: spacing.sm,
   },
   itemText: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors.text,
   },
   orderFooter: {
@@ -190,12 +192,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   totalAmount: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: colors.primary,
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.bold,
+    fontVariant: ['tabular-nums'],
+    color: colors.primaryInk,
   },
   date: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
   empty: {
@@ -204,7 +207,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors['text-tertiary'],
   },
 });

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, Image, Platform, StyleSheet } from 'react-native';
-import { colors } from '../constants/theme';
+import { colors, typography } from '../constants/theme';
 import { palette } from '../theme/tokens';
 
 const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
@@ -85,8 +85,7 @@ const styles = StyleSheet.create({
     maxWidth: '90%',
     textAlign: 'center',
     color: palette.launchInk,
-    fontSize: 28,
-    fontWeight: '700',
+    ...typography.display,
     letterSpacing: 2,
   },
 });

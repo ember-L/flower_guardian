@@ -50,11 +50,18 @@ APP/
 
 ## 环境要求
 
-- Node.js 18+
-- Xcode (iOS 开发调试)
-- Android Studio (Android 开发调试)
-- Apple 开发者账号 (iOS 真机调试/发布)
-- Expo CLI (`npx expo`)
+| 依赖 | 版本/说明 | 只做哪件事时需要 |
+| --- | --- | --- |
+| Node.js | 18+ | 全部 |
+| Xcode | 26 或更新（含 Command Line Tools） | iOS 编译 |
+| CocoaPods | 1.15+ | iOS 依赖 |
+| JDK | **17** | Android 编译 |
+| Android SDK | 含 NDK、platform-tools | Android 编译 |
+| Apple ID | 免费个人团队即可 | iOS 真机 |
+| Expo 账号 | 仅用 EAS 云构建时才需要 | 可选 |
+
+**不需要 Expo 账号也能出 Android release 包，也不需要 `eas login`。**
+iOS 因为必须由 Apple 签名，没有「完全脱离账号」的方式，但免费 Apple ID 足以装到自己的手机上。
 
 ## 快速开始
 
@@ -162,47 +169,114 @@ xcrun simctl list devices available
 
 ### iOS 真机调试
 
-iOS 真机调试需要 Apple 开发者账号：
+#### 一次性准备
+
+| 项目 | 要求 | 怎么查 |
+| --- | --- | --- |
+| Xcode | 已安装，且**许可协议已接受** | `xcodebuild -checkFirstLaunchStatus` 返回 0 |
+| 签名身份 | Xcode 里登录了 Apple ID（免费个人团队即可） | `security find-identity -v -p codesigning` |
+| 设备 | 数据线连着，且信任这台 Mac | `xcrun devicectl list devices` 里状态是 `available` |
+| 开发者模式 | iPhone 上打开 | 设置 → 隐私与安全性 → 开发者模式 |
+
+#### 命令
 
 ```bash
-# 方式一：Xcode 打开项目
-open ios/app.xcworkspace
+cd APP
 
-# 方式二：命令行（需先在 Xcode 配置签名）
-npx react-native run-ios --device --allowProvisioningUpdates
+# 交互式运行（会列设备让你选，必须在终端里跑）
+npx expo run:ios --device
 ```
 
-**Xcode 配置签名**：
-1. 打开 `ios/app.xcworkspace`
-2. 选择项目 `app` → Signing & Capabilities
-3. 勾选 "Automatically manage signing"
-4. 选择 Team（个人或公司开发者账号）
-5. Bundle Identifier: `com.flowerguardian.app`
+不想交互就手动两步走，更可控：
 
-**注意**：个人免费 Apple ID 不支持 Push Notifications 功能
+```bash
+cd APP
+
+# 1) 编译出真机 Debug 包（签名材料由 Xcode 自动生成）
+xcodebuild -workspace ios/app.xcworkspace -scheme app \
+  -configuration Debug \
+  -destination 'platform=iOS,id=<设备UDID>' \
+  -allowProvisioningUpdates \
+  -derivedDataPath .derived/device build
+
+# 2) 安装到手机
+xcrun devicectl device install app --device <设备UDID> \
+  .derived/device/Build/Products/Debug-iphoneos/app.app
+```
+
+装好之后从桌面图标启动，Metro 在跑就会热更新——这就是「像 Metro 一样、但不是 Expo Go」的形态。
+更多细节（Release 包、EAS、Swift 6 补丁、Xcode 许可协议坑）见 `docs/ios-native-build.md`。
+
+#### 免费个人团队的两个限制（本项目已绕开）
+
+1. **推送能力不可用**：免费团队不支持 Push Notifications，带 `aps-environment` 的
+   entitlements 会直接让安装失败。所以 Debug 配置用的是
+   `ios/app/app.debug.entitlements`（空 dict），Release 才用带推送的
+   `ios/app/app.entitlements`。本地通知（浇水提醒）不受影响。
+2. **Bundle ID 必须唯一**：`com.flowerguardian.app` 已被占用时，Debug 配置改用
+   `com.flowerguardian.a8z45rzg7l`（团队 ID 后缀），Release 仍保留原 Bundle ID。
+
+#### 装完打不开？先信任证书
+
+免费团队签出来的 App，第一次启动会被系统拦下：
+
+```
+FBSOpenApplicationServiceErrorDomain error 1 / RequestDenied
+Security: ... its profile has not been explicitly trusted by the user
+```
+
+到手机上点一次就好，命令行无法代劳：
+
+> 设置 → 通用 → VPN 与设备管理 → 开发者 App → 选择你的 Apple ID → 信任
+
+#### 红屏 `No script URL provided`
+
+说明 App 壳起来了但没找到 Metro。检查顺序：
+
+1. Metro 是否在跑：`curl http://127.0.0.1:8081/status` 返回 `packager-status:running`
+2. 手机和 Mac 是否同一 Wi-Fi（本机实测 Mac 为 `172.20.10.6`）
+3. 让 App 指向正确的 Metro 地址，二选一：
+   - App 内摇一摇 → Configure Bundler → 填 `<Mac 局域网IP>:8081`
+   - 或者启动时带参数：
+     ```bash
+     xcrun devicectl device process launch --device <UDID> \
+       com.flowerguardian.a8z45rzg7l -- -RCT_jsLocation 172.20.10.6:8081
+     ```
 
 ### Android 真机调试
 
 ```bash
-# 方式一：Expo
-npx expo run-android
+cd APP
 
-# 方式二：React Native CLI
-npx react-native run-android
+# 编译 Debug 包并装到已连接的设备（会自动启动 Metro）
+npx expo run:android
+
+# 只装不重新编译
+cd android && ./gradlew installDebug
 ```
 
 **真机配置**：
 1. 开启手机开发者模式
 2. 启用 USB 调试
 3. 用 USB 连接电脑
-4. 手机弹出"允许 USB 调试"确认
+4. 手机弹出「允许 USB 调试」确认（勾选「一律允许」省事）
+
+**验证连接**：
+
+```bash
+adb devices          # 状态必须是 device，不是 unauthorized
+adb reverse tcp:8081 tcp:8081   # 让手机通过 USB 访问电脑的 Metro
+```
+
+`adb reverse` 很关键：有了它，手机不需要和电脑同一 Wi-Fi，也不会因为 IP 变化红屏。
+`npx expo run:android` 会自动做这一步；手动 `gradlew installDebug` 之后要自己执行。
 
 **无线调试**：
 ```bash
-# 连接后执行
+# 先 USB 连接并确认 adb devices 正常，然后
 adb tcpip 5555
 
-# 断开 USB，然后
+# 拔掉数据线，再
 adb connect <手机IP>:5555
 
 # 查看手机 IP：设置 → 关于手机 → 状态
@@ -267,125 +341,204 @@ npx expo prebuild --clean
 
 ## 打包发布
 
-### Android 打包
+本项目支持**两条完全独立的打包路线**，按需选一条即可，互不依赖：
 
-#### 调试 APK（无需签名）
+| 路线 | 需要账号 | 需要联网到 | 适合 |
+| --- | --- | --- | --- |
+| 本地 Gradle / xcodebuild | 无（iOS 仅需 Apple ID） | Maven / Gradle 仓库 | 日常出包、自测、内部分发 |
+| EAS Build（云端） | Expo 账号 | Expo 服务器 | 不想装 Xcode/SDK，或给非开发者出包 |
+
+下面先讲本地路线（推荐，可控、可离线、不排队）。
+
+### Android 打包（本地构建，不依赖 EAS）
+
+**结论先说：Android 的 release 包完全可以在本机打出来，不需要 `eas login`、不需要 Expo 账号、
+不需要任何云服务。** 只有想用 EAS Build 时才需要登录。
+
+#### 前置条件
 
 ```bash
-# 方式一：Expo（推荐）
-npx expo run:android
+java -version                 # 需要 JDK 17
+echo $ANDROID_HOME            # 需要 Android SDK，本机为 ~/Library/Android/sdk
+ls $ANDROID_HOME/ndk          # RN 新架构需要 NDK（本机 27.1.12297006）
+```
 
-# 方式二：Gradle
-cd android
+`android/local.properties` 不存在时，Gradle 会读 `ANDROID_HOME` 环境变量；两者都没有会报
+`SDK location not found`。写一个也行：
+
+```properties
+sdk.dir=/Users/<你>/Library/Android/sdk
+```
+
+#### 调试 APK
+
+```bash
+cd APP/android
 ./gradlew assembleDebug
+# 输出：android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-APK 输出位置：`android/app/build/outputs/apk/debug/app-debug.apk`
+#### 正式签名的 release APK / AAB
 
-#### 发布 APK / AAB
+签名配置已经写进 `android/app/build.gradle`，规则是：
 
-1. 生成签名密钥：
+- 存在 `android/keystore.properties` → 用正式密钥签名；
+- 不存在 → **自动退回 debug 签名**，仍然能出包、能装、能跑，只是不能上架。
+
+所以「先跑起来」什么都不用配：
+
 ```bash
-keytool -genkeypair -v -storetype PKCS12 -keystore my-release-key.jks -alias my-key-alias -keyalg RSA -keysize 2048 -validity 10000
+cd APP/android
+./gradlew assembleRelease        # APK
+./gradlew bundleRelease          # AAB，上架 Google Play 用
 ```
 
-2. 在 `android/app/build.gradle` 中配置签名：
-```gradle
-android {
-    signingConfigs {
-        release {
-            storeFile file("my-release-key.jks")
-            storePassword "密码"
-            keyAlias "my-key-alias"
-            keyPassword "密码"
-        }
-    }
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-        }
-    }
-}
-```
+输出位置：
 
-3. 打包：
+- APK：`android/app/build/outputs/apk/release/app-release.apk`
+- AAB：`android/app/build/outputs/bundle/release/app-release.aab`
+
+要正式签名时，生成一次密钥（**生成后务必自己备份，丢了就再也无法更新同一个 App**）：
+
 ```bash
-# APK
-npx expo run:android --variant release
+keytool -genkeypair -v -storetype PKCS12 \
+  -keystore android/app/release.keystore \
+  -alias flowerguardian \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
 
-# 或
-cd android
+然后在 `APP/android/keystore.properties`（已被 `.gitignore` 忽略，不会入库）写：
+
+```properties
+storeFile=app/release.keystore
+storePassword=你的密码
+keyAlias=flowerguardian
+keyPassword=你的密码
+```
+
+再执行一次 `./gradlew assembleRelease` 就是正式签名的包了。
+
+> ⚠️ 不要用 `npx expo run:android --variant release` 当发布流程：它会把 release 包直接装到
+> 已连接设备并尝试启动，属于「本机试跑」，不是「产出可分发文件」。
+
+#### release 包连的是哪个后端
+
+`EXPO_PUBLIC_API_BASE_URL` 在**构建时**就被打进 JS bundle，运行期改不了。
+所以打 release 包之前先确认 `APP/.env.local` 里写的是真实服务器地址，然后：
+
+```bash
+cd APP/android
+./gradlew clean                # 换过 .env.local 建议 clean，避免用到旧 bundle
 ./gradlew assembleRelease
-
-# AAB (Google Play)
-./gradlew bundleRelease
 ```
 
-APK/AAB 输出位置：`android/app/build/outputs/`
-
-#### 安装 APK 到手机
+#### 安装到手机
 
 ```bash
-# 通过 USB 安装
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+# USB 安装
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 
-# 或直接将 APK 文件分享到手机安装
+# 或把 APK 发到手机上直接点开安装（需允许「安装未知来源应用」）
 ```
+
+#### 常见失败
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `SDK location not found` | 没配 `ANDROID_HOME` / `local.properties` | 见上面「前置条件」 |
+| `Could not resolve com.android.tools.build:gradle` | 访问不到 `dl.google.com`（公司网络/代理） | 挂代理，或改用国内 Maven 镜像 |
+| `Gradle wrapper ... Operation not permitted` | 沙箱/权限限制写 `~/.gradle` | 指定 `GRADLE_USER_HOME` 到可写目录 |
+| 首次构建极慢 | 要下载 Gradle 发行版 + 全部依赖（数 GB） | 耐心等一次，之后走缓存 |
 
 ### iOS 打包
 
-iOS 打包需要在 Xcode 中操作：
+和 Android 不同，**iOS 必须签名，而签名只能由 Apple 签**——所以 iOS 没有「完全脱离账号」的
+打包方式。免费 Apple ID 可以出真机包，但证书 7 天过期、不能上架；要长期/上架就必须有付费开发者账号。
 
-1. 打开项目：
+#### 方案对比
+
+| 方案 | 需要账号 | 产物 | 适合 |
+| --- | --- | --- | --- |
+| Debug 构建 + Metro | 免费 Apple ID | `.app`（连电脑的 Metro） | 自己开发调试 |
+| Release 构建 | 免费 Apple ID | `.app`（JS 已内嵌，离线可跑） | 给朋友装、自己演示 |
+| Archive → IPA (Ad Hoc) | **付费**开发者账号 | `.ipa` | 内测分发 |
+| EAS Build | 付费 + Expo 账号 | `.ipa` | 不想碰 Xcode |
+
+#### 一、Release 构建（离线包，免费账号可做）
+
+Debug 包依赖 Metro，Release 包把 JS 打进 `main.jsbundle`，断网也能跑：
+
 ```bash
-open ios/app.xcworkspace
+cd APP
+
+# 模拟器 Release（不需要签名）
+xcodebuild -workspace ios/app.xcworkspace -scheme app \
+  -configuration Release -sdk iphonesimulator \
+  -derivedDataPath .derived/release build
+# 产物：.derived/release/Build/Products/Release-iphonesimulator/app.app
+
+# 真机 Release（需要签名）
+xcodebuild -workspace ios/app.xcworkspace -scheme app \
+  -configuration Release \
+  -destination 'platform=iOS,id=<设备UDID>' \
+  -allowProvisioningUpdates \
+  -derivedDataPath .derived/release-device build
 ```
 
-2. 选择目标设备和签名：
-   - Product → Destination → 选择设备
-   - Signing & Capabilities → 选择 Team
+> 沙箱/受限环境下 `xcodebuild` 会因为没有权限写 `~/Library/Developer/Xcode/DerivedData` 和
+> SwiftPM 缓存而失败，报错可能是 `Error saving log: NSPOSIXErrorDomain Code=1` 甚至看起来像
+> 「宏插件找不到」。用 `-derivedDataPath` 指到工程目录里，或给终端完全磁盘访问权限。
 
-3. 打包：
-   - Product → Archive
+#### 二、Archive 出 IPA（需要付费账号）
 
-4. 导出 IPA：
-   - Window → Organizer
-   - 选择归档 → Distribute App
-   - 选择分发方式（App Store / Ad Hoc / Enterprise）
-
-**命令行打包**：
 ```bash
-# Release 构建
-xcodebuild -workspace ios/app.xcworkspace \
-  -scheme app \
+cd APP
+
+xcodebuild -workspace ios/app.xcworkspace -scheme app \
   -configuration Release \
   -archivePath ./build/app.xcarchive \
+  -allowProvisioningUpdates \
   archive
 
-# 导出 IPA
 xcodebuild -exportArchive \
   -archivePath ./build/app.xcarchive \
   -exportOptionsPlist ios/ExportOptions.plist \
   -exportPath ./build
 ```
 
-### Expo EAS Build（云端打包）
+`ExportOptions.plist` 里的 `method` 决定分发方式：`app-store` / `ad-hoc` / `enterprise` / `development`。
+**仓库里目前没有这个文件**，需要自己建，最少长这样：
 
-无需本地配置，一键云端打包：
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>ad-hoc</string>
+  <key>teamID</key><string>A8Z45RZG7L</string>
+  <key>signingStyle</key><string>automatic</string>
+</dict>
+</plist>
+```
+
+也可以走 GUI：Product → Archive → Organizer → Distribute App。
+
+### Expo EAS Build（云端打包，可选）
+
+只有在**不想在本地装 Xcode/SDK**、或要给非开发者出包时才需要。它需要 Expo 账号并登录，
+和上面的本地构建是两条独立路线——本项目两条都支持，本地构建不需要 EAS。
 
 ```bash
-# 登录 Expo
-eas login
-
-# 配置 EAS Build
+npm install -g eas-cli
+eas login                    # 这一步才需要账号
 eas build:configure
 
-# iOS
 eas build --platform ios --profile preview
-
-# Android
 eas build --platform android --profile preview
 ```
+
+`eas.json` 里已配好三个 profile：`development`（developmentClient，需要先
+`npx expo install expo-dev-client`）、`preview`（内部分发）、`production`（自动递增版本号）。
 
 详细文档：https://docs.expo.dev/build/setup/
 
@@ -437,16 +590,108 @@ npm install
 
 ### iOS 构建失败
 
+#### A. `No profiles for 'com.flowerguardian.app' were found`（签名问题，最常见）
+
+完整报错：
+
+```
+❌  No profiles for 'com.flowerguardian.app' were found: Xcode couldn't find any iOS App
+Development provisioning profiles matching 'com.flowerguardian.app'. Automatic signing is
+disabled and unable to generate a profile. To enable automatic signing, pass
+-allowProvisioningUpdates to xcodebuild. (in target 'app' from project 'app')
+```
+
+**这句话包含两个独立的问题，必须两个都解决**，只解决一个还是会报同样的错：
+
+| 问题 | 含义 | 解决 |
+| --- | --- | --- |
+| `Automatic signing is disabled` | 工程的 build settings 里没有 `CODE_SIGN_STYLE = Automatic`，Xcode 认为你只想手动签名 | 给 target 加 `CODE_SIGN_STYLE = Automatic` |
+| 没传 `-allowProvisioningUpdates` | 命令行构建默认**不允许联网**去 Apple 那边创建/下载 profile | 命令里加这个参数 |
+
+**为什么会出现**：`npx expo prebuild` 生成的工程里，Debug/Release 两个配置都没有写
+`CODE_SIGN_STYLE`。GUI 里勾一下「Automatically manage signing」Xcode 会替你写进
+`project.pbxproj`，但纯命令行构建不会，于是就撞上这个报错。
+
+**本项目的修法（已提交，`ios/app.xcodeproj/project.pbxproj`）**：
+
+```
+// Debug 配置（13B07F94）与 Release 配置（13B07F95）各加一行
+CODE_SIGN_STYLE = Automatic;
+```
+
+命令行里则始终带上 `-allowProvisioningUpdates`：
+
+```bash
+xcodebuild -workspace ios/app.xcworkspace -scheme app \
+  -configuration Debug \
+  -destination 'platform=iOS,id=<设备UDID>' \
+  -allowProvisioningUpdates \
+  -derivedDataPath .derived/device build
+```
+
+用 `npx expo run:ios --device` 时它内部已经带了这个参数，不用自己加。
+
+**检查现状**：
+
+```bash
+grep -n "CODE_SIGN_STYLE\|PRODUCT_BUNDLE_IDENTIFIER" ios/app.xcodeproj/project.pbxproj
+security find-identity -v -p codesigning     # 至少要有 1 个 Apple Development 身份
+```
+
+#### B. `Personal development teams ... do not support the Push Notifications capability`
+
+免费个人团队没有推送能力，而 `ios/app/app.entitlements` 里有 `aps-environment`。
+本项目把 Debug 配置的 entitlements 换成了空的 `ios/app/app.debug.entitlements`，
+Release 才用带推送的原文件。自己新建 target 时注意别把两者搞混。
+
+#### C. `Failed Registering Bundle Identifier ... is not available`
+
+`com.flowerguardian.app` 这个 App ID 已经绑在别人的团队上，你的团队注册不了。
+本项目 Debug 配置改用 `com.flowerguardian.a8z45rzg7l`（团队 ID 后缀）绕开，
+Release 保持原 ID。换团队时把后缀改成你自己的 Team ID 即可：
+
+```bash
+# 查自己的 Team ID
+security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject
+```
+
+#### D. `xcrun simctl ... exited with non-zero code: 69`
+
+**不是 xcode-select 的问题**（Expo 的报错提示会误导你）。真实原因几乎总是
+**Xcode 升级后许可协议没接受**：
+
+```bash
+xcodebuild -checkFirstLaunchStatus      # 返回 69 = 没接受
+defaults read /Library/Preferences/com.apple.dt.Xcode | grep -i agreed
+```
+
+`IDEXcodeVersionForAgreedToGMLicense` 的版本号和当前 Xcode 对不上就是没接受。解决：
+
+```bash
+sudo xcodebuild -license accept        # 或直接 open -a Xcode 点 Agree
+```
+
+接受之后所有 `xcrun` / `simctl` / `xcodebuild` 立刻恢复。
+
+#### E. CocoaPods 相关
+
 ```bash
 cd ios
 
-# 重新安装 CocoaPods
-pod install
+pod install                            # 常规
+rm -rf Pods Podfile.lock && pod install  # 彻底重装
 
-# 或完整重装
-rm -rf Pods Podfile.lock
-pod install
+# Ruby 3.4 下可能报 cannot load such file -- kconv
+# 项目 Gemfile 里已加 gem 'nkf'；也可以用系统 pod：
+CP_HOME_DIR=$(pwd)/../.cocoapods /usr/bin/pod install
 ```
+
+#### F. `sending 'slot' risks causing data races`（expo-modules-jsi）
+
+Xcode 26+/Swift 6.2+ 编译 `expo-modules-jsi` 会失败，这是上游包的并发标注问题。
+项目已用 `APP/scripts/patch-ios-node-modules.mjs` 在 `npm install` 后自动打补丁
+（`postinstall` 钩子）。**不要**把 `Package.swift` 的 `swiftLanguageModes` 降到 `.v5`，
+那样只会换出别的错误。细节见 `docs/ios-native-build.md`。
 
 ### Android 构建失败
 
@@ -457,6 +702,9 @@ cd android
 ./gradlew clean
 ./gradlew assembleDebug
 ```
+
+常见原因见上面「Android 打包」的失败对照表：SDK 路径没配、`dl.google.com` 不可达、
+`~/.gradle` 不可写、首次构建要下几 GB 依赖。
 
 ### 网络请求失败
 
@@ -481,4 +729,4 @@ MIT License
 
 ---
 
-*文档最后更新：2026-04-02*
+*文档最后更新：2026-12-03*

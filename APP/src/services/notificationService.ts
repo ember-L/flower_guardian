@@ -10,9 +10,6 @@ import { getToken } from './auth';
 import { notificationColors } from '../theme/domain';
 
 // 立即打印模块加载信息
-console.log('[NotificationService] 模块已加载');
-console.log('[NotificationService] Platform:', Platform.OS);
-console.log('[NotificationService] Notifications:', !!Notifications);
 
 // 配置通知处理行为
 Notifications.setNotificationHandler({
@@ -68,7 +65,6 @@ class NotificationService {
 
     try {
       if (!isRealDevice()) {
-        console.log('[NotificationService] 非真实设备环境');
         this.initialized = true;
         return true;
       }
@@ -83,7 +79,6 @@ class NotificationService {
       }
 
       if (finalStatus !== 'granted') {
-        console.log('[NotificationService] 未获得通知权限');
         this.initialized = true;
         return false;
       }
@@ -93,7 +88,6 @@ class NotificationService {
       // setNotificationChannelAsync 会抛 NullPointerException，Expo Go 中直接跳过。
       if (Platform.OS === 'android') {
         if (isRunningInExpoGo()) {
-          console.log('[NotificationService] Expo Go 58 的 Android 通知渠道 API 存在已知 bug（expo/expo#53907），跳过渠道创建；通知功能请用开发构建验证');
         } else {
           try {
             await Notifications.setNotificationChannelAsync('default', {
@@ -117,9 +111,6 @@ class NotificationService {
 
       // 获取推送令牌（用于服务器推送）
       if (!canUseRemotePush()) {
-        console.log('[NotificationService] 当前环境不支持 Android 远程推送（Expo Go 自 SDK 53 起已移除）');
-        console.log('[NotificationService] 请使用开发构建：npx expo run:android，并配置 android/app/google-services.json');
-        console.log('[NotificationService] 本地通知仍可正常使用');
       } else {
         try {
           // 获取 Expo Push Token（需要正确的 projectId）
@@ -127,11 +118,8 @@ class NotificationService {
             projectId: '8dbd1b78-ab76-426f-86c6-351620ef8769',
           });
           this.expoPushToken = tokenData.data;
-          console.log('[NotificationService] Expo Push Token:', this.expoPushToken);
           await this.registerPushToken(this.expoPushToken);
         } catch (e) {
-          console.log('[NotificationService] Expo Push Token 失败，可能无法使用服务器推送');
-          console.log('[NotificationService] 本地通知仍可正常使用');
         }
       }
 
@@ -139,7 +127,6 @@ class NotificationService {
       this.setupNotificationHandlers();
 
       this.initialized = true;
-      console.log('[NotificationService] 初始化成功');
       return true;
     } catch (error) {
       console.error('[NotificationService] 初始化失败:', error);
@@ -153,7 +140,6 @@ class NotificationService {
     try {
       const authToken = await getToken();
       if (!authToken) {
-        console.log('[NotificationService] 未登录，跳过注册 token');
         return;
       }
 
@@ -166,11 +152,9 @@ class NotificationService {
           },
         }
       );
-      console.log('[NotificationService] Push token 已注册到后端');
     } catch (error: any) {
       // 401 表示未登录或 token 过期，这是预期行为，静默处理
       if (error.response?.status === 401) {
-        console.log('[NotificationService] 未登录或 token 过期，跳过注册 token');
       } else {
         console.error('[NotificationService] 注册 push token 失败:', error);
       }
@@ -181,7 +165,6 @@ class NotificationService {
   private setupNotificationHandlers = () => {
     // 收到通知时触发
     const receivedSubscription = Notifications.addNotificationReceivedListener(notification => {
-      console.log('[NotificationService] 收到通知:', notification.request.content.title);
 
       const item: NotificationItem = {
         id: notification.request.identifier,
@@ -198,7 +181,6 @@ class NotificationService {
 
     // 点击通知时触发
     const responseSubscription = Notifications.addNotificationResponseReceivedListener(response => {
-      console.log('[NotificationService] 点击通知:', response.notification.request.content.title);
       // 可以在这里处理导航逻辑
     });
   };
@@ -206,7 +188,6 @@ class NotificationService {
   // 获取 Expo Push Token（需要发送到后端）
   getPushToken = async (): Promise<string | null> => {
     if (!canUseRemotePush()) {
-      console.log('[NotificationService] 当前环境无法获取 Expo Push Token（需使用开发构建）');
       return null;
     }
     if (!this.expoPushToken) {

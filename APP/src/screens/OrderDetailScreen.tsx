@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getOrderDetail, cancelOrder, reorder, Order } from '../services/storeService';
-import { colors, spacing, shadows } from '../constants/theme';
+import { colors, spacing, shadows, typography, fontWeight } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { safeFormatDateTime } from '../utils/resilience';
 
-interface OrderDetailScreenProps extends NavigationProps {}
+interface OrderDetailScreenProps extends Partial<NavigationProps> {}
 
-export function OrderDetailScreen({ route, navigation, isLoggedIn, onRequireLogin }: OrderDetailScreenProps) {
+export function OrderDetailScreen({ route, onNavigate, isLoggedIn, onRequireLogin }: OrderDetailScreenProps) {
   const { orderId } = route.params;
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,8 +55,9 @@ export function OrderDetailScreen({ route, navigation, isLoggedIn, onRequireLogi
   const handleReorder = async () => {
     try {
       await reorder(orderId);
-      if (navigation?.onNavigate) {
-        navigation.onNavigate('Cart');
+      // 重新下单后去购物车；这里用的是导航注入的 onNavigate，不是 react-navigation 的 navigation 对象
+      if (onNavigate) {
+        onNavigate('Cart');
       }
     } catch (error) {
       console.error('Failed to reorder:', error);
@@ -140,22 +141,22 @@ export function OrderDetailScreen({ route, navigation, isLoggedIn, onRequireLogi
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   header: { padding: spacing.md, backgroundColor: colors.white },
-  orderNo: { fontSize: 16, fontFamily: 'monospace', color: colors.text },
+  orderNo: { fontSize: typography.bodyLarge.fontSize, fontFamily: 'monospace', color: colors.text },
   statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, marginTop: spacing.xs },
-  statusText: { fontSize: 14, fontWeight: '600' },
+  statusText: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold },
   section: { backgroundColor: colors.white, marginTop: spacing.sm, padding: spacing.md },
-  sectionTitle: { fontSize: 16, fontWeight: '600', color: colors.text, marginBottom: spacing.sm },
+  sectionTitle: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold, color: colors.text, marginBottom: spacing.sm },
   itemRow: { flexDirection: 'row', paddingVertical: spacing.xs },
-  itemName: { flex: 1, fontSize: 14, color: colors.text },
-  itemQty: { fontSize: 14, color: colors['text-secondary'], marginRight: spacing.md },
-  itemPrice: { fontSize: 14, fontWeight: '600' },
+  itemName: { flex: 1, fontSize: typography.body.fontSize, color: colors.text },
+  itemQty: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginRight: spacing.md },
+  itemPrice: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.background },
-  totalLabel: { fontSize: 16, fontWeight: '600' },
-  totalAmount: { fontSize: 18, fontWeight: 'bold', color: colors.primary },
-  infoText: { fontSize: 14, color: colors['text-secondary'], marginBottom: 4 },
+  totalLabel: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
+  totalAmount: { ...typography.subhead, fontWeight: fontWeight.bold, color: colors.primaryInk, fontVariant: ['tabular-nums'] },
+  infoText: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginBottom: 4 },
   footer: { flexDirection: 'row', padding: spacing.md, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.background },
   cancelBtn: { flex: 1, paddingVertical: 12, borderRadius: 24, borderWidth: 1, borderColor: colors.error, marginRight: spacing.sm },
-  cancelBtnText: { color: colors.error, textAlign: 'center', fontWeight: '600' },
+  cancelBtnText: { color: colors.error, textAlign: 'center', fontWeight: fontWeight.semibold },
   reorderBtn: { flex: 1, paddingVertical: 12, borderRadius: 24, backgroundColor: colors.primary },
-  reorderBtnText: { color: colors.white, textAlign: 'center', fontWeight: '600' },
+  reorderBtnText: { color: colors.white, textAlign: 'center', fontWeight: fontWeight.semibold },
 });

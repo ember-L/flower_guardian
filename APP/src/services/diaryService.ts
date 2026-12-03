@@ -71,7 +71,6 @@ export const getDiaries = async (plantId?: number): Promise<Diary[]> => {
   } catch (error: any) {
     // 401/422 未授权时返回空数组而不是抛出错误
     if (error?.response?.status === 401 || error?.response?.status === 422) {
-      console.log('[DiaryService] 未登录或token无效，返回空日记列表');
       return [];
     }
     console.error('Failed to get diaries:', error);
@@ -132,7 +131,6 @@ const uploadDiaryImage = async (localUri: string): Promise<string> => {
       { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
     );
     manipulatedUri = manipResult.uri;
-    console.log('[DiaryService] 图片压缩完成:', localUri, '->', manipulatedUri);
   } catch (error) {
     console.warn('[DiaryService] 图片压缩失败，使用原图:', error);
   }
@@ -162,13 +160,11 @@ const uploadDiaryImage = async (localUri: string): Promise<string> => {
 export const uploadDiaryImages = async (localUris: string[]): Promise<string[]> => {
   if (localUris.length === 0) return [];
 
-  console.log('[DiaryService] 开始上传', localUris.length, '张图片');
 
   // 并行上传所有图片
   const uploadPromises = localUris.map(async (uri, index) => {
     try {
       const serverUrl = await uploadDiaryImage(uri);
-      console.log(`[DiaryService] 图片${index + 1}/${localUris.length} 上传成功:`, serverUrl);
       return serverUrl;
     } catch (error) {
       console.error(`[DiaryService] 图片${index + 1} 上传失败:`, error);
@@ -180,7 +176,6 @@ export const uploadDiaryImages = async (localUris: string[]): Promise<string[]> 
   const results = await Promise.all(uploadPromises);
   // 过滤掉上传失败的图片
   const successUrls = results.filter(url => url && url.length > 0);
-  console.log('[DiaryService] 图片上传完成，成功', successUrls.length, '/', localUris.length);
 
   return successUrls;
 };

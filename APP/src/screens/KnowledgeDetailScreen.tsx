@@ -3,7 +3,7 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
+import { colors, spacing, borderRadius, fontSize, fontWeight, typography } from '../constants/theme';
 import { KnowledgeArticle } from '../data/knowledgeBase';
 
 interface Props {
@@ -61,7 +61,7 @@ export function KnowledgeDetailScreen({ onGoBack, article }: Props) {
     <SafeAreaView style={styles.container}>
       {/* 头部 */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onGoBack} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backBtn}>
           <Icons.ChevronLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: fontSize.sm,
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.medium,
   },
   title: {
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
   summary: {
     fontSize: fontSize.md,
     color: colors['text-secondary'],
-    lineHeight: 24,
+    lineHeight: typography.body.lineHeight,
   },
   divider: {
     height: 1,
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   body: {
     fontSize: fontSize.md,
     color: colors.text,
-    lineHeight: 26,
+    lineHeight: typography.body.lineHeight,
   },
   bulletItem: {
     flexDirection: 'row',
@@ -186,9 +186,9 @@ const styles = StyleSheet.create({
   },
   bullet: {
     fontSize: fontSize.md,
-    color: colors.primary,
+    color: colors.primaryInk,
     marginRight: spacing.sm,
-    lineHeight: 26,
+    lineHeight: typography.body.lineHeight,
   },
   numberItem: {
     flexDirection: 'row',
@@ -197,10 +197,10 @@ const styles = StyleSheet.create({
   },
   number: {
     fontSize: fontSize.md,
-    color: colors.primary,
+    color: colors.primaryInk,
     marginRight: spacing.sm,
     fontWeight: fontWeight.medium,
-    lineHeight: 26,
+    lineHeight: typography.body.lineHeight,
   },
   spacer: {
     height: spacing.sm,

@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, TextInput, TouchableOpacity, Text, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, borderRadius, typography, fontWeight } from '../constants/theme';
 import axios from 'axios';
 import { API_BASE_URL } from '../services/config';
 
@@ -66,7 +66,7 @@ export function EmailVerifyScreen({ onGoBack, onVerifySuccess, email }: EmailVer
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onGoBack} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backButton}>
           <Icons.ChevronLeft size={22} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -162,13 +162,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...typography.headline,
     color: colors.text,
     marginBottom: spacing.xs,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
     marginBottom: spacing.xl,
   },
@@ -180,7 +179,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
@@ -196,13 +195,13 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors.text,
   },
   verifyButton: {
     backgroundColor: colors.primary,
     paddingVertical: spacing.md,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     marginTop: spacing.md,
     shadowColor: colors.primary,
@@ -217,15 +216,15 @@ const styles = StyleSheet.create({
   },
   verifyButtonText: {
     color: colors.white,
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   resendButton: {
     alignItems: 'center',
     paddingVertical: spacing.md,
   },
   resendText: {
-    color: colors.primary,
-    fontSize: 14,
+    color: colors.primaryInk,
+    fontSize: typography.body.fontSize,
   },
 });

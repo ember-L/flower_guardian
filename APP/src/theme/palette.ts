@@ -14,17 +14,22 @@ export const palette = {
   // 历史遗留：旧 theme.ts 的阴影写的是 rgba(244,68,102,...)，与 #f46（255,68,102）差 5 个色阶。
   // 为保持渲染完全不变，半透明粉色一律用这个更深的原语。
   brandPinkShadow: '#f44466',
-  // colors.primary。原值 #f46 在工作区被改成 8 位色 #f33c6ae3（约 89% 不透明），
-  // 沿用现状以保持渲染一致；如需恢复纯色改成 '#f46' 即可（会同时影响所有 colors.primary 调用点）。
-  brandPrimary: '#f33c6ae3',
+  // colors.primary。必须是 6 位色：全仓 100+ 处用 colors.primary + '15' 这类字符串拼接生成浅底，
+  // 8 位色（如旧的 #f33c6ae3）拼出来是 10 位非法值，RN 会静默丢弃整层背景，只剩纯色块。
+  brandPrimary: '#ff4466',
+  // 粉色「字」：主粉 #ff4466 在白纸上是 3.35:1，只能当大字号和填充色用。
+  // 凡是把粉当小字（14pt 以下的链接、标签、次级按钮），都必须降到这一档：
+  // #c02848 白纸 5.77 / 画布 5.53 / 玫瑰浅底 5.22 / 玫瑰色块 4.72，全过 4.5:1。
+  // 和 #ff4466 同一色相（H≈347°），只是加深，不换颜色。
+  brandPinkInk: '#c02848',
   brandPinkLight: '#ff6b88',
   brandPinkDark: '#e6335c',
   brandPinkSoft: '#ff8fa3', // 暗色主题下的 primary
   notificationLight: '#FF6B6B',
 
   // ── 识别 / 问诊入口的玫瑰色 ─────────────────────────────────────────
-  rose: '#B9284D',
-  roseDeep: '#824256',
+  rose: '#FF4466',
+  roseDeep: '#b42b56',
   roseWash: '#FFF6F8',
   roseLine: '#F6DCE3',
   roseTint: '#FBE2E9',
@@ -35,8 +40,13 @@ export const palette = {
   white: '#ffffff',
   black: '#000000',
   ink: '#333333',
-  inkMuted: '#666666',
-  inkFaint: '#999999',
+  // 墨色是分级的，不是三种灰。中墨与淡墨都要承载可读的说明文字，
+  // 所以两级都必须在白纸、画布与玫瑰浅底上达到 4.5:1：
+  // #595959 白底 7.00 / 画布 6.71 / 玫瑰浅底 6.34
+  // #6e6e6e 白底 5.10 / 画布 4.89 / 玫瑰浅底 4.62
+  // 幽灵墨只留给占位与装饰，不承载信息。
+  inkMuted: '#595959',
+  inkFaint: '#6e6e6e',
   inkGhost: '#b3b3b3',
   canvas: '#fafafa',
   border: '#eeeeee',
@@ -70,27 +80,8 @@ export const palette = {
   reminderWater: '#0891B2',
   reminderFertilize: '#059669',
   reminderPrune: '#F59E0B',
-  // 百科难度
-  difficultyEasy: '#8bc34a',
+  // 百科难度（只留「高级」这一个端点；低难度用中性墨色，见 domain.ts 的 difficultyColors）
   difficultyHard: '#ff9800',
-  // 天气
-  weatherWater: '#3B82F6',
-  weatherWind: '#8B5CF6',
-  weatherSun: '#F59E0B',
-  // 植物类别
-  categoryIndoor: '#10b981',
-  categorySucculent: '#6366f1',
-  categoryFlowering: '#f59e0b',
-  categoryHerb: '#0ea5e9',
-  // 识别页快捷入口（渐变起点 / 终点）
-  quickDiagnose: '#ff9500',
-  quickDiagnoseEnd: '#ff6b00',
-  quickRecommend: '#af52de',
-  quickRecommendEnd: '#8e44ad',
-  quickReminder: '#ff2d55',
-  quickReminderEnd: '#c0392b',
-  quickConsult: '#34c759',
-  quickConsultEnd: '#30b350',
   // 拍摄页（深色相机）
   cameraSurface: '#111014',
   cameraPill: '#E1DDE3',
@@ -102,17 +93,13 @@ export const palette = {
   scrimShorthand: '#0008', // 4 位十六进制黑（约 53% 不透明），保留原始写法
   shellInk: '#14100E',
 
-  // ── 花园主题（玫瑰鼠尾草）────────────────────────────────────────────
-  gardenBackground: '#F6F7F2',
-  gardenSurface: '#FFFEFA',
-  gardenInk: '#202F26',
-  gardenMuted: '#536359',
+  // ── 植物专属绿 ───────────────────────────────────────────────────────
+  // 绿色只属于植物本身：花叶图标、花盆插画、设备在线状态。
+  // 界面结构（页面底、卡片、描边、chip、按钮、链接、Tab）一律用上面的纸与粉，
+  // 不再有「花园专用」的一套独立配色——那是植物插画漏进了 UI 骨架。
   gardenGreen: '#275840',
-  gardenSage: '#E8EFE4',
-  gardenLine: '#DFE6DC',
   gardenAlert: '#A33B32',
   gardenOffline: '#80501F',
-  gardenFaint: '#F0F4EA',
 
   // ── 花盆卡片釉色 ─────────────────────────────────────────────────────
   potAccentFig: '#C57A55',

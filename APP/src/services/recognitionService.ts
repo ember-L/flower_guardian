@@ -115,7 +115,6 @@ export const recognizePlant = async (imageUri: string): Promise<RecognitionResul
 
     // /api/diagnosis/full 返回格式: { image_url, plant, pest, diagnosis, recommendations }
     const data = response.data;
-    console.log('[RecognitionService] recognizePlant response:', data);
 
     // 提取植物识别结果
     const plantData = data.plant || {};

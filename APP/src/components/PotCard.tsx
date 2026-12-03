@@ -2,7 +2,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, spacing, alpha, palette } from '../constants/theme';
+import { colors, spacing, alpha, palette, fontSize, typography, fontWeight, textScale, borderRadius } from '../constants/theme';
 import { potAccentByKind, potCardGradient } from '../theme/domain';
 import { Icons } from './Icon';
 import { PotArt, PotArtKind } from './PotArt';
@@ -239,7 +239,7 @@ interface SensorProps {
 function Sensor({ label, value, alert, first }: SensorProps) {
   return (
     <View style={[styles.sensor, !first && styles.sensorDivider]}>
-      <Text style={styles.sensorHead}>{label}</Text>
+      <Text style={styles.sensorHead} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{label}</Text>
       <Text
         style={[
           styles.sensorValue,
@@ -289,11 +289,11 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
           >
             {metaText || onAddPot ? (
               <View style={styles.topRow}>
-                <Text style={styles.topTitle} numberOfLines={1}>
+                <Text style={styles.topTitle} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
                   我的花盆
                 </Text>
                 {metaText ? (
-                  <Text style={styles.topMeta} numberOfLines={1}>
+                  <Text style={styles.topMeta} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
                     {metaText}
                   </Text>
                 ) : null}
@@ -303,7 +303,7 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
             <View style={styles.meta}>
               <View style={styles.chip}>
                 <View style={[styles.chipDot, { backgroundColor: POT_ACCENT[pot.kind] }]} />
-                <Text style={styles.chipText} numberOfLines={1}>
+                <Text style={styles.chipText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
                   {isEmpty ? '未连接设备' : pot.room + ' · ' + POT_NAME[pot.kind]}
                 </Text>
               </View>
@@ -317,7 +317,7 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
               ) : null}
               <View style={styles.stateRow}>
                 <View style={[styles.stateDot, { backgroundColor: TONE_COLOR[pot.tone] }]} />
-                <Text style={[styles.stateText, { color: TONE_COLOR[pot.tone] }]}>{pot.status}</Text>
+                <Text style={[styles.stateText, { color: TONE_COLOR[pot.tone] }]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{pot.status}</Text>
               </View>
             </View>
           </LinearGradient>
@@ -336,7 +336,7 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
                   { backgroundColor: pot.online ? colors.success : colors['text-tertiary'] },
                 ]}
               />
-              <Text style={styles.footText} numberOfLines={1}>
+              <Text style={styles.footText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
                 {pot.updated}
                 {pot.online ? ' · 设备在线' : ''}
               </Text>
@@ -351,10 +351,10 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
                   style={({ pressed }) => [styles.footAdd, pressed && styles.footAddPressed]}
                 >
                   <Icons.Plus size={11} color={colors.primary} />
-                  <Text style={styles.footAddText}>添加</Text>
+                  <Text style={styles.footAddText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>添加</Text>
                 </Pressable>
               ) : null}
-              <Text style={styles.footLink}>{isEmpty ? '如何添加 ›' : '进入花园 ›'}</Text>
+              <Text style={styles.footLink} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{isEmpty ? '如何添加 ›' : '进入花园 ›'}</Text>
             </View>
           </View>
         </View>
@@ -429,14 +429,14 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   topTitle: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    letterSpacing: 0.4,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.bold,
+    letterSpacing: 0.3,
     color: colors['text-secondary'],
   },
   topMeta: {
     marginLeft: 6,
-    fontSize: 11,
+    fontSize: fontSize.xs,
     color: colors['text-tertiary'],
   },
 
@@ -460,23 +460,20 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
   chipText: {
-    fontSize: 11,
+    fontSize: fontSize.xs,
     color: colors['text-secondary'],
     letterSpacing: 0.2,
   },
   plantName: {
     marginTop: 9,
-    fontSize: 28,
-    lineHeight: 32,
-    fontWeight: '700',
+    ...typography.display,
     color: colors.text,
-    letterSpacing: 0.2,
   },
   // 花盆名（用户在配网/编辑里起的名字），比植物名小一号
   potName: {
     marginTop: 4,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: typography.label.fontSize,
+    lineHeight: typography.label.lineHeight,
     color: colors['text-secondary'],
   },
   stateRow: {
@@ -491,8 +488,8 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   stateText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
     letterSpacing: 0.2,
   },
   sensors: {
@@ -512,18 +509,18 @@ const styles = StyleSheet.create({
     borderLeftColor: colors.border,
   },
   sensorHead: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: fontSize.xs,
+    lineHeight: typography.caption.lineHeight,
     color: colors['text-tertiary'],
     letterSpacing: 0.2,
   },
   sensorValue: {
     marginTop: 3,
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: colors.text,
+    fontSize: typography.body.fontSize,
+    lineHeight: typography.body.lineHeight,
+    fontWeight: fontWeight.bold,
     fontVariant: ['tabular-nums'],
+    color: colors.text,
   },
   // 越界读数：正红 + 加粗，与正常读数的深灰形成对比
   sensorValueAlert: {
@@ -531,7 +528,7 @@ const styles = StyleSheet.create({
   },
   sensorValueMuted: {
     color: colors['text-tertiary'],
-    fontWeight: '500',
+    fontWeight: fontWeight.medium,
   },
   foot: {
     flexDirection: 'row',
@@ -556,8 +553,8 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   footText: {
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: fontSize.xs,
+    lineHeight: typography.caption.lineHeight,
     color: colors['text-tertiary'],
   },
   footActions: {
@@ -573,7 +570,7 @@ const styles = StyleSheet.create({
     gap: 1,
     minHeight: 28,
     paddingHorizontal: 9,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -582,15 +579,15 @@ const styles = StyleSheet.create({
     backgroundColor: alpha(palette.brandPinkShadow, 0.08),
   },
   footAddText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: colors.primary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    color: colors.primaryInk,
   },
   footLink: {
-    fontSize: 11.5,
-    lineHeight: 16,
-    fontWeight: '600',
-    color: colors.primary,
+    fontSize: fontSize.xs,
+    lineHeight: typography.caption.lineHeight,
+    fontWeight: fontWeight.semibold,
+    color: colors.primaryInk,
   },
   art: {
     position: 'absolute',
@@ -635,7 +632,7 @@ const styles = StyleSheet.create({
   pagerCount: {
     minWidth: 26,
     textAlign: 'center',
-    fontSize: 11,
+    fontSize: typography.caption.fontSize,
     color: colors['text-tertiary'],
     fontVariant: ['tabular-nums'],
   },

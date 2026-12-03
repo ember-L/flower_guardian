@@ -1,7 +1,7 @@
 // 空花盆引导：分三步说明怎样让花盆出现在首页
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, alpha, palette } from '../constants/theme';
+import { colors, alpha, palette, fontSize, typography, fontWeight, textScale } from '../constants/theme';
 import { EmptyArt } from './PotArt';
 
 interface PotAddGuideProps {
@@ -41,7 +41,7 @@ export function PotAddGuide({ visible, onClose, onScan, onOpenGarden }: PotAddGu
           {STEPS.map((step, index) => (
             <View key={step.title} style={styles.step}>
               <View style={styles.stepNo}>
-                <Text style={styles.stepNoText}>{index + 1}</Text>
+                <Text style={styles.stepNoText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{index + 1}</Text>
               </View>
               <View style={styles.stepBody}>
                 <Text style={styles.stepTitle}>{step.title}</Text>
@@ -108,15 +108,14 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
+    ...typography.title,
+    fontWeight: fontWeight.bold,
     color: colors.text,
   },
   subtitle: {
     marginTop: 6,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: fontSize.sm,
+    lineHeight: typography.label.lineHeight,
     color: colors['text-tertiary'],
   },
   step: {
@@ -134,23 +133,23 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   stepNoText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: colors.primary,
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.bold,
+    color: colors.primaryInk,
   },
   stepBody: {
     flex: 1,
   },
   stepTitle: {
-    fontSize: 13.5,
-    lineHeight: 18,
-    fontWeight: '600',
+    fontSize: fontSize.md,
+    lineHeight: typography.body.lineHeight,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
   },
   stepDesc: {
     marginTop: 3,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: typography.label.fontSize,
+    lineHeight: typography.label.lineHeight,
     color: colors['text-secondary'],
   },
   cta: {
@@ -165,8 +164,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryDark,
   },
   ctaText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.white,
   },
   secondary: {
@@ -183,8 +182,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.divider,
   },
   secondaryText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
   },
   later: {
@@ -194,7 +193,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   laterText: {
-    fontSize: 12.5,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
 });

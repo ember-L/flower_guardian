@@ -42,19 +42,16 @@ class WebSocketService {
 
     const token = await getAuthToken();
     if (!token) {
-      console.log('[WS/Chat] No auth token, skipping connection');
       return false;
     }
 
     return new Promise((resolve) => {
       try {
         const wsUrl = `${API_BASE_URL.replace('http', 'ws')}/ws/ai/chat?token=${token}`;
-        console.log('[WS/Chat] Connecting to:', wsUrl);
 
         this.ws = new WebSocket(wsUrl);
 
         this.ws.onopen = () => {
-          console.log('[WS/Chat] Connected');
           this.isConnected = true;
           this.reconnectAttempts = 0;
           this.startHeartbeat();
@@ -65,19 +62,16 @@ class WebSocketService {
         this.ws.onmessage = (event) => {
           try {
             const message: WSMessage = JSON.parse(event.data);
-            console.log('[WS/Chat] Received:', message);
 
             // 心跳响应
             if (message.type === 'heartbeat' && message.action === 'pong') {
               // 收到 pong，连接正常
             } else if (message.type === 'connected') {
               // 连接成功
-              console.log('[WS/Chat] Server confirmed connection');
             } else {
               this.handleMessage(message);
             }
           } catch (e) {
-            console.log('[WS/Chat] Parse error:', e);
           }
         };
 
@@ -87,7 +81,6 @@ class WebSocketService {
         };
 
         this.ws.onclose = () => {
-          console.log('[WS/Chat] Disconnected');
           this.isConnected = false;
           this.stopHeartbeat();
           this.callbacks.onDisconnected?.();
@@ -122,7 +115,6 @@ class WebSocketService {
     }
 
     const delay = this.baseReconnectDelay * Math.pow(2, this.reconnectAttempts);
-    console.log(`[WS/Chat] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts + 1})`);
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectAttempts++;
@@ -202,12 +194,10 @@ class WebSocketService {
               this.handlePushMessage(message);
             }
           } catch (e) {
-            console.log('[WS/Push] Parse error:', e);
           }
         };
 
         this.pushWs.onerror = (error) => {
-          console.log('[WS/Push] onerror fired');
           // 不打印错误详情，避免日志过长
           resolve(false);
         };
@@ -259,7 +249,6 @@ class WebSocketService {
     }
 
     const delay = this.baseReconnectDelay * Math.pow(2, this.pushReconnectAttempts);
-    console.log(`[WS/Push] Reconnecting in ${delay}ms (attempt ${this.pushReconnectAttempts + 1})`);
 
     setTimeout(() => {
       this.pushReconnectAttempts++;

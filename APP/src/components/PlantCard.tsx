@@ -10,7 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { Icons } from './Icon';
-import { colors, spacing, borderRadius, alpha, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, alpha, palette, typography, fontWeight } from '../constants/theme';
 import { safeText } from '../utils/resilience';
 
 interface PlantCardProps {
@@ -28,7 +28,7 @@ export function PlantCard({ visible, plant, onClose, onAddToGarden }: PlantCardP
 
   const renderStars = (level: number) => {
     return Array.from({ length: 5 }, (_, i) => (
-      <Text key={i} style={{ color: i < level ? colors.warning : colors['text-light'], fontSize: 12 }}>
+      <Text key={i} style={{ color: i < level ? colors.warning : colors['text-light'], fontSize: typography.label.fontSize }}>
         ★
       </Text>
     ));
@@ -162,8 +162,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   plantName: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    ...typography.title,
+    fontWeight: fontWeight.bold,
     color: colors.text,
     textAlign: 'center',
   },
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   confidenceBadge: {
-    backgroundColor: colors.secondary + '20',
+    backgroundColor: palette.successWash,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.full,
@@ -182,9 +182,9 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   confidenceText: {
-    color: colors.secondary,
-    fontSize: 12,
-    fontWeight: '500',
+    color: palette.success,
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.medium,
   },
   metricsContainer: {
     flexDirection: 'row',
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     color: colors['text-tertiary'],
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
   },
   stars: {
     flexDirection: 'row',
@@ -208,14 +208,15 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     color: colors.text,
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.medium,
   },
   description: {
     textAlign: 'center',
     color: colors['text-secondary'],
     marginTop: spacing.md,
-    lineHeight: 20,
+    fontSize: typography.body.fontSize,
+    lineHeight: typography.body.lineHeight,
   },
   addButton: {
     marginTop: spacing.lg,
@@ -231,7 +232,7 @@ const styles = StyleSheet.create({
   },
   addButtonText: {
     color: colors.white,
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
   },
 });

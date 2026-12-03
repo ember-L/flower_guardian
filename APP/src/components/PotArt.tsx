@@ -10,17 +10,24 @@ type ArtProps = { width: number };
 
 const GLAZE = glazeByKind;
 
-function Planter({ kind, width, children, trailing }: ArtProps & {
+function Planter({ kind, width, children, trailing, cropTop = 0 }: ArtProps & {
   kind: PotArtKind;
   children?: ReactNode;
   trailing?: ReactNode;
+  /** 裁掉 viewBox 顶部的透明留白（空盆插画上方空了一大片） */
+  cropTop?: number;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [light, middle, dark] = GLAZE[kind];
   const glaze = `url(#pot-glaze-${id})`;
 
   return (
-    <Svg width={width} height={Math.round(width * 268 / 196)} viewBox="0 0 196 268" fill="none">
+    <Svg
+      width={width}
+      height={Math.round((width * (268 - cropTop)) / 196)}
+      viewBox={`0 ${cropTop} 196 ${268 - cropTop}`}
+      fill="none"
+    >
       <Defs>
         <LinearGradient id={`pot-glaze-${id}`} x1="0%" y1="30%" x2="100%" y2="60%">
           <Stop offset="0" stopColor={middle} />
@@ -235,7 +242,7 @@ export function FernArt({ width }: ArtProps) {
 
 export function EmptyArt({ width }: ArtProps) {
   return (
-    <Planter kind="empty" width={width}>
+    <Planter kind="empty" width={width} cropTop={100}>
       <Circle cx="104" cy="129" r="22" stroke={palette.emptyRing} strokeOpacity=".71" strokeWidth="1.8" strokeDasharray="2 5" strokeLinecap="round" />
       <Path d="M94 129h20m-10-10v20" stroke={palette.emptyPlus} strokeWidth="2" strokeLinecap="round" />
     </Planter>

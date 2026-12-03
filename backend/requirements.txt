@@ -1,6 +1,8 @@
 fastapi>=0.109.0
 uvicorn[standard]>=0.27.0
-sqlalchemy>=2.0.25
+# 2.1 起默认 DBAPI 换成了 psycopg(v3)，而本项目装的是 psycopg2-binary，
+# 不锁上限会在 CREATE_ENGINE 时直接 ModuleNotFoundError: No module named 'psycopg'
+sqlalchemy>=2.0.25,<2.1
 psycopg2-binary
 pydantic>=2.10.0
 pydantic-settings>=2.5.0

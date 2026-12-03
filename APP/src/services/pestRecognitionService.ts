@@ -102,7 +102,6 @@ const recognizeOnline = async (imageUri: string): Promise<DiagnosisResult> => {
   }
 
   const data = await response.json();
-  console.log('[PestRecognition] full response:', data);
 
   // /api/diagnosis/full 返回格式: { image_url, plant, pest, diagnosis, recommendations }
   if (data.diagnosis) {
@@ -171,7 +170,6 @@ const uploadAndRecognizeOnline = async (imageUri: string): Promise<DiagnosisResu
       { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
     );
     manipulatedUri = manipResult.uri;
-    console.log('[PestRecognition] 图片压缩完成，原始 URI:', imageUri, '-> 压缩后:', manipulatedUri);
   } catch (error) {
     console.warn('[PestRecognition] 图片压缩失败，使用原图:', error);
   }
@@ -195,7 +193,6 @@ const uploadAndRecognizeOnline = async (imageUri: string): Promise<DiagnosisResu
   }
 
   const data = await response.json();
-  console.log('[PestRecognition] uploadAndRecognize response:', data);
 
   // /api/diagnosis/full 返回格式: { image_url, plant, pest, diagnosis, recommendations }
   if (data.diagnosis) {
@@ -258,7 +255,6 @@ export const uploadImageToServer = async (imageUri: string): Promise<string> => 
     }
 
     const data = await response.json();
-    console.log('[PestRecognition] Image uploaded:', data.image_url);
     return data.image_url;
   } catch (error) {
     console.error('[PestRecognition] Upload failed:', error);
@@ -276,7 +272,6 @@ export const pestRecognitionService = {
     const connected = await isNetworkConnected();
 
     if (connected) {
-      console.log('[PestRecognition] Using uploadAndRecognize mode');
       try {
         return await uploadAndRecognizeOnline(imageUri);
       } catch (error) {
@@ -284,7 +279,6 @@ export const pestRecognitionService = {
         return await recognizeOffline(imageUri);
       }
     } else {
-      console.log('[PestRecognition] Using OFFLINE mode');
       return await recognizeOffline(imageUri);
     }
   },
@@ -294,7 +288,6 @@ export const pestRecognitionService = {
     const connected = await isNetworkConnected();
 
     if (connected) {
-      console.log('[PestRecognition] Using ONLINE mode');
       try {
         return await recognizeOnline(imageUri);
       } catch (error) {
@@ -302,7 +295,6 @@ export const pestRecognitionService = {
         return await recognizeOffline(imageUri);
       }
     } else {
-      console.log('[PestRecognition] Using OFFLINE mode');
       return await recognizeOffline(imageUri);
     }
   },

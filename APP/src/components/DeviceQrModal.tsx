@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, fontSize, typography, fontWeight, textScale } from '../constants/theme';
 import { alpha, palette } from '../theme/tokens';
 import { getDeviceQr } from '../services/deviceService';
 
@@ -81,7 +81,7 @@ export function DeviceQrModal({ visible, code, plantName, onClose }: DeviceQrMod
       <Pressable style={styles.backdrop} onPress={handleClose} accessibilityLabel="关闭花盆身份码">
         <Pressable style={styles.card} onPress={() => {}}>
           <Text style={styles.title}>花盆身份码</Text>
-          <Text style={styles.code}>{code}</Text>
+          <Text style={styles.code} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{code}</Text>
 
           <View style={styles.qrBox}>
             {loading ? (
@@ -139,15 +139,14 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
   },
   title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
+    ...typography.title,
+    fontWeight: fontWeight.bold,
     color: colors.text,
   },
   code: {
     marginTop: 4,
-    fontSize: 12.5,
-    letterSpacing: 0.5,
+    fontSize: fontSize.sm,
+    letterSpacing: 0.3,
     color: colors['text-tertiary'],
   },
   qrBox: {
@@ -166,8 +165,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   errorText: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: typography.label.fontSize,
+    lineHeight: typography.label.lineHeight,
     textAlign: 'center',
     color: colors['text-secondary'],
   },
@@ -180,20 +179,20 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   retryText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.primary,
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.semibold,
+    color: colors.primaryInk,
   },
   plant: {
     marginTop: spacing.md,
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
   },
   hint: {
     marginTop: spacing.xs + 2,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: typography.label.fontSize,
+    lineHeight: typography.label.lineHeight,
     textAlign: 'center',
     color: colors['text-tertiary'],
   },
@@ -210,8 +209,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryDark,
   },
   closeText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.white,
   },
 });

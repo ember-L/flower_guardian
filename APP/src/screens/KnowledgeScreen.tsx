@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, touchTarget } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, typography, touchTarget } from '../constants/theme';
 import { knowledgeBase, KnowledgeArticle, searchArticles, getCategories, getArticlesByCategory } from '../data/knowledgeBase';
 import { getDiagnoses, DiagnosisRecord } from '../services/diagnosisService';
 
@@ -44,7 +44,6 @@ export function KnowledgeScreen({ onGoBack, onNavigate }: Props) {
         setSelectedTab('personal');
       }
     } catch (error) {
-      console.log('No diagnosis history');
     }
   };
 
@@ -163,7 +162,7 @@ export function KnowledgeScreen({ onGoBack, onNavigate }: Props) {
     <SafeAreaView style={styles.container}>
       {/* 头部 */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onGoBack} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backBtn}>
           <Icons.ChevronLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>养护知识</Text>
@@ -205,7 +204,7 @@ export function KnowledgeScreen({ onGoBack, onNavigate }: Props) {
                 onChangeText={setSearchText}
               />
               {searchText ? (
-                <TouchableOpacity onPress={() => setSearchText('')}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="清除搜索" onPress={() => setSearchText('')}>
                   <Icons.X size={20} color={colors['text-tertiary']} />
                 </TouchableOpacity>
               ) : null}
@@ -412,7 +411,7 @@ const styles = StyleSheet.create({
   },
   articleCategoryText: {
     fontSize: fontSize.xs,
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.medium,
   },
   articleTitle: {
@@ -424,7 +423,7 @@ const styles = StyleSheet.create({
   articleSummary: {
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
   },
   personalContainer: {
     flex: 1,
@@ -499,7 +498,7 @@ const styles = StyleSheet.create({
   suggestionText: {
     fontSize: fontSize.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
   },
   emptyHistory: {
     alignItems: 'center',
@@ -525,7 +524,7 @@ const styles = StyleSheet.create({
   },
   viewAllText: {
     fontSize: fontSize.md,
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.medium,
   },
   empty: {

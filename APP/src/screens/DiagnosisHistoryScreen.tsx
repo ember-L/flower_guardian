@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { getDiagnoses, deleteDiagnosis, toggleFavorite, DiagnosisRecord } from '../services/diagnosisService';
 import { API_BASE_URL } from '../services/config';
-import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, duration, opacity, fontSize, fontWeight, typography, touchTarget } from '../constants/theme';
 import { Icon } from '../components/Icon';
 
 interface DiagnosisHistoryScreenProps {
@@ -83,7 +83,7 @@ const EmptyState: React.FC<EmptyStateProps> = React.memo(({ filter, onNavigateTo
         <TouchableOpacity
           style={styles.emptyButton}
           onPress={onNavigateToDiagnosis}
-          activeOpacity={duration.pressed}
+          activeOpacity={opacity.pressed}
         >
           <View style={styles.emptyButtonIcon}>
             <Icon name="camera" size={20} color={colors.white} />
@@ -128,7 +128,6 @@ export function DiagnosisHistoryScreen({ onGoBack, onNavigate, isLoggedIn, onReq
 
   const loadRecords = useCallback(async () => {
     if (!isLoggedIn) {
-      console.log('[DiagnosisHistory] Not logged in');
       setLoading(false);
       setRecords([]);
       return;
@@ -156,7 +155,6 @@ export function DiagnosisHistoryScreen({ onGoBack, onNavigate, isLoggedIn, onReq
   }, [loadRecords]);
 
   const navigateToDetail = (diagnosisId: number) => {
-    console.log('[DiagnosisHistory] Navigating to detail, id:', diagnosisId, 'type:', typeof diagnosisId);
     onNavigate('DiagnosisDetail', { diagnosisId });
   };
 
@@ -275,6 +273,7 @@ export function DiagnosisHistoryScreen({ onGoBack, onNavigate, isLoggedIn, onReq
 
         <View style={styles.cardActions}>
           <TouchableOpacity
+            accessibilityRole="button" accessibilityLabel="收藏"
             style={styles.favoriteButton}
             onPress={() => handleToggleFavorite(item.id)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -287,6 +286,7 @@ export function DiagnosisHistoryScreen({ onGoBack, onNavigate, isLoggedIn, onReq
             />
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button" accessibilityLabel="删除记录"
             style={styles.deleteButton}
             onPress={() => handleDelete(item.id)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -304,6 +304,7 @@ export function DiagnosisHistoryScreen({ onGoBack, onNavigate, isLoggedIn, onReq
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="返回"
           style={styles.backButton}
           onPress={onGoBack}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
@@ -318,9 +319,10 @@ export function DiagnosisHistoryScreen({ onGoBack, onNavigate, isLoggedIn, onReq
           </Text>
         </View>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="新建诊断"
           style={styles.addButton}
           onPress={navigateToDiagnosis}
-          activeOpacity={duration.pressed}
+          activeOpacity={opacity.pressed}
         >
           <Icon name="plus" size={22} color={colors.white} />
         </TouchableOpacity>
@@ -467,7 +469,7 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
   },
   tabTextActive: {
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.semibold,
   },
   tabTextActiveFavorite: {
@@ -568,7 +570,7 @@ const styles = StyleSheet.create({
   deleteButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.errorLight + '40',
     justifyContent: 'center',
     alignItems: 'center',
@@ -576,7 +578,7 @@ const styles = StyleSheet.create({
   favoriteButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.accentLight + '40',
     justifyContent: 'center',
     alignItems: 'center',
@@ -633,7 +635,7 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
     textAlign: 'center',
     marginBottom: spacing.xl,
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
   },
   emptyButton: {
     flexDirection: 'row',

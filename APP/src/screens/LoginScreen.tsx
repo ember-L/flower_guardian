@@ -3,7 +3,7 @@ import React, { useState, useRef } from 'react';
 import { View, StyleSheet, TextInput, TouchableOpacity, Text, KeyboardAvoidingView, Platform, Alert, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, borderRadius, typography, fontWeight } from '../constants/theme';
 import { login } from '../services/auth';
 import { getApiErrorMessage, safeText } from '../utils/resilience';
 
@@ -210,13 +210,12 @@ const styles = StyleSheet.create({
     resizeMode: 'contain',
   },
   title: {
-    fontSize: 28,
-    fontWeight: 'bold',
+    ...typography.display,
     color: colors.text,
     marginBottom: spacing.xs,
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors['text-secondary'],
   },
   form: {
@@ -226,7 +225,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
@@ -242,7 +241,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors.text,
   },
   eyeButton: {
@@ -251,7 +250,7 @@ const styles = StyleSheet.create({
   loginButton: {
     backgroundColor: colors.primary,
     paddingVertical: spacing.md,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     marginTop: spacing.md,
     shadowColor: colors.primary,
@@ -266,16 +265,16 @@ const styles = StyleSheet.create({
   },
   loginButtonText: {
     color: colors.white,
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   forgotPasswordSection: {
     alignItems: 'center',
     marginTop: spacing.md,
   },
   forgotPasswordText: {
-    color: colors.primary,
-    fontSize: 15,
+    color: colors.primaryInk,
+    fontSize: typography.body.fontSize,
   },
   registerSection: {
     flexDirection: 'row',
@@ -286,11 +285,11 @@ const styles = StyleSheet.create({
   },
   registerText: {
     color: colors['text-secondary'],
-    fontSize: 15,
+    fontSize: typography.body.fontSize,
   },
   registerLink: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '600',
+    color: colors.primaryInk,
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
   },
 });

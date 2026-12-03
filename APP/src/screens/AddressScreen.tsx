@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getAddresses, deleteAddress, setDefaultAddress, Address } from '../services/addressService';
-import { colors, spacing, shadows, alpha, palette } from '../constants/theme';
+import { colors, spacing, shadows, alpha, palette, borderRadius, typography, fontWeight } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
 
@@ -118,12 +118,12 @@ export function AddressScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin
     <SafeAreaView style={styles.container}>
       <View style={styles.headerGradient}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onGoBack}>
-            <Icons.ArrowLeft size={24} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" style={styles.backBtn} onPress={onGoBack}>
+            <Icons.ArrowLeft size={24} color={palette.roseDeep} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>收货地址</Text>
-          <TouchableOpacity onPress={handleAddAddress}>
-            <Icons.Plus size={24} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="新增收货地址" onPress={handleAddAddress}>
+            <Icons.Plus size={24} color={palette.roseDeep} />
           </TouchableOpacity>
         </View>
       </View>
@@ -149,16 +149,17 @@ export function AddressScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  headerGradient: { backgroundColor: colors.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
+  // 头部不再整块铺粉：粉是「可以做的事」的颜色，页面顶部只留一层暖纸
+  headerGradient: { backgroundColor: palette.roseWash, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     padding: spacing.lg, paddingTop: spacing.xl * 1.5, paddingBottom: spacing.lg,
   },
   backBtn: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: alpha(palette.white, 0.2),
+    width: 36, height: 36, borderRadius: borderRadius.full, backgroundColor: palette.roseTint,
     justifyContent: 'center', alignItems: 'center',
   },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: colors.white, flex: 1, textAlign: 'center' },
+  headerTitle: { ...typography.headline, color: colors.text, flex: 1, textAlign: 'center' },
   listContent: { padding: spacing.md },
   addressCard: {
     backgroundColor: colors.white, borderRadius: 12, padding: spacing.md, marginBottom: spacing.md, ...shadows.sm,
@@ -166,14 +167,16 @@ const styles = StyleSheet.create({
   defaultBadge: {
     backgroundColor: colors.primary, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start', marginBottom: spacing.xs,
   },
-  defaultText: { color: colors.white, fontSize: 12 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.text, marginBottom: 4 },
-  address: { fontSize: 14, color: colors['text-secondary'], lineHeight: 20 },
+  defaultText: { color: colors.white, fontSize: typography.label.fontSize },
+  // 整块信息都是可点的：撑满卡片宽度，避免只有文字本身能点
+  addressInfo: { alignSelf: 'stretch' },
+  name: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold, color: colors.text, marginBottom: 4 },
+  address: { fontSize: typography.body.fontSize, color: colors['text-secondary'], lineHeight: typography.body.lineHeight },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing.sm, gap: spacing.md },
-  actionText: { color: colors.primary, fontSize: 14 },
+  actionText: { color: colors.primaryInk, fontSize: typography.body.fontSize },
   deleteText: { color: colors.error },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { fontSize: 16, color: colors['text-tertiary'] },
+  emptyText: { fontSize: typography.bodyLarge.fontSize, color: colors['text-tertiary'] },
   addBtn: { marginTop: spacing.md, paddingHorizontal: 24, paddingVertical: 12, backgroundColor: colors.primary, borderRadius: 24 },
-  addBtnText: { color: colors.white, fontWeight: '600' },
+  addBtnText: { color: colors.white, fontWeight: fontWeight.semibold },
 });

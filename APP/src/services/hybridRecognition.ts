@@ -94,7 +94,6 @@ class HybridRecognitionService {
   async initialize(): Promise<void> {
     if (this.initialized) return;
     this.initialized = true;
-    console.log('[HybridRecognition] Service initialized (online mode)');
   }
 
   // 执行识别 - 自动选择在线/离线模式
@@ -102,7 +101,6 @@ class HybridRecognitionService {
     const connected = await isNetworkConnected();
 
     if (connected) {
-      console.log('[HybridRecognition] Using ONLINE mode');
       try {
         return await recognizeOnline(imageUri);
       } catch (error) {
@@ -110,7 +108,6 @@ class HybridRecognitionService {
         return await recognizeOffline(imageUri);
       }
     } else {
-      console.log('[HybridRecognition] Using OFFLINE mode');
       return await recognizeOffline(imageUri);
     }
   }

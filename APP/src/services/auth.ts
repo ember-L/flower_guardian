@@ -96,7 +96,6 @@ const saveCurrentUser = async (user: User | null): Promise<void> => {
 export const getToken = async (): Promise<string | null> => {
   try {
     const token = await AsyncStorage.getItem(TOKEN_KEY);
-    console.log('[Auth] getToken:', token ? 'found' : 'not found');
     return token;
   } catch (e) {
     console.error('[Auth] getToken error:', e);
@@ -108,7 +107,6 @@ export const getToken = async (): Promise<string | null> => {
 const saveToken = async (token: string): Promise<void> => {
   try {
     await AsyncStorage.setItem(TOKEN_KEY, token);
-    console.log('[Auth] saveToken: success');
   } catch (e) {
     console.error('[Auth] saveToken error:', e);
   }
@@ -199,7 +197,6 @@ export const register = async (form: RegisterForm): Promise<AuthResponse> => {
 // 登录 - 使用后端 API
 export const login = async (form: LoginForm): Promise<AuthResponse> => {
   try {
-    console.log('[Login] API_BASE_URL:', API_BASE_URL);
 
     // 验证
     if (!form.email.trim()) {
@@ -215,7 +212,6 @@ export const login = async (form: LoginForm): Promise<AuthResponse> => {
     params.append('password', form.password);
 
     const loginUrl = `${API_BASE_URL}/api/users/login`;
-    console.log('[Login] Request URL:', loginUrl);
 
     const response = await fetch(loginUrl, {
       method: 'POST',
@@ -225,14 +221,12 @@ export const login = async (form: LoginForm): Promise<AuthResponse> => {
       body: params.toString(),
     });
 
-    console.log('[Login] Response status:', response.status);
     const responseText = await response.text();
 
     if (!response.ok) {
       try {
         const errorData = JSON.parse(responseText);
         const errorMessage = errorData.detail || '登录失败';
-        console.log('[Login] Error:', errorMessage);
         return { success: false, error: errorMessage };
       } catch {
         return { success: false, error: responseText || '登录失败' };
@@ -295,11 +289,9 @@ export const refreshAccessToken = async (): Promise<boolean> => {
   try {
     const refreshToken = await getRefreshToken();
     if (!refreshToken) {
-      console.log('[Refresh] No refresh token found');
       return false;
     }
 
-    console.log('[Refresh] Attempting to refresh token...');
 
     const response = await fetch(`${API_BASE_URL}/api/users/refresh-token`, {
       method: 'POST',
@@ -310,7 +302,6 @@ export const refreshAccessToken = async (): Promise<boolean> => {
     });
 
     if (!response.ok) {
-      console.log('[Refresh] Refresh failed, clearing tokens');
       await logout();
       return false;
     }
@@ -320,7 +311,6 @@ export const refreshAccessToken = async (): Promise<boolean> => {
     if (data.refresh_token) {
       await saveRefreshToken(data.refresh_token);
     }
-    console.log('[Refresh] Token refreshed successfully');
     return true;
   } catch (error) {
     console.error('[Refresh] Error:', error);
@@ -375,13 +365,11 @@ export const updateUser = async (updates: Partial<User>): Promise<AuthResponse> 
 // 检查是否登录 (同步版本，用于初始检查)
 export const isAuthenticated = async (): Promise<boolean> => {
   const token = await getToken();
-  console.log('[Auth] isAuthenticated - token:', token ? 'exists' : 'null');
   if (!token) return false;
 
   try {
     // JWT 格式: header.payload.signature，需要解码 payload 部分
     const parts = token.split('.');
-    console.log('[Auth] JWT parts:', parts.length);
     if (parts.length !== 3) return false;
 
     // 解码 payload (第二部分)
@@ -392,12 +380,10 @@ export const isAuthenticated = async (): Promise<boolean> => {
     // 检查 exp 是否过期
     if (payload.exp) {
       const isValid = payload.exp * 1000 > Date.now();
-      console.log('[Auth] exp check:', payload.exp, '>', Date.now(), '=', isValid);
       return isValid;
     }
     return true;
   } catch (e) {
-    console.log('[Auth] isAuthenticated error:', e);
     return false;
   }
 };
@@ -406,13 +392,10 @@ export const isAuthenticated = async (): Promise<boolean> => {
 let cachedAuthState: boolean | null = null;
 
 export const checkAuthStatus = async (): Promise<boolean> => {
-  console.log('[Auth] checkAuthStatus called, cached:', cachedAuthState);
   if (cachedAuthState !== null) {
-    console.log('[Auth] checkAuthStatus returning cached:', cachedAuthState);
     return cachedAuthState;
   }
   cachedAuthState = await isAuthenticated();
-  console.log('[Auth] checkAuthStatus result:', cachedAuthState);
   return cachedAuthState;
 };
 

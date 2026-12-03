@@ -81,7 +81,6 @@ class PestRecognitionService {
 
     try {
       // TODO: 使用 onnxruntime-react-native 加载模型
-      console.log('病虫害模型加载完成（占位符）');
       this.isLoaded = true;
     } catch (error) {
       console.error('加载病虫害模型失败:', error);

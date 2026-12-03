@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Alert, ActivityIndicator, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows, alpha, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, alpha, palette, typography, fontWeight } from '../constants/theme';
+import { difficultyColors } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getPlantDetail, addToMyGarden, Plant } from '../services/plantService';
 import { API_BASE_URL } from '../services/config';
@@ -113,11 +114,11 @@ export function EncyclopediaDetailScreen({ onGoBack, ...props }: EncyclopediaDet
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Hero 区域 - 大图背景 */}
         <View style={styles.heroSection}>
-          <TouchableOpacity onPress={onGoBack} style={styles.backButton}>
-            <Icons.ChevronLeft size={22} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backButton}>
+            <Icons.ChevronLeft size={22} color={palette.roseDeep} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.shareButton}>
-            <Icons.Share2 size={20} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="分享植物" style={styles.shareButton}>
+            <Icons.Share2 size={20} color={palette.roseDeep} />
           </TouchableOpacity>
 
           <View style={styles.plantInfoContainer}>
@@ -126,7 +127,7 @@ export function EncyclopediaDetailScreen({ onGoBack, ...props }: EncyclopediaDet
                 <Image source={{ uri: getFullImageUrl(plant.image_url) }} style={styles.plantImage} />
               ) : (
                 <View style={styles.plantImagePlaceholder}>
-                  <Icons.Flower2 size={56} color={colors.white} />
+                  <Icons.Flower2 size={56} color={palette.rose} />
                 </View>
               )}
             </View>
@@ -136,23 +137,24 @@ export function EncyclopediaDetailScreen({ onGoBack, ...props }: EncyclopediaDet
             )}
             <View style={styles.tagRow}>
               <View style={styles.tagPrimary}>
-                <Icons.Tag size={12} color={colors.white} />
+                <Icons.Tag size={12} color={palette.roseDeep} />
                 <Text style={styles.tagTextPrimary}>{plant.category || '室内植物'}</Text>
               </View>
-              <View style={styles.tagSecondary}>
-                <Icons.Activity size={12} color={colors.secondary} />
-                <Text style={styles.tagTextSecondary}>难度 {plant.care_level || 1}</Text>
+              <View style={styles.tagNeutral}>
+                <Icons.Activity size={12} color={difficultyColors.beginner} />
+                <Text style={styles.tagTextNeutral}>难度 {plant.care_level || 1}</Text>
               </View>
+              {/* 状态标签用「色 + 同色浅底」成对出现，实心高饱和色块会和照片抢注意力 */}
               {plant.beginner_friendly && plant.beginner_friendly >= 4 && (
-                <View style={[styles.tagPrimary, { backgroundColor: colors.success }]}>
-                  <Icons.Heart size={12} color={colors.white} />
-                  <Text style={styles.tagTextPrimary}>新手友好</Text>
+                <View style={[styles.tagWash, { backgroundColor: palette.successWash }]}>
+                  <Icons.Heart size={12} color={palette.success} />
+                  <Text style={[styles.tagTextWash, { color: palette.success }]}>新手友好</Text>
                 </View>
               )}
               {plant.is_toxic && (
-                <View style={[styles.tagPrimary, { backgroundColor: colors.error }]}>
-                  <Icons.AlertTriangle size={12} color={colors.white} />
-                  <Text style={styles.tagTextPrimary}>有毒</Text>
+                <View style={[styles.tagWash, { backgroundColor: palette.errorWash }]}>
+                  <Icons.AlertTriangle size={12} color={colors.error} />
+                  <Text style={[styles.tagTextWash, { color: colors.error }]}>有毒</Text>
                 </View>
               )}
             </View>
@@ -177,19 +179,21 @@ export function EncyclopediaDetailScreen({ onGoBack, ...props }: EncyclopediaDet
               <Icons.Heart size={20} color={colors.primary} />
               <Text style={styles.sectionTitle}>养护要求</Text>
             </View>
+            {/* 四项养护参数是同一类信息（读数），不是四种状态：共用一套玫瑰浅底。
+                光照黄、浇水蓝、温度红、湿度绿四色并排，是又一张摊开的色卡 */}
             <View style={styles.careGrid}>
               {/* 光照 */}
               <View style={styles.careCard}>
-                <View style={[styles.careIconWrapper, { backgroundColor: colors.warning + '20' }]}>
-                  <Icons.Sun size={24} color={colors.warning} />
+                <View style={[styles.careIconWrapper, { backgroundColor: palette.roseTint }]}>
+                  <Icons.Sun size={24} color={palette.roseDeep} />
                 </View>
                 <Text style={styles.careLabel}>光照需求</Text>
                 <Text style={styles.careValue}>{getLightText(plant.light_requirement)}</Text>
               </View>
               {/* 浇水 */}
               <View style={styles.careCard}>
-                <View style={[styles.careIconWrapper, { backgroundColor: colors.info + '20' }]}>
-                  <Icons.Droplets size={24} color={colors.info} />
+                <View style={[styles.careIconWrapper, { backgroundColor: palette.roseTint }]}>
+                  <Icons.Droplets size={24} color={palette.roseDeep} />
                 </View>
                 <Text style={styles.careLabel}>浇水频率</Text>
                 <Text style={styles.careValue}>{getWaterText(plant.water_requirement)}</Text>
@@ -197,8 +201,8 @@ export function EncyclopediaDetailScreen({ onGoBack, ...props }: EncyclopediaDet
               {/* 温度 */}
               {plant.temperature_range && (
                 <View style={styles.careCard}>
-                  <View style={[styles.careIconWrapper, { backgroundColor: colors.error + '20' }]}>
-                    <Icons.Thermometer size={24} color={colors.error} />
+                  <View style={[styles.careIconWrapper, { backgroundColor: palette.roseTint }]}>
+                    <Icons.Thermometer size={24} color={palette.roseDeep} />
                   </View>
                   <Text style={styles.careLabel}>适宜温度</Text>
                   <Text style={styles.careValue}>{plant.temperature_range}</Text>
@@ -207,8 +211,8 @@ export function EncyclopediaDetailScreen({ onGoBack, ...props }: EncyclopediaDet
               {/* 湿度 */}
               {plant.humidity_range && (
                 <View style={styles.careCard}>
-                  <View style={[styles.careIconWrapper, { backgroundColor: colors.secondary + '20' }]}>
-                    <Icons.CloudRain size={24} color={colors.secondary} />
+                  <View style={[styles.careIconWrapper, { backgroundColor: palette.roseTint }]}>
+                    <Icons.CloudRain size={24} color={palette.roseDeep} />
                   </View>
                   <Text style={styles.careLabel}>适宜湿度</Text>
                   <Text style={styles.careValue}>{plant.humidity_range}</Text>
@@ -313,10 +317,11 @@ export function EncyclopediaDetailScreen({ onGoBack, ...props }: EncyclopediaDet
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { fontSize: 16, color: colors['text-tertiary'] },
+  emptyText: { fontSize: typography.bodyLarge.fontSize, color: colors['text-tertiary'] },
   // Hero 区域
   heroSection: {
-    backgroundColor: colors.primary,
+    // 植物的照片才是这一页的颜色，头部只做一层暖纸
+    backgroundColor: palette.roseWash,
     paddingTop: spacing.xl,
     paddingBottom: spacing.xxl * 2,
     borderBottomLeftRadius: borderRadius.xxl,
@@ -330,7 +335,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: borderRadius.full,
-    backgroundColor: alpha(palette.black, 0.2),
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
@@ -342,7 +347,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: borderRadius.full,
-    backgroundColor: alpha(palette.black, 0.2),
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
@@ -355,7 +360,7 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: borderRadius.xxl,
-    backgroundColor: alpha(palette.white, 0.2),
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
@@ -373,14 +378,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   plantName: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: colors.white,
+    ...typography.display,
+    color: colors.text,
     textAlign: 'center',
   },
   plantScientific: {
-    fontSize: 14,
-    color: alpha(palette.white, 0.8),
+    fontSize: typography.body.fontSize,
+    color: colors['text-secondary'],
     fontStyle: 'italic',
     marginTop: spacing.xs,
     textAlign: 'center',
@@ -396,13 +400,18 @@ const styles = StyleSheet.create({
   tagPrimary: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: alpha(palette.white, 0.25),
+    backgroundColor: palette.roseTint,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.full,
     gap: spacing.xs,
   },
-  tagSecondary: {
+  tagTextPrimary: {
+    color: palette.roseDeep,
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.medium,
+  },
+  tagNeutral: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.white,
@@ -411,15 +420,22 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     gap: spacing.xs,
   },
-  tagTextPrimary: {
-    color: colors.white,
-    fontSize: 12,
-    fontWeight: '500',
+  tagTextNeutral: {
+    color: colors['text-secondary'],
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.medium,
   },
-  tagTextSecondary: {
-    color: colors.secondary,
-    fontSize: 12,
-    fontWeight: '500',
+  tagWash: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+    gap: spacing.xs,
+  },
+  tagTextWash: {
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.medium,
   },
   // Content
   content: {
@@ -441,14 +457,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    ...typography.subhead,
     color: colors.text,
   },
   description: {
-    fontSize: 15,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
-    lineHeight: 24,
+    lineHeight: typography.body.lineHeight,
   },
   // 养护卡片网格
   careGrid: {
@@ -472,13 +487,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   careLabel: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
     marginBottom: spacing.xs,
   },
   careValue: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.medium,
     color: colors.text,
     textAlign: 'center',
   },
@@ -504,15 +519,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tipLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
     marginBottom: 2,
   },
   tipText: {
-    fontSize: 13,
+    fontSize: typography.label.fontSize,
     color: colors['text-secondary'],
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
   },
   // 特点网格
   featureGrid: {
@@ -531,8 +546,8 @@ const styles = StyleSheet.create({
   },
   featureText: {
     color: colors.success,
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.medium,
   },
   // 养护小贴士
   tipsCard: {
@@ -543,9 +558,9 @@ const styles = StyleSheet.create({
     borderLeftColor: colors.primary,
   },
   tipsText: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
   },
   // 警告卡片
   warningCard: {
@@ -562,14 +577,14 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   warningTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
   },
   warningText: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
   },
   // 存活率
   survivalCard: {
@@ -584,7 +599,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: borderRadius.lg,
-    backgroundColor: colors.success,
+    backgroundColor: palette.successWash,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -592,12 +607,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   survivalLabel: {
-    fontSize: 13,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
   survivalValue: {
-    fontSize: 28,
-    fontWeight: '700',
+    ...typography.display,
     color: colors.success,
   },
   survivalProgress: {
@@ -641,7 +655,7 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     color: colors.white,
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
   },
 });

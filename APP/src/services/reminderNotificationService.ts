@@ -24,7 +24,6 @@ class ReminderNotificationService {
     // NullPointerException（getClass() on null）。因此 Expo Go 中跳过，渠道只在开发构建里创建。
     if (Platform.OS === 'android') {
       if (isRunningInExpoGo()) {
-        console.log('[ReminderNotification] Expo Go 58 的 Android 通知渠道 API 存在已知 bug（expo/expo#53907），已跳过渠道创建；通知请用开发构建验证');
       } else {
         try {
           await Notifications.setNotificationChannelAsync('reminders', {
@@ -91,7 +90,6 @@ class ReminderNotificationService {
       });
 
       this.scheduledIds.set(reminder.id, notificationId);
-      console.log(`[ReminderNotification] 已调度通知: ${reminder.id}, 触发时间: ${actualTriggerDate}`);
       return true;
     } catch (error) {
       console.error('[ReminderNotification] 调度通知失败:', error);
@@ -106,7 +104,6 @@ class ReminderNotificationService {
       try {
         await Notifications.cancelScheduledNotificationAsync(notificationId);
         this.scheduledIds.delete(reminderId);
-        console.log(`[ReminderNotification] 已取消通知: ${reminderId}`);
       } catch (error) {
         console.error(`[ReminderNotification] 取消通知失败: ${reminderId}`, error);
       }
@@ -118,7 +115,6 @@ class ReminderNotificationService {
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
       this.scheduledIds.clear();
-      console.log('[ReminderNotification] 已取消所有通知');
     } catch (error) {
       console.error('[ReminderNotification] 取消所有通知失败:', error);
     }
@@ -126,7 +122,6 @@ class ReminderNotificationService {
 
   // 批量调度提醒
   scheduleAllReminders = async (reminders: SmartReminder[]): Promise<void> => {
-    console.log(`[ReminderNotification] 开始批量调度 ${reminders.length} 个提醒`);
 
     // 先取消所有旧的通知
     await this.cancelAllNotifications();
@@ -138,7 +133,6 @@ class ReminderNotificationService {
       }
     }
 
-    console.log(`[ReminderNotification] 批量调度完成`);
   };
 
   // 测试通知
@@ -152,7 +146,6 @@ class ReminderNotificationService {
         },
         trigger: null, // 立即发送
       });
-      console.log('[ReminderNotification] 测试通知已发送');
     } catch (error) {
       console.error('[ReminderNotification] 测试通知失败:', error);
     }

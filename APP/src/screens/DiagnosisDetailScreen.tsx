@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { getDiagnosis, toggleFavorite, rediagnose, DiagnosisRecord } from '../services/diagnosisService';
 import { createConversationToBackend, linkDiagnosisToConversation } from '../services/consultationService';
 import { API_BASE_URL } from '../services/config';
-import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget, alpha, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, duration, opacity, fontSize, fontWeight, typography, touchTarget, alpha, palette } from '../constants/theme';
 import { diagnosisColor } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icon } from '../components/Icon';
@@ -18,7 +18,7 @@ interface DetectionTag {
   color: string;
 }
 
-interface DiagnosisDetailScreenProps extends NavigationProps {}
+interface DiagnosisDetailScreenProps extends Partial<NavigationProps> {}
 
 // 获取完整的图片URL
 const getFullImageUrl = (url: string | undefined): string | undefined => {
@@ -69,7 +69,6 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
   const [detectionTags, setDetectionTags] = useState<DetectionTag[]>([]);
 
   useEffect(() => {
-    console.log('[DiagnosisDetail] useEffect triggered, diagnosisId:', diagnosisId);
     if (diagnosisId) {
       loadRecord();
     }
@@ -89,11 +88,8 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
 
   const loadRecord = async () => {
     try {
-      console.log('[DiagnosisDetail] diagnosisId:', diagnosisId, 'type:', typeof diagnosisId);
       const id = typeof diagnosisId === 'string' ? parseInt(diagnosisId, 10) : diagnosisId;
-      console.log('[DiagnosisDetail] parsed id:', id);
       const data = await getDiagnosis(id);
-      console.log('[DiagnosisDetail] Loaded data:', JSON.stringify(data));
       setRecord(data);
 
       // 解析存储的检测框数据
@@ -108,7 +104,6 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
         // 从存储的detections字段解析检测框
         if (data.detections && data.detections.trim()) {
           const storedBboxes = JSON.parse(data.detections) as BboxItem[];
-          console.log('[DiagnosisDetail] 解析存储的检测框:', storedBboxes.length);
 
           storedBboxes.forEach((item: BboxItem) => {
             if (item.bbox && item.bbox.length === 4 && item.bbox[2] > item.bbox[0] && item.bbox[3] > item.bbox[1]) {
@@ -128,7 +123,6 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
           }));
         }
 
-        console.log('[DiagnosisDetail] bboxes:', bboxes.length, 'tags:', tags.length);
         setDetectionBboxes(bboxes);
         setDetectionTags(tags);
       } catch (parseErr) {
@@ -166,7 +160,6 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
 
   const handleAIConsult = async () => {
     try {
-      console.log('[DiagnosisDetail] handleAIConsult called, record:', record, 'isLoggedIn:', isLoggedIn);
 
       // 构建诊断上下文
       const diagnosisContext = {
@@ -256,17 +249,19 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
       {/* 头部 */}
       <View style={styles.header}>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="返回"
           onPress={onGoBack}
           style={styles.backButton}
-          activeOpacity={duration.pressed}
+          activeOpacity={opacity.pressed}
         >
           <Icon name="arrow-left" size={22} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>诊断详情</Text>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="收藏"
           onPress={handleToggleFavorite}
           style={styles.favoriteButton}
-          activeOpacity={duration.pressed}
+          activeOpacity={opacity.pressed}
         >
           <Icon
             name="star"
@@ -423,7 +418,7 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
           <TouchableOpacity
             style={styles.aiConsultCard}
             onPress={handleAIConsult}
-            activeOpacity={duration.pressed}
+            activeOpacity={opacity.pressed}
           >
             <View style={styles.aiConsultLeft}>
               <View style={[styles.aiConsultIcon, { backgroundColor: colors.primaryLight + '20' }]}>
@@ -444,7 +439,7 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
         <TouchableOpacity
           style={styles.actionButton}
           onPress={handleToggleFavorite}
-          activeOpacity={duration.pressed}
+          activeOpacity={opacity.pressed}
         >
           <Icon
             name="star"
@@ -460,7 +455,7 @@ export function DiagnosisDetailScreen({ route, onNavigate, onGoBack, isLoggedIn 
         <TouchableOpacity
           style={styles.primaryButton}
           onPress={handleRediagnose}
-          activeOpacity={duration.pressed}
+          activeOpacity={opacity.pressed}
         >
           <Icon name="camera" size={22} color={colors.white} />
           <Text style={styles.primaryButtonText}>再次诊断</Text>
@@ -654,7 +649,7 @@ const styles = StyleSheet.create({
   sectionText: {
     fontSize: fontSize.md,
     color: colors['text-secondary'],
-    lineHeight: 26,
+    lineHeight: typography.body.lineHeight,
   },
 
   // AI 问诊卡片
@@ -678,7 +673,7 @@ const styles = StyleSheet.create({
   aiConsultIcon: {
     width: 48,
     height: 48,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,

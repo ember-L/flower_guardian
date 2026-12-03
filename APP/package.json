@@ -13,6 +13,7 @@
     "build:android:apk": "expo run:android --variant release",
     "prebuild": "expo prebuild",
     "lint": "expo lint",
+    "postinstall": "node scripts/patch-ios-node-modules.mjs",
     "test": "node --test --experimental-strip-types tests/*.test.ts"
   },
   "dependencies": {

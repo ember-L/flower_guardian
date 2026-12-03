@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Icons } from '../components/Icon';
 import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, alpha, palette } from '../constants/theme';
+import { gardenPalette } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { createDiary, getMyPlants, uploadDiaryImages, Plant } from '../services/diaryService';
 
@@ -19,7 +20,7 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const GRID_GAP = 12;
 const IMAGE_SIZE = (SCREEN_WIDTH - spacing.lg * 2 - GRID_GAP * 2) / 3;
 
-export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn, onRequireLogin }: WriteDiaryScreenProps) {
+export function WriteDiaryScreen({ onGoBack, onNavigate, onTabChange, editDiaryId, isLoggedIn, onRequireLogin }: WriteDiaryScreenProps) {
   const [plants, setPlants] = useState<Plant[]>([]);
   const [selectedPlantId, setSelectedPlantId] = useState<number | null>(null);
   const [images, setImages] = useState<string[]>([]);
@@ -116,9 +117,7 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
       // 先上传所有图片到服务器，获得服务器 URL
       let serverImageUrls: string[] = [];
       if (images.length > 0) {
-        console.log('[WriteDiary] 开始上传', images.length, '张图片');
         serverImageUrls = await uploadDiaryImages(images);
-        console.log('[WriteDiary] 图片上传完成，获得 URL:', serverImageUrls);
       }
 
       // 使用服务器 URL 创建日记
@@ -155,13 +154,13 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
       {/* 头部 - 渐变设计 */}
       <View style={styles.headerGradient}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onGoBack} style={styles.closeButton} activeOpacity={0.7}>
-            <Icons.X size={22} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="关闭" onPress={onGoBack} style={styles.closeButton} activeOpacity={0.7}>
+            <Icons.X size={22} color={palette.roseDeep} />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
             <View style={styles.headerIconBadge}>
-              <Icons.Sprout size={18} color={colors.primary} />
+              <Icons.Sprout size={18} color={palette.rose} />
             </View>
             <Text style={styles.headerTitle}>记录生长</Text>
           </View>
@@ -196,7 +195,7 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
           </View>
 
           {plants.length === 0 ? (
-            <TouchableOpacity style={styles.emptyCard} onPress={() => onNavigate?.('Garden')} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.emptyCard} onPress={() => onTabChange?.('Garden')} activeOpacity={0.7}>
               <View style={styles.emptyIconWrap}>
                 <Icons.Plus size={24} color={colors.primary} />
               </View>
@@ -222,13 +221,13 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
                     styles.plantChipIcon,
                     selectedPlantId === plant.id && styles.plantChipIconActive
                   ]}>
-                    <Icons.Leaf size={12} color={selectedPlantId === plant.id ? colors.white : colors.secondary} />
+                    <Icons.Leaf size={12} color={selectedPlantId === plant.id ? colors.white : gardenPalette.plant} />
                   </View>
                   <Text style={[
                     styles.plantChipText,
                     selectedPlantId === plant.id && styles.plantChipTextActive
                   ]}>
-                    {plant.name || plant.nickname || '植物'}
+                    {plant.name || '植物'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -255,6 +254,7 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
                   <View style={[styles.image, styles.imagePlaceholder]} />
                 )}
                 <TouchableOpacity
+                  accessibilityRole="button" accessibilityLabel="移除这张照片"
                   style={styles.removeButton}
                   onPress={() => handleRemoveImage(index)}
                   activeOpacity={0.7}
@@ -277,7 +277,7 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
         {/* 生长数据 */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <View style={[styles.sectionIconBox, { backgroundColor: colors.secondary }]}>
+            <View style={[styles.sectionIconBox, { backgroundColor: gardenPalette.accent }]}>
               <Icons.TrendingUp size={16} color={colors.white} />
             </View>
             <Text style={styles.sectionTitle}>生长数据</Text>
@@ -307,8 +307,8 @@ export function WriteDiaryScreen({ onGoBack, onNavigate, editDiaryId, isLoggedIn
 
             <View style={styles.growthCard}>
               <View style={styles.growthLabelRow}>
-                <View style={[styles.growthIconBox, { backgroundColor: colors.secondaryLight }]}>
-                  <Icons.Leaf size={14} color={colors.secondary} />
+                <View style={[styles.growthIconBox, { backgroundColor: gardenPalette.wash }]}>
+                  <Icons.Leaf size={14} color={gardenPalette.plant} />
                 </View>
                 <Text style={styles.growthLabel}>叶片数</Text>
               </View>
@@ -385,11 +385,11 @@ const styles = StyleSheet.create({
 
   // 头部 - 渐变设计
   headerGradient: {
-    backgroundColor: colors.primary,
+    // 顶部是一层暖纸，不是涂料：实心粉只留给右下角那颗「保存」
+    backgroundColor: palette.roseWash,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
     overflow: 'hidden',
-    ...shadows.md,
   },
   header: {
     flexDirection: 'row',
@@ -402,8 +402,8 @@ const styles = StyleSheet.create({
   closeButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: alpha(palette.white, 0.2),
+    borderRadius: borderRadius.full,
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -414,8 +414,8 @@ const styles = StyleSheet.create({
   headerIconBadge: {
     width: 28,
     height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.white,
+    borderRadius: borderRadius.full,
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.sm,
@@ -424,10 +424,10 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: fontSize.xl,
     fontWeight: fontWeight.bold,
-    color: colors.white,
+    color: colors.text,
   },
   saveButton: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.primary,
     borderRadius: borderRadius.full,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   saveButtonText: {
-    color: colors.primary,
+    color: colors.white,
     fontWeight: fontWeight.bold,
     fontSize: fontSize.sm,
   },
@@ -461,7 +461,7 @@ const styles = StyleSheet.create({
   sectionIconBox: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -540,7 +540,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: colors.secondaryLight + '60',
+    backgroundColor: gardenPalette.wash,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.xs,
@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
   },
   addText: {
     fontSize: fontSize.sm,
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.medium,
   },
 

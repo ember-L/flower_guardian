@@ -1,45 +1,55 @@
-# 护花使者后端镜像（FastAPI + 管理后台静态站点）
-# 构建前必须在 web 目录执行 npm run build:admin，确保 backend/admin_ui 已生成。
-FROM python:3.11-slim
+# 基础镜像与软件源均可通过 --build-arg 覆盖；默认国内加速源。
+ARG PYTHON_IMAGE=python:3.11-slim-bookworm
+FROM ${PYTHON_IMAGE}
 
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_DEFAULT_TIMEOUT=60 \
     TZ=Asia/Shanghai
+
+# 构建期镜像源；apt 用 HTTP，避免 slim 基础镜像缺少 CA 证书时 apt 校验失败。
+ARG APT_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/debian
+ARG APT_SECURITY_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/debian-security
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG TORCH_INDEX_URL=https://mirrors.cernet.edu.cn/pytorch-wheels/cpu
 
 WORKDIR /app
 
-# OpenCV / Pillow 运行时依赖；libpq5 供 PostgreSQL 驱动使用
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        libgl1 \
-        libglib2.0-0 \
-        libsm6 \
-        libxext6 \
-        libxrender1 \
-        libpq5 \
-        tzdata \
-    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
-    && echo $TZ > /etc/timezone \
-    && rm -rf /var/lib/apt/lists/*
+# 运行期依赖：OpenCV/Pillow 的 libgl1、libglib2.0-0、libsm6、libxext6、libxrender1，
+# torch/ultralytics 的 OpenMP 运行时 libgomp1，PostgreSQL 驱动 libpq5。
+RUN set -eux; \
+    for f in /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list; do \
+        [ -f "$f" ] || continue; \
+        sed -i -E \
+            -e "s|https?://deb\.debian\.org/debian-security|__SECURITY_MIRROR__|g" \
+            -e "s|https?://deb\.debian\.org/debian|${APT_MIRROR}|g" \
+            -e "s|__SECURITY_MIRROR__|${APT_SECURITY_MIRROR}|g" \
+            "$f"; \
+    done; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 libgomp1 libpq5 tzdata; \
+    rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt ./
+COPY backend/requirements.txt ./
+# 安装配套的 CPU 轮子，后续解析 requirements.txt 时复用。
+# 先走镜像；镜像缺包/不可达时回退官方源，避免单一镜像阻断构建。
+RUN pip install --index-url "${PIP_INDEX_URL}" --extra-index-url "${TORCH_INDEX_URL}" \
+        'torch==2.10.0+cpu' 'torchvision==0.25.0+cpu' \
+    || pip install --index-url "${PIP_INDEX_URL}" \
+        --extra-index-url https://download.pytorch.org/whl/cpu \
+        'torch==2.10.0+cpu' 'torchvision==0.25.0+cpu'
+RUN pip install --index-url "${PIP_INDEX_URL}" --retries 3 -r requirements.txt
 
-# 默认安装 CPU 版 PyTorch，避免拉取整套 CUDA 依赖；
-# 需要 GPU 推理时通过 --build-arg TORCH_INDEX_URL=<CUDA 源> 覆盖。
-ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
-# 默认走清华 PyPI 镜像，国内网络构建更稳定；需要官方源时通过 --build-arg PIP_INDEX_URL=https://pypi.org/simple 覆盖
-ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
-RUN pip install --no-cache-dir --index-url ${TORCH_INDEX_URL} torch torchvision \
-    && pip install --no-cache-dir --index-url ${PIP_INDEX_URL} -r requirements.txt
-
-COPY . .
-
-# 管理后台产物由 web 目录构建后同步而来，缺失时直接构建失败并给出提示
-RUN test -f admin_ui/index.html || (echo "缺少 admin_ui/index.html，请先在 web 目录执行 npm run build:admin" >&2 && exit 1)
-
-# 运行时写入目录（正式部署请用 volume 挂载）
-RUN mkdir -p static/plants models/uploads uploads
+COPY backend/app ./app
+COPY backend/models ./models
+COPY backend/static ./static
+# 旧植物照片接口使用 backend/uploads 相对路径，共用上传卷。
+RUN mkdir -p uploads models/uploads static/pots backend \
+    && ln -s /app/uploads backend/uploads
 
 EXPOSE 8000
-
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

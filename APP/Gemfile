@@ -14,3 +14,6 @@ gem 'bigdecimal'
 gem 'logger'
 gem 'benchmark'
 gem 'mutex_m'
+# Ruby 3.4 把 kconv 从标准库移除了，CocoaPods 的 xcodeproj 还在 require 它，
+# 缺了这条 `pod install` 会直接报 cannot load such file -- kconv。
+gem 'nkf'

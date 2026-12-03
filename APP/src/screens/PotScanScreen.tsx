@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, fontSize, fontWeight, alpha, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, fontSize, fontWeight, typography, alpha, palette } from '../constants/theme';
 import { normalizeDeviceCode, parseDeviceQr } from '../utils/deviceQr';
 import { claimDevice } from '../services/deviceService';
 
@@ -175,7 +175,7 @@ export function PotScanScreen({
             autoCapitalize="characters"
             autoCorrect={false}
             placeholder="FG-ESP32-001"
-            placeholderTextColor={colors['text-light']}
+            placeholderTextColor={colors['text-tertiary']}
             returnKeyType="done"
             onSubmitEditing={confirmManual}
           />
@@ -499,7 +499,7 @@ const styles = StyleSheet.create({
   permissionDesc: {
     marginTop: spacing.sm,
     fontSize: fontSize.md,
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
     color: colors['text-secondary'],
     textAlign: 'center',
   },
@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
   modalDesc: {
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
     marginBottom: spacing.md,
   },
   modalInput: {

@@ -1,0 +1,59 @@
+# Web 和后端都使用仓库根目录作为构建上下文。
+
+# 与后端镜像无关的大目录
+APP/
+shots/
+software/
+docs/
+firmware/
+postgres-data/
+weixin/
+.git/
+
+# 本地工具缓存与 IDE/编辑器目录（体积可达 GB 级，绝不进构建上下文）
+.gradle-home/
+.npm-cache/
+.codegraph/
+.superpowers/
+.taste-skill/
+.impeccable/
+.vscode/
+.github/
+
+# 依赖与构建产物（镜像内会重新安装 / 重新构建）
+**/node_modules/
+**/dist/
+**/.git/
+
+# Python 缓存与虚拟环境
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.mypy_cache/
+backend/venv/
+backend/.venv/
+backend/models/uploads/
+backend/uploads/
+
+# 本地配置与密钥，绝不进镜像
+**/.env
+**/.env.*
+
+# 运营后台由 Web 镜像构建，固件目录在运行时只读挂载。
+backend/admin_ui/
+backend/static/pots/
+backend/firmware_images/
+
+# 仓库根目录遗留的两个实验权重，代码里没有引用（ultralytics 只按文件名兜底）
+backend/yolo11n.pt
+backend/yolo26s.pt
+
+# 文档与日志
+README.md
+DESIGN.md
+*.log
+
+# 系统与构建噪音
+**/.DS_Store
+**/coverage/
+**/.vite/

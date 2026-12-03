@@ -4,7 +4,7 @@ import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Switch, Alert, Ac
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Icons } from '../components/Icon';
-import { colors, spacing, fontSize, fontWeight, borderRadius, shadows, alpha, palette } from '../constants/theme';
+import { colors, spacing, fontSize, fontWeight, borderRadius, shadows, alpha, palette, typography } from '../constants/theme';
 import { reminderTypeColors as domainReminderColors } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { reminderService, SmartReminder } from '../services/reminderService';
@@ -12,10 +12,12 @@ import { getMyPlants } from '../services/plantService';
 import { notificationService } from '../services/notificationService';
 import { reminderNotificationService } from '../services/reminderNotificationService';
 
+// 与 services/plantService 的 UserPlant 保持一致：接口返回的这两个字段都可缺省，
+// 复述成必填只会让赋值处报错，然后在渲染处再崩一次
 interface UserPlant {
   id: number;
-  plant_name: string;
-  nickname: string;
+  plant_name?: string;
+  nickname?: string;
   plant_id?: number;
 }
 
@@ -87,7 +89,6 @@ export function ReminderScreen({ onGoBack, isLoggedIn, onRequireLogin }: Reminde
       }
       // 服务器错误或其他错误，设置空数组显示空状态
       if (status === 500 || status === 0 || !status) {
-        console.log('Server error, showing empty state');
         setReminders([]);
         setUserPlants([]);
       }
@@ -253,7 +254,7 @@ export function ReminderScreen({ onGoBack, isLoggedIn, onRequireLogin }: Reminde
       <View style={styles.headerWrapper}>
         {/* 头部 */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onGoBack} style={styles.backButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backButton}>
             <Icons.ChevronLeft size={22} color={colors.primary} />
           </TouchableOpacity>
           <View style={styles.headerContent}>
@@ -263,7 +264,7 @@ export function ReminderScreen({ onGoBack, isLoggedIn, onRequireLogin }: Reminde
             <Text style={styles.headerTitle}>智能提醒</Text>
             <Text style={styles.headerSubtitle}>根据天气智能调整浇水间隔</Text>
           </View>
-          <TouchableOpacity onPress={handleTestNotification} style={styles.testButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="发送一条测试通知" onPress={handleTestNotification} style={styles.testButton}>
             <Icons.BellOff size={20} color={colors.primary} />
           </TouchableOpacity>
         </View>
@@ -516,11 +517,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
+    // 静止的头部不发光：阴影只属于浮起的东西，纸面靠圆角与留白分层
     zIndex: 10,
   },
   // 头部
@@ -537,7 +534,7 @@ const styles = StyleSheet.create({
     top: spacing.lg,
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.primary + '15',
     alignItems: 'center',
     justifyContent: 'center',
@@ -549,7 +546,7 @@ const styles = StyleSheet.create({
     top: spacing.lg,
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.primary + '15',
     alignItems: 'center',
     justifyContent: 'center',
@@ -571,8 +568,8 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3,
   },
-  headerTitle: { fontSize: 22, fontWeight: 'bold', color: colors.text },
-  headerSubtitle: { fontSize: 14, color: colors['text-secondary'], marginTop: spacing.xs },
+  headerTitle: { ...typography.headline, color: colors.text },
+  headerSubtitle: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginTop: spacing.xs },
 
   // 内容
   content: { padding: spacing.lg },
@@ -595,15 +592,15 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   statItem: { flex: 1, alignItems: 'center' },
-  statNumber: { fontSize: 24, fontWeight: 'bold', color: colors.text },
-  statLabel: { fontSize: 12, color: colors['text-tertiary'], marginTop: spacing.xs },
+  statNumber: { ...typography.headline, color: colors.text, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], marginTop: spacing.xs },
   statDivider: { width: 1, backgroundColor: colors.border },
 
   // 列表标题
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  sectionTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
+  sectionTitle: { ...typography.subhead, color: colors.text },
   sectionBadge: { backgroundColor: colors.primary + '15', paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: 10 },
-  sectionBadgeText: { fontSize: 12, color: colors.primary, fontWeight: '600' },
+  sectionBadgeText: { fontSize: typography.label.fontSize, color: colors.primaryInk, fontWeight: fontWeight.semibold },
 
   // 天气提示
   weatherTipBadge: {
@@ -616,7 +613,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     alignSelf: 'flex-start',
   },
-  weatherTipText: { fontSize: 11, color: colors.warning },
+  weatherTipText: { fontSize: typography.caption.fontSize, color: colors.warning },
 
   // 提醒卡片
   reminderCard: {
@@ -637,14 +634,14 @@ const styles = StyleSheet.create({
   reminderIcon: {
     width: 52,
     height: 52,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     justifyContent: 'center',
   },
   reminderInfo: { flex: 1, marginLeft: spacing.sm },
-  reminderTitle: { fontSize: 16, fontWeight: '600', color: colors.text },
+  reminderTitle: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
   reminderMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
-  reminderInterval: { fontSize: 13, color: colors['text-tertiary'] },
+  reminderInterval: { fontSize: typography.label.fontSize, color: colors['text-tertiary'] },
   nextDateBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -655,7 +652,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     alignSelf: 'flex-start',
   },
-  nextDateText: { fontSize: 12, fontWeight: '500' },
+  nextDateText: { fontSize: typography.label.fontSize, fontWeight: fontWeight.medium },
 
   // 操作按钮
   reminderActions: {
@@ -679,7 +676,7 @@ const styles = StyleSheet.create({
   },
   actionButtonPrimary: { backgroundColor: colors.primary, borderColor: colors.primary },
   actionButtonDanger: { borderColor: colors.error },
-  actionButtonText: { fontSize: 14, color: colors['text-secondary'], fontWeight: '500' },
+  actionButtonText: { fontSize: typography.body.fontSize, color: colors['text-secondary'], fontWeight: fontWeight.medium },
 
   // 提示卡片
   tipCard: {
@@ -700,8 +697,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tipTitle: { fontSize: 16, fontWeight: '600', color: colors.warning },
-  tipText: { fontSize: 14, color: colors['text-secondary'], lineHeight: 22 },
+  tipTitle: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold, color: colors.warning },
+  tipText: { fontSize: typography.body.fontSize, color: colors['text-secondary'], lineHeight: typography.body.lineHeight },
 
   // 空状态
   emptyContainer: {
@@ -728,7 +725,7 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
     textAlign: 'center',
     paddingHorizontal: spacing.xl,
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
   },
   emptyButton: {
     marginTop: spacing.lg,
@@ -745,7 +742,7 @@ const styles = StyleSheet.create({
   addButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -762,7 +759,7 @@ const styles = StyleSheet.create({
   },
   headerAddText: {
     fontSize: fontSize.sm,
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.medium,
   },
   fabButton: {
@@ -782,22 +779,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     fontWeight: fontWeight.semibold,
   },
-  headerAddButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.primary + '15',
-    borderRadius: borderRadius.full,
-  },
-  headerAddText: {
-    fontSize: fontSize.sm,
-    color: colors.primary,
-    fontWeight: fontWeight.medium,
-  },
-
   // Modal styles
   modalOverlay: {
     flex: 1,
@@ -849,7 +830,7 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
   },
   plantItemTextSelected: {
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.semibold,
   },
   typeList: {
@@ -891,7 +872,7 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
   },
   intervalItemTextSelected: {
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.semibold,
   },
   modalButtons: {

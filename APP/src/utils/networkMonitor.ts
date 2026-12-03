@@ -23,7 +23,6 @@ class NetworkMonitor {
       this.subscription = NetInfo.addEventListener(this.handleNetworkChange);
 
       this.isInitialized = true;
-      console.log('[NetworkMonitor] Initialized, connected:', this.currentStatus);
     } catch (error) {
       console.warn('[NetworkMonitor] Failed to initialize:', error);
       this.isInitialized = true;
@@ -35,7 +34,6 @@ class NetworkMonitor {
     this.currentStatus = state.isConnected ?? false;
 
     if (wasConnected !== this.currentStatus) {
-      console.log('[NetworkMonitor] Network changed:', this.currentStatus ? 'connected' : 'disconnected');
       this.notifyListeners();
     }
   };

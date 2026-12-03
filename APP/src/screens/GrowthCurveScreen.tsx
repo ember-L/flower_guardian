@@ -6,7 +6,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Line, Circle, Text as SvgText, Rect, G } from 'react-native-svg';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, typography, fontWeight } from '../constants/theme';
+import { gardenPalette } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getDiaries, Diary, getMyPlants, Plant } from '../services/diaryService';
 
@@ -161,7 +162,7 @@ export function GrowthCurveScreen({ onGoBack, preselectedPlantId, isLoggedIn, on
           const barWidth = xStep * 0.6;
           return (
             <G key={i}>
-              <Rect x={x} y={chartHeight - padding.bottom - barHeight} width={barWidth} height={barHeight} fill={colors.secondary} rx={4} />
+              <Rect x={x} y={chartHeight - padding.bottom - barHeight} width={barWidth} height={barHeight} fill={gardenPalette.accent} rx={4} />
               <SvgText x={x + barWidth / 2} y={chartHeight - 5} fontSize={10} fill={colors['text-tertiary']} textAnchor="middle">
                 {new Date(d.created_at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}
               </SvgText>
@@ -175,7 +176,7 @@ export function GrowthCurveScreen({ onGoBack, preselectedPlantId, isLoggedIn, on
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onGoBack} style={styles.headerButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.headerButton}>
           <Icons.ChevronLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>生长曲线</Text>
@@ -241,7 +242,7 @@ export function GrowthCurveScreen({ onGoBack, preselectedPlantId, isLoggedIn, on
             {/* 叶片数量 */}
             <View style={styles.chartSection}>
               <View style={styles.chartTitleRow}>
-                <Icons.Sprout size={14} color={colors.secondary} />
+                <Icons.Sprout size={14} color={gardenPalette.plant} />
                 <Text style={styles.chartTitle}> 叶片数量</Text>
               </View>
               <View style={styles.chart}>
@@ -281,17 +282,17 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border, backgroundColor: colors.surface,
   },
   headerButton: { width: 40 },
-  headerTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
+  headerTitle: { ...typography.subhead, color: colors.text },
   content: { flex: 1, padding: spacing.lg },
   section: { marginBottom: spacing.xl },
-  sectionTitle: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: spacing.sm },
-  emptyText: { color: colors['text-tertiary'], fontSize: 14 },
+  sectionTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text, marginBottom: spacing.sm },
+  emptyText: { color: colors['text-tertiary'], fontSize: typography.body.fontSize },
   plantChip: {
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 20,
     backgroundColor: colors.surface, marginRight: spacing.sm, borderWidth: 1, borderColor: colors.border,
   },
   plantChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  plantChipText: { fontSize: 14, color: colors.text },
+  plantChipText: { fontSize: typography.body.fontSize, color: colors.text },
   plantChipTextActive: { color: colors.white },
   rangeSelector: { flexDirection: 'row', gap: spacing.sm },
   rangeButton: {
@@ -299,19 +300,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
   rangeButtonActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  rangeButtonText: { fontSize: 14, color: colors['text-secondary'] },
+  rangeButtonText: { fontSize: typography.body.fontSize, color: colors['text-secondary'] },
   rangeButtonTextActive: { color: colors.white },
   loader: { marginTop: spacing.xl * 2 },
   chartSection: { marginBottom: spacing.xl },
   chartTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-  chartTitle: { fontSize: 14, fontWeight: '600', color: colors.text },
+  chartTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
   chart: { backgroundColor: colors.surface, borderRadius: 12, padding: spacing.md },
   noDataText: { textAlign: 'center', color: colors['text-tertiary'], padding: spacing.xl },
   dataItem: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     backgroundColor: colors.surface, padding: spacing.md, borderRadius: 12, marginBottom: spacing.sm,
   },
-  dataDate: { fontSize: 14, color: colors.text },
+  dataDate: { fontSize: typography.body.fontSize, color: colors.text },
   dataValues: { flexDirection: 'row', gap: spacing.md },
-  dataValue: { fontSize: 13, color: colors['text-secondary'] },
+  dataValue: { fontSize: typography.label.fontSize, color: colors['text-secondary'] },
 });

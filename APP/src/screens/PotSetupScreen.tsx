@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { PotArt } from '../components/PotArt';
 import { WifiScanModal } from '../components/WifiScanModal';
-import { colors, spacing, borderRadius, fontSize, fontWeight, shadows, alpha, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, fontSize, fontWeight, typography, shadows, alpha, palette } from '../constants/theme';
 import { API_BASE_URL } from '../services/config';
 import { claimDevice, getDevice, getDeviceQr, setupPot } from '../services/deviceService';
 import type { Device } from '../services/deviceService';
@@ -859,7 +859,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
               if (error) setError(null);
             }}
             placeholder="家里的 WiFi 名称"
-            placeholderTextColor={colors['text-light']}
+            placeholderTextColor={colors['text-tertiary']}
             maxLength={32}
             autoCapitalize="none"
             autoCorrect={false}
@@ -884,7 +884,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
               if (error) setError(null);
             }}
             placeholder="家庭 WiFi 密码"
-            placeholderTextColor={colors['text-light']}
+            placeholderTextColor={colors['text-tertiary']}
             maxLength={63}
             secureTextEntry={!showPassword}
             autoCapitalize="none"
@@ -981,7 +981,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
               if (nameError) setNameError(null);
             }}
             placeholder="例如：客厅的龟背竹"
-            placeholderTextColor={colors['text-light']}
+            placeholderTextColor={colors['text-tertiary']}
             maxLength={64}
             accessibilityLabel="花盆名称"
           />
@@ -1094,7 +1094,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
               value={plantName}
               onChangeText={handlePlantNameChange}
               placeholder="例如：绿萝"
-              placeholderTextColor={colors['text-light']}
+              placeholderTextColor={colors['text-tertiary']}
               maxLength={100}
               editable={!saving}
               accessibilityLabel="植物名称"
@@ -1489,7 +1489,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     color: colors['text-secondary'],
     textAlign: 'center',
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
     marginTop: spacing.sm,
   },
   missingTitle: {
@@ -1502,7 +1502,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     color: colors['text-secondary'],
     textAlign: 'center',
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
   },
   backCta: {
     marginTop: spacing.xxl,
@@ -1533,7 +1533,7 @@ const styles = StyleSheet.create({
   onlineCard: {
     backgroundColor: colors.successLight,
     borderWidth: 1,
-    borderColor: colors.secondaryLight,
+    borderColor: alpha(palette.success, 0.28),
   },
   onlineHead: {
     flexDirection: 'row',
@@ -1558,7 +1558,7 @@ const styles = StyleSheet.create({
   muted: {
     fontSize: fontSize.md,
     color: colors['text-secondary'],
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
     marginBottom: spacing.md,
   },
   guideStep: {
@@ -1584,7 +1584,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
   },
   guideCode: {
     fontWeight: fontWeight.semibold,
@@ -1593,7 +1593,7 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 19,
+    lineHeight: typography.label.lineHeight,
     marginTop: spacing.xs,
   },
   inputLabel: {
@@ -1644,7 +1644,7 @@ const styles = StyleSheet.create({
     marginLeft: spacing.xs,
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   readonlyBox: {
     borderRadius: borderRadius.md,
@@ -1660,7 +1660,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: fontSize.sm,
     color: colors.error,
-    lineHeight: 19,
+    lineHeight: typography.label.lineHeight,
     marginBottom: spacing.sm,
   },
   warnBox: {
@@ -1678,7 +1678,7 @@ const styles = StyleSheet.create({
   warnNote: {
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
   },
   pollRow: {
     flexDirection: 'row',
@@ -1735,7 +1735,7 @@ const styles = StyleSheet.create({
   secondaryBtnText: {
     fontSize: fontSize.md,
     fontWeight: fontWeight.semibold,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   btnDisabled: {
     opacity: 0.4,
@@ -1746,7 +1746,7 @@ const styles = StyleSheet.create({
   },
   linkBtnText: {
     fontSize: fontSize.sm,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   noticeBanner: {
     backgroundColor: colors.successLight,
@@ -1853,7 +1853,7 @@ const styles = StyleSheet.create({
   recognitionText: {
     fontSize: fontSize.sm,
     color: colors.text,
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
     fontWeight: fontWeight.semibold,
   },
   styleGrid: {
@@ -1886,14 +1886,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   styleNameActive: {
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.semibold,
   },
   styleExample: {
     marginTop: 2,
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 18,
+    lineHeight: typography.label.lineHeight,
     textAlign: 'center',
   },
   emptyCard: {
@@ -1922,7 +1922,7 @@ const styles = StyleSheet.create({
   offlineText: {
     fontSize: fontSize.sm,
     color: colors.warning,
-    lineHeight: 19,
+    lineHeight: typography.label.lineHeight,
   },
   doneCard: {
     alignItems: 'center',

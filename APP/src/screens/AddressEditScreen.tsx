@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { createAddress, updateAddress, getAddresses, Address } from '../services/addressService';
-import { colors, spacing, alpha, palette } from '../constants/theme';
+import { colors, spacing, alpha, palette, borderRadius, typography, fontWeight } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
 
@@ -98,8 +98,8 @@ export function AddressEditScreen({ onGoBack, addressId }: AddressEditScreenProp
     <SafeAreaView style={styles.container}>
       <View style={styles.headerGradient}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onGoBack}>
-            <Icons.ArrowLeft size={24} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" style={styles.backBtn} onPress={onGoBack}>
+            <Icons.ArrowLeft size={24} color={palette.roseDeep} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{isEdit ? '编辑地址' : '新增地址'}</Text>
           <View style={styles.placeholder} />
@@ -196,27 +196,28 @@ export function AddressEditScreen({ onGoBack, addressId }: AddressEditScreenProp
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  headerGradient: { backgroundColor: colors.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
+  // 头部不再整块铺粉：粉是「可以做的事」的颜色，页面顶部只留一层暖纸
+  headerGradient: { backgroundColor: palette.roseWash, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     padding: spacing.lg, paddingTop: spacing.xl * 1.5, paddingBottom: spacing.lg,
   },
   backBtn: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: alpha(palette.white, 0.2),
+    width: 36, height: 36, borderRadius: borderRadius.full, backgroundColor: palette.roseTint,
     justifyContent: 'center', alignItems: 'center',
   },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: colors.white, flex: 1, textAlign: 'center' },
+  headerTitle: { ...typography.headline, color: colors.text, flex: 1, textAlign: 'center' },
   placeholder: { width: 36 },
   form: { flex: 1, padding: spacing.md },
   inputGroup: { marginBottom: spacing.md },
-  label: { fontSize: 14, color: colors['text-secondary'], marginBottom: spacing.xs },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: spacing.sm, fontSize: 16, color: colors.text, backgroundColor: colors.white },
+  label: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginBottom: spacing.xs },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: spacing.sm, fontSize: typography.bodyLarge.fontSize, color: colors.text, backgroundColor: colors.white },
   textArea: { height: 80, textAlignVertical: 'top' },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
   checkbox: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginRight: spacing.sm },
   checkboxChecked: { backgroundColor: colors.primary },
-  checkboxLabel: { fontSize: 14, color: colors.text },
+  checkboxLabel: { fontSize: typography.body.fontSize, color: colors.text },
   saveBtn: { backgroundColor: colors.primary, padding: spacing.md, margin: spacing.md, borderRadius: 24, alignItems: 'center' },
   saveBtnDisabled: { opacity: 0.6 },
-  saveBtnText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  saveBtnText: { color: colors.white, fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
 });

@@ -68,7 +68,6 @@ class ModelManager {
       // TODO: 实现模型下载逻辑
       // 这里应该从服务器下载ONNX模型文件
 
-      console.log('开始下载模型...');
 
       // 模拟下载进度
       for (let i = 0; i <= 100; i += 10) {
@@ -81,7 +80,6 @@ class ModelManager {
       await AsyncStorage.setItem(PEST_MODEL_KEY, 'true');
       await AsyncStorage.setItem(MODEL_VERSION_KEY, '1.0.0');
 
-      console.log('模型下载完成');
       return true;
     } catch (error) {
       console.error('模型下载失败:', error);
@@ -96,7 +94,6 @@ class ModelManager {
       await AsyncStorage.removeItem(PEST_MODEL_KEY);
       await AsyncStorage.removeItem(MODEL_VERSION_KEY);
 
-      console.log('本地模型已删除');
       return true;
     } catch (error) {
       console.error('删除模型失败:', error);

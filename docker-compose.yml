@@ -1,77 +1,90 @@
-# version: '3.8'/
+name: flower-guardian
+
+# 所有服务统一限制日志体积，避免 json-file 日志无限增长。
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
-  # PostgreSQL 数据库
-  postgres:
-    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/postgres:15-alpine #postgres:15-alpine
-    container_name: flower_guardian_db
-    environment:
-      POSTGRES_USER: flower_user
-      POSTGRES_PASSWORD: flower_password
-      POSTGRES_DB: flower_guardian
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        NODE_IMAGE: "${NODE_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/node:22-bookworm-slim}"
+        NGINX_IMAGE: "${NGINX_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/nginx:stable-alpine}"
+        NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmmirror.com}"
     ports:
-      - "5432:5432"
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U flower_user -d flower_guardian"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        PYTHON_IMAGE: "${PYTHON_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/python:3.11-slim-bookworm}"
+        APT_MIRROR: "${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn/debian}"
+        APT_SECURITY_MIRROR: "${APT_SECURITY_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn/debian-security}"
+        PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
+        TORCH_INDEX_URL: "${TORCH_INDEX_URL:-https://mirrors.cernet.edu.cn/pytorch-wheels/cpu}"
+    env_file: "${BACKEND_ENV_FILE:-.env}"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://flower_user@db:5432/flower_guardian
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?Set ADMIN_INITIAL_PASSWORD in .env}
+      IMAGE_STORAGE_PATH: /app/uploads
+    volumes:
+      - uploads:/app/uploads
+      - static_plants:/app/static/plants
+      - static_pots:/app/static/pots
+      - model_uploads:/app/models/uploads
+      - ./backend/firmware_images:/app/firmware_images:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - flower_network
+      # CPU 上加载 YOLO 权重 + 建表播种较慢，给足冷启动时间。
+      start_period: 180s
+    logging: *default-logging
+    restart: unless-stopped
 
-  # FastAPI 后端
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: flower_guardian_backend
-    mem_limit: 2g
+  db:
+    image: "${POSTGRES_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/postgres:16-alpine}"
     environment:
-      DATABASE_URL: postgresql://flower_user:flower_password@postgres:5432/flower_guardian
-      SECRET_KEY: ${SECRET_KEY:-your-secret-key-change-in-production}
-      ALGORITHM: HS256
-      ACCESS_TOKEN_EXPIRE_MINUTES: 10080  # 7天
-      FRONTEND_URL: http://frontend:3000
-      ENVIRONMENT: production
-      IMAGE_STORAGE_PATH: /var/www/uploads  # 持久化存储路径
-    ports:
-      - "8000:8000"
+      POSTGRES_USER: flower_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: flower_guardian
     volumes:
-      - ./backend:/app
-      - model_weights:/app/models
-      - user_photos:/var/www/uploads  # 持久化用户上传图片
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - flower_network
-    command: >
-      sh -c "
-        mkdir -p /var/www/uploads static &&
-        python -m app.db.seed &&
-        uvicorn app.main:app --host 0.0.0.0 --port 8000
-      "
-
-  # React Native Web 前端 (Nginx生产部署)
-  #  frontend:
-  # build:
-  #   context: .
-  #   dockerfile: frontend/Dockerfile
-  # container_name: flower_guardian_frontend
-  # ports:
-  #- "80:80"
-        # depends_on:
-        # - backend
-        # networks:
-        #- flower_network
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "flower_user", "-d", "flower_guardian"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    restart: unless-stopped
 
 volumes:
-  postgres_data:
-  model_weights:
-  user_photos:  # 用户上传图片持久化
-
-networks:
-  flower_network:
-    driver: bridge
+  pgdata:
+  uploads:
+  static_plants:
+  static_pots:
+  model_uploads:

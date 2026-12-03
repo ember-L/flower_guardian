@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, TextInput, ActivityIndicator, Alert, FlatList, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
+import { TabHero } from '../components/TabHero';
 import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, alpha, palette } from '../constants/theme';
 import { difficultyColors } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
@@ -22,11 +23,11 @@ const getFullImageUrl = (url: string | undefined): string | undefined => {
 };
 
 const difficultyLevels = [
-  { id: '1', name: '入门', color: colors.success, value: 1 },
+  { id: '1', name: '入门', color: difficultyColors.beginner, value: 1 },
   { id: '2', name: '初级', color: difficultyColors.elementary, value: 2 },
-  { id: '3', name: '中级', color: colors.warning, value: 3 },
+  { id: '3', name: '中级', color: difficultyColors.intermediate, value: 3 },
   { id: '4', name: '高级', color: difficultyColors.advanced, value: 4 },
-  { id: '5', name: '专家', color: colors.error, value: 5 },
+  { id: '5', name: '专家', color: difficultyColors.expert, value: 5 },
 ];
 
 const pitfallsData = [
@@ -131,32 +132,23 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
   };
 
   const getDifficultyColor = (level?: number) => {
-    if (!level) return colors.success;
+    if (!level) return difficultyColors.beginner;
     const diff = difficultyLevels.find(d => d.value === level);
-    return diff?.color || colors.success;
+    return diff?.color || difficultyColors.beginner;
   };
 
   const renderCategoryIcon = (iconKey?: string, isSelected?: boolean) => {
     const IconComponent = CATEGORY_ICONS[iconKey || ''] || CATEGORY_ICONS.default;
-    return <IconComponent size={24} color={isSelected ? colors.white : colors.secondary} />;
+    return <IconComponent size={24} color={isSelected ? colors.white : palette.roseDeep} />;
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* 头部 - 渐变背景 */}
-      <View style={styles.headerGradient}>
-        <View style={styles.header}>
-          <View style={styles.headerContent}>
-            <View style={styles.headerIcon}>
-              <Icons.BookOpen size={24} color={colors.white} />
-            </View>
-            <View style={styles.headerTextContainer}>
-              <Text style={styles.headerTitle}>养护百科</Text>
-              <Text style={styles.headerSubtitle}>探索植物的奇妙世界</Text>
-            </View>
-          </View>
-        </View>
-      </View>
+      <TabHero
+        title="养护百科"
+        subtitle="查找植物与养护方法"
+        icon={Icons.BookOpen}
+      />
 
       <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollView}>
         <View style={styles.content}>
@@ -175,7 +167,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
               returnKeyType="search"
             />
             {searchText.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchText('')} style={styles.clearButton}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="清除搜索" onPress={() => setSearchText('')} style={styles.clearButton}>
                 <Icons.X size={18} color={colors['text-tertiary']} />
               </TouchableOpacity>
             )}
@@ -244,7 +236,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                   styles.categoryIconWrapper,
                   selectedCategory === null && styles.categoryIconWrapperActive
                 ]}>
-                  <Icons.Grid size={24} color={selectedCategory === null ? colors.white : colors.secondary} />
+                  <Icons.Grid size={24} color={selectedCategory === null ? colors.white : palette.roseDeep} />
                 </View>
                 <Text style={[
                   styles.categoryName,
@@ -301,7 +293,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                       {plant?.image_url && typeof plant.image_url === 'string' && plant.image_url.trim().length > 0 ? (
                         <Image source={{ uri: getFullImageUrl(plant.image_url) }} style={styles.categoryPlantImage} />
                       ) : (
-                        <Icons.Leaf size={28} color={colors.secondary} />
+                        <Icons.Leaf size={28} color={palette.rose} />
                       )}
                     </View>
                     <Text style={styles.categoryPlantName} numberOfLines={1}>{plant.name}</Text>
@@ -346,7 +338,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                         />
                       ) : (
                         <View style={styles.plantImagePlaceholder}>
-                          <Icons.Leaf size={32} color={colors.secondary} />
+                          <Icons.Leaf size={32} color={palette.rose} />
                         </View>
                       )}
                     </View>
@@ -393,8 +385,8 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                   <Text style={styles.legendDesc}>喜湿润环境</Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendIcon, { backgroundColor: colors.secondary + '20' }]}>
-                    <Icons.Thermometer size={22} color={colors.secondary} />
+                  <View style={[styles.legendIcon, { backgroundColor: palette.roseTint }]}>
+                    <Icons.Thermometer size={22} color={palette.roseDeep} />
                   </View>
                   <Text style={styles.legendLabel}>耐寒</Text>
                   <Text style={styles.legendDesc}>耐低温</Text>
@@ -445,45 +437,6 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   scrollView: { flex: 1 },
-  // Header - 渐变设计
-  headerGradient: {
-    backgroundColor: colors.primary,
-    borderBottomLeftRadius: borderRadius.xxl,
-    borderBottomRightRadius: borderRadius.xxl,
-    overflow: 'hidden',
-  },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xl,
-  },
-  headerContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: borderRadius.lg,
-    backgroundColor: alpha(palette.white, 0.2),
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  headerTextContainer: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: fontSize.xxl,
-    fontWeight: fontWeight.bold,
-    color: colors.white,
-  },
-  headerSubtitle: {
-    fontSize: fontSize.sm,
-    color: alpha(palette.white, 0.8),
-    marginTop: spacing.xs,
-  },
-  // hero 与搜索框之间留出 20dp，搜索框不再压在 hero 的圆角上
   content: { paddingTop: spacing.lg, paddingBottom: spacing.xxl * 2 },
   // 搜索栏 - 浮动卡片
   searchContainer: {
@@ -597,7 +550,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: borderRadius.full,
-    backgroundColor: colors.secondary + '15',
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm,
@@ -612,7 +565,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   categoryNameActive: {
-    color: colors.primary,
+    color: colors.primaryInk,
     fontWeight: fontWeight.semibold,
   },
   categoryCount: {
@@ -662,7 +615,7 @@ const styles = StyleSheet.create({
   plantImagePlaceholder: {
     width: '100%',
     height: '100%',
-    backgroundColor: colors.secondary + '15',
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -692,7 +645,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
   },
   difficultyText: {
-    fontSize: 9,
+    fontSize: fontSize.xs,
     fontWeight: fontWeight.semibold,
   },
   // Loading & Empty
@@ -748,7 +701,7 @@ const styles = StyleSheet.create({
     aspectRatio: 1,
     borderRadius: borderRadius.md,
     overflow: 'hidden',
-    backgroundColor: colors.secondary + '15',
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
   },

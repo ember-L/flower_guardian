@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, Platform, TouchableOpacity, Text, BackHandler } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, typography } from '../constants/theme';
 import { IdentifyScreen } from '../screens/IdentifyScreen';
 import { GardenScreen } from '../screens/GardenScreen';
 import { EncyclopediaScreen } from '../screens/EncyclopediaScreen';
@@ -295,7 +295,7 @@ export function AppNavigator() {
       );
     }
     if (currentSubPage === 'WriteDiary') {
-      return <WriteDiaryScreen onGoBack={handleGoBack} onNavigate={handleNavigate} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
+      return <WriteDiaryScreen onGoBack={handleGoBack} onNavigate={handleNavigate} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
     }
     if (currentSubPage === 'DiaryDetail') {
       return <DiaryDetailScreen onGoBack={handleGoBack} onNavigate={handleNavigate} diaryId={navParams?.diaryId} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
@@ -395,7 +395,7 @@ export function AppNavigator() {
         case 'ForgotPassword':
           return <ForgotPasswordScreen onGoBack={() => setCurrentSubPage('Login')} onResetSuccess={() => setCurrentSubPage('Login')} />;
         case 'WriteDiary':
-          return <WriteDiaryScreen onGoBack={handleGoBack} onNavigate={handleNavigate} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
+          return <WriteDiaryScreen onGoBack={handleGoBack} onNavigate={handleNavigate} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
         case 'DiaryDetail':
           return <DiaryDetailScreen onGoBack={handleGoBack} onNavigate={handleNavigate} diaryId={params?.diaryId} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
         case 'GrowthCurve':
@@ -470,7 +470,11 @@ export function AppNavigator() {
                 activeOpacity={0.7}
               >
                 {getTabIcon(tab, isActive, isMain)}
-                <Text style={[styles.tabLabel, { color: isActive ? colors.primary : colors['text-tertiary'] }]}>
+                <Text
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.3}
+                  style={[styles.tabLabel, { color: isActive ? colors.primaryInk : colors['text-tertiary'] }]}
+                >
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -527,5 +531,5 @@ const styles = StyleSheet.create({
   },
   tabIcon: { padding: 6, borderRadius: 12 },
   tabIconActive: { backgroundColor: colors.primary + '15' },
-  tabLabel: { fontSize: 11, marginTop: 2 },
+  tabLabel: { ...typography.navigation, marginTop: 2 },
 });

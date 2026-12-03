@@ -12,7 +12,8 @@ export { palette, alpha };
 
 // 主题颜色配置 - 护花使者 花瓣网粉色主题
 export const colors = {
-  primary: palette.brandPrimary, // 主色调 - 花瓣粉
+  primary: palette.brandPrimary, // 主色调 - 花瓣粉（只做填充、大字号与描边）
+  primaryInk: palette.brandPinkInk, // 粉色文字：小字号的粉必须用这一档，才过 4.5:1
   primaryLight: palette.brandPinkLight, // 主色调浅色
   primaryDark: palette.brandPinkDark, // 主色调深色
   secondary: palette.success, // 清新绿
@@ -81,28 +82,123 @@ export const borderRadius = {
   xl: 20,
   xxl: 24,
   xxxl: 32,
+  // 控制件（按钮/输入框）圆角：DESIGN.md 的 rounded.control，全仓 27 处裸写 14 的归位
+  control: 14,
   full: 9999,
 };
 
-// 字体大小
+// 字号阶梯（数值刻度）
+// 与 DESIGN.md 的角色阶梯一一对应：11 / 12 / 14 / 16 / 20 / 24 / 28。
+// 18 是 subhead 专用的中间档，只出现在语义层 type.subhead，不进数值阶梯。
 export const fontSize = {
   xs: 11,
-  sm: 13,
-  md: 15,
-  lg: 17,
+  sm: 12,
+  md: 14,
+  lg: 16,
   xl: 20,
   xxl: 24,
-  xxxl: 32,
-  display: 40,
-};
+  xxxl: 28,
+} as const;
 
 // 字重配置
+// 只用四档：正文 400，标签/交互 500，标题 600/700。
+// 800 仅限启动页与营销位（palette 不变），200 仅限装饰大字，禁止 300/900。
 export const fontWeight = {
   regular: '400' as const,
   medium: '500' as const,
   semibold: '600' as const,
   bold: '700' as const,
+  heavy: '800' as const,
+  thin: '200' as const,
 };
+
+/**
+ * 排版角色层：界面需要的 8 个角色，每个角色自带字号 / 行高 / 字重。
+ *
+ * 角色名描述用途而非数值（DESIGN.md「### Hierarchy」）：
+ * - display   一屏只有一个（花盆卡植物名、启动页与登录页标题、识别页 hero）
+ * - headline  页面级标题（子页面顶栏、统计大数、价格与结果主标题）
+ * - title     分区标题、弹窗标题、卡片名
+ * - subhead   紧凑二级标题（列表分区、说明块标题）
+ * - bodyLarge 输入框与需要更大字号的正文
+ * - body      主力正文（中文 14/22）
+ * - label     按钮、Tab、字段标签、芯片
+ * - caption   时间戳、读数标题、辅助说明
+ *
+ * 用法：整块继承用 `...typography.body`，只要字号用 `fontSize: typography.body.fontSize`。
+ */
+export const typography = {
+  display: {
+    fontSize: fontSize.xxxl,
+    lineHeight: 34,
+    fontWeight: fontWeight.bold,
+    letterSpacing: 0.2,
+  },
+  headline: {
+    fontSize: fontSize.xxl,
+    lineHeight: 30,
+    fontWeight: fontWeight.bold,
+  },
+  title: {
+    fontSize: fontSize.xl,
+    lineHeight: 28,
+    fontWeight: fontWeight.semibold,
+  },
+  subhead: {
+    fontSize: 18, // 唯一不进数值阶梯的中间档，仅语义层使用
+    lineHeight: 24,
+    fontWeight: fontWeight.semibold,
+  },
+  bodyLarge: {
+    fontSize: fontSize.lg,
+    lineHeight: 24,
+    fontWeight: fontWeight.regular,
+  },
+  body: {
+    fontSize: fontSize.md,
+    lineHeight: 22,
+    fontWeight: fontWeight.regular,
+  },
+  label: {
+    fontSize: fontSize.sm,
+    lineHeight: 16,
+    fontWeight: fontWeight.medium,
+    letterSpacing: 0.3,
+  },
+  caption: {
+    fontSize: fontSize.xs,
+    lineHeight: 15,
+    fontWeight: fontWeight.regular,
+  },
+  navigation: {
+    fontSize: fontSize.xs,
+    lineHeight: 14,
+    fontWeight: fontWeight.medium,
+  },
+} as const;
+
+/**
+ * 动态字体缩放上限：定高容器（芯片 24、页脚 28、Tab 64、徽标）里的文字
+ * 不能被系统字号无限撑开，否则会溢出容器。正文与标题不设上限，保留完整 Dynamic Type。
+ */
+export const textScale = {
+  /** 定高芯片、徽标、页脚小字 */
+  chrome: 1.2,
+  /** 标签、Tab、辅助说明 */
+  label: 1.3,
+} as const;
+
+/** 角色 → 字号数值（只换字号、保留原有字重与行高时使用）。 */
+export const typeScale = {
+  caption: typography.caption.fontSize,
+  label: typography.label.fontSize,
+  body: typography.body.fontSize,
+  bodyLarge: typography.bodyLarge.fontSize,
+  subhead: typography.subhead.fontSize,
+  title: typography.title.fontSize,
+  headline: typography.headline.fontSize,
+  display: typography.display.fontSize,
+} as const;
 
 // 阴影配置
 export const shadows = {

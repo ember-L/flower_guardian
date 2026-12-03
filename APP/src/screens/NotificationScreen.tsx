@@ -9,7 +9,7 @@ import {
   SafeAreaView,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { colors, spacing, fontSize, fontWeight, borderRadius } from '../constants/theme';
+import { colors, spacing, fontSize, fontWeight, typography, borderRadius } from '../constants/theme';
 import { Icon } from '../components/Icon';
 import { notificationService, NotificationItem } from '../services/notificationService';
 
@@ -99,7 +99,7 @@ export function NotificationScreen({ onGoBack, onNavigate }: NotificationScreenP
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onGoBack} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backButton}>
           <Icon name="arrow-left" size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>通知中心</Text>
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   },
   clearButtonText: {
     fontSize: fontSize.md,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   listContent: {
     padding: spacing.md,
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   notificationBody: {
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 20,
+    lineHeight: typography.label.lineHeight,
     marginBottom: 4,
   },
   notificationTime: {

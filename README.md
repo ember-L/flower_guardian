@@ -101,7 +101,7 @@ Flower_Guardian/
 ├── docs/                   # 文档
 │   └── plans/            # 技术规划文档
 ├── docker-compose.yml     # Docker 部署配置
-└── design.md             # 设计文档
+└── DESIGN.md             # 设计文档
 ```
 
 ## 快速开始
@@ -116,24 +116,44 @@ Flower_Guardian/
 
 ### 使用 Docker Compose 启动
 
+根目录的 `docker-compose.yml` 启动 `web`（Nginx）、`backend`（FastAPI）和 `db`（PostgreSQL 16）。Web 镜像在构建时编译官网和运营后台，并在同一入口转发 API、WebSocket 和后端静态资源。后端默认使用 CPU 版 PyTorch。
+
 ```bash
-# 克隆项目后，启动所有服务
-docker-compose up -d
-
-# 查看服务状态
-docker-compose ps
-
-# 查看日志
-docker-compose logs -f
-
-#启动 postgresql
-docker-compose up -d postgres
+cp -n .env.compose.example .env
+# 运行三次 openssl rand -hex 32，将三个独立的值填入 .env 的对应项
+chmod 600 .env
+docker compose config --quiet
+docker compose up -d --build --wait
+docker compose ps
 ```
 
-服务启动后：
-- 后端 API: http://localhost:8000
-- 官网 / 运营后台（本地单独启动）: http://localhost:4177
-- PostgreSQL: localhost:5432
+| 地址 | 内容 |
+| --- | --- |
+| <http://localhost:8000/> | 官网 |
+| <http://localhost:8000/admin/> | 运营后台，新数据库使用 `admin` 和 `ADMIN_INITIAL_PASSWORD` 登录 |
+| <http://localhost:8000/docs> | FastAPI 接口文档 |
+| <http://localhost:8000/health> | 健康检查和模型加载状态 |
+
+- 默认入口绑定 `127.0.0.1`，API 和数据库只在 Compose 网络内监听。用 `.env` 中的 `WEB_PORT` 更改入口端口，避免使用 Vite 开发端口 `4177`。公网部署请通过 HTTPS 反向代理访问此入口。
+- 数据库、上传照片、植物图片、花盆封面和上传模型使用命名卷。`docker compose down` 保留数据，`docker compose down -v` 会删除这些卷。固件从宿主机 `backend/firmware_images/` 只读挂载。
+- 首次启动会初始化一套 PostgreSQL 数据。已有部署请先备份数据库和上传文件，再将数据迁移到新卷。`ADMIN_INITIAL_PASSWORD` 只在创建 `admin` 时生效。已有数据库中的管理员密码保持原值，数据库密码也需在 PostgreSQL 中更新后才能更换 `.env` 中的值。
+- 第三方服务所需的环境变量可以加到 `.env`。如果后端启动失败，运行 `docker compose logs -f backend db`。代码更新后用 `docker compose up -d --build --wait` 重建服务。
+
+#### 构建源加速（可选）
+
+镜像构建默认走国内源：Debian APT 用清华镜像，PyPI 用清华镜像，PyTorch CPU 轮子用 CERNET 镜像，npm 用 npmmirror。需要切换时在 `.env` 中覆盖下列变量，`docker compose` 会自动读取：
+
+| 变量 | 默认值 |
+| --- | --- |
+| `APT_MIRROR` / `APT_SECURITY_MIRROR` | 清华 `debian` / `debian-security` |
+| `PIP_INDEX_URL` | 清华 PyPI |
+| `TORCH_INDEX_URL` | CERNET PyTorch CPU 轮子 |
+| `NPM_REGISTRY` | npmmirror |
+| `PYTHON_IMAGE` / `NODE_IMAGE` / `NGINX_IMAGE` / `POSTGRES_IMAGE` | 官方 Docker Hub 标签 |
+
+基础镜像仍从 Docker Hub 拉取。要加速这一层，可给 Docker 引擎配置 `registry-mirrors`（示例见 `deploy/docker-daemon.json.example`；Docker Desktop 在 Settings → Docker Engine 中修改），或把四个镜像变量改成镜像站地址（例如 `docker.m.daocloud.io/library/python:3.11-slim-bookworm`）。修改引擎配置后需重启 Docker。
+
+PyTorch 轮子镜像缺失对应版本时会自动回退到 `download.pytorch.org`，构建不会因单一镜像不可用而中断。
 
 ### 本地开发
 

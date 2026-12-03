@@ -144,7 +144,7 @@ export function ConsultationListScreen({ onGoBack, onNavigate, isLoggedIn, onReq
           <Icons.ChevronLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>问诊室</Text>
-        <TouchableOpacity onPress={handleNewChat} style={styles.newBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建对话" onPress={handleNewChat} style={styles.newBtn}>
           <Icons.Edit3 size={24} color={colors.primary} />
         </TouchableOpacity>
       </View>

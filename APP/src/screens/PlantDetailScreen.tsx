@@ -19,7 +19,7 @@ import { gardenPalette } from '../theme/domain';
 import { getDevice, unbindDevice } from '../services/deviceService';
 import { potViewFromDevice, type PotView } from '../utils/potView';
 import { getApiErrorMessage, safeFormatDate } from '../utils/resilience';
-import { colors, spacing, alpha, palette } from '../constants/theme';
+import { colors, spacing, alpha, palette, borderRadius, typography, fontWeight, textScale } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import {
   UserPlant,
@@ -238,12 +238,12 @@ export function PlantDetailScreen({
   const header = (
     <View style={styles.header}>
       <TouchableOpacity onPress={onGoBack} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="返回花园">
-        <Icons.ChevronLeft size={23} color={gardenPalette.green} />
+        <Icons.ChevronLeft size={23} color={gardenPalette.ink} />
       </TouchableOpacity>
       <Text style={styles.headerTitle} accessibilityRole="header">花盆详情</Text>
       {plant ? (
         <TouchableOpacity onPress={() => setShowMenu(show => !show)} style={styles.headerButton} accessibilityState={{ expanded: showMenu }} accessibilityRole="button" accessibilityLabel="更多操作">
-          <Icon name="more" size={22} color={gardenPalette.green} />
+          <Icon name="more" size={22} color={gardenPalette.ink} />
         </TouchableOpacity>
       ) : <View style={styles.headerButton} />}
     </View>
@@ -261,7 +261,7 @@ export function PlantDetailScreen({
                 <Text style={styles.addRecordText}>重新加载</Text>
               </TouchableOpacity> : null}
             </>
-          ) : <ActivityIndicator accessibilityLabel="正在加载花盆详情" color={gardenPalette.green} />}
+          ) : <ActivityIndicator accessibilityLabel="正在加载花盆详情" color={gardenPalette.accentInk} />}
         </View>
       </SafeAreaView>
     );
@@ -275,7 +275,7 @@ export function PlantDetailScreen({
         <View style={styles.menu}>
           {deviceCode ? (
             <TouchableOpacity style={styles.menuItem} onPress={() => { setShowMenu(false); setShowQr(true); }} accessibilityRole="button">
-              <Icons.Grid size={18} color={gardenPalette.green} />
+              <Icons.Grid size={18} color={gardenPalette.ink} />
               <Text style={styles.menuText}>查看花盆二维码</Text>
             </TouchableOpacity>
           ) : null}
@@ -302,7 +302,7 @@ export function PlantDetailScreen({
                     accessibilityState={{ selected, disabled: savingLocation }}
                     style={[styles.locationChip, selected && styles.locationChipActive]}
                   >
-                    <Text style={[styles.locationChipText, selected && styles.locationChipTextActive]}>{label}</Text>
+                    <Text style={[styles.locationChipText, selected && styles.locationChipTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{label}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -315,7 +315,7 @@ export function PlantDetailScreen({
         </View>
 
         <View style={styles.archiveHeading}>
-          <View style={styles.archiveIcon}><Icons.ClipboardList size={20} color={gardenPalette.green} /></View>
+          <View style={styles.archiveIcon}><Icons.ClipboardList size={20} color={gardenPalette.accentInk} /></View>
           <View style={styles.archiveCopy}>
             <Text style={styles.sectionTitle} accessibilityRole="header">养护档案</Text>
             <Text style={styles.sectionSubtitle}>记录日常养护与植物变化</Text>
@@ -326,7 +326,7 @@ export function PlantDetailScreen({
             const selected = activeTab === value;
             return (
               <TouchableOpacity key={value} onPress={() => setActiveTab(value)} style={[styles.tab, selected && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected }}>
-                <Text style={[styles.tabText, selected && styles.tabTextActive]}>{label}</Text>
+                <Text style={[styles.tabText, selected && styles.tabTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -343,7 +343,7 @@ export function PlantDetailScreen({
               style={styles.addRecordButton}
               accessibilityRole="button"
             >
-              <Icons.Plus size={18} color={gardenPalette.green} />
+              <Icons.Plus size={18} color={gardenPalette.accentInk} />
               <Text style={styles.addRecordText}>添加养护记录</Text>
             </TouchableOpacity>
 
@@ -376,7 +376,7 @@ export function PlantDetailScreen({
               style={styles.addRecordButton}
               accessibilityRole="button"
             >
-              <Icons.Plus size={18} color={gardenPalette.green} />
+              <Icons.Plus size={18} color={gardenPalette.accentInk} />
               <Text style={styles.addRecordText}>添加生长记录</Text>
             </TouchableOpacity>
 
@@ -421,7 +421,7 @@ export function PlantDetailScreen({
               style={styles.addRecordButton}
               accessibilityRole="button"
             >
-              <Icons.Plus size={18} color={gardenPalette.green} />
+              <Icons.Plus size={18} color={gardenPalette.accentInk} />
               <Text style={styles.addRecordText}>添加健康记录</Text>
             </TouchableOpacity>
 
@@ -434,7 +434,7 @@ export function PlantDetailScreen({
                   <View key={record.id} style={styles.recordCard}>
                     <View style={styles.recordHeader}>
                       <View style={[styles.statusBadge, { backgroundColor: statusConfig.color }]}>
-                        <Text style={styles.statusBadgeText}>{statusConfig.label}</Text>
+                        <Text style={styles.statusBadgeText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{statusConfig.label}</Text>
                       </View>
                       <Text style={styles.recordDate}>
                         {safeFormatDate(record.created_at)}
@@ -485,7 +485,7 @@ export function PlantDetailScreen({
                 添加{addType === 'care' ? '养护' : addType === 'growth' ? '生长' : '健康'}记录
               </Text>
               <TouchableOpacity onPress={() => setShowAddModal(false)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="关闭记录表单">
-                <Icons.X size={22} color={gardenPalette.green} />
+                <Icons.X size={22} color={gardenPalette.ink} />
               </TouchableOpacity>
             </View>
 
@@ -608,60 +608,60 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: gardenPalette.background },
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: gardenPalette.ink },
-  headerButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: gardenPalette.sage },
+  headerTitle: { ...typography.title, flex: 1, textAlign: 'center', color: gardenPalette.ink },
+  headerButton: { width: 44, height: 44, borderRadius: borderRadius.control, alignItems: 'center', justifyContent: 'center', backgroundColor: gardenPalette.wash },
   content: { flex: 1 },
   contentSpacing: { paddingHorizontal: 16, paddingTop: 5, paddingBottom: 24, gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
   panel: { backgroundColor: gardenPalette.surface, borderRadius: 22, borderWidth: 1, borderColor: gardenPalette.line, overflow: 'hidden' },
   locationSection: { paddingHorizontal: 12, paddingVertical: 8, gap: 4 },
-  locationTitle: { fontSize: 13, fontWeight: '700', color: gardenPalette.ink },
+  locationTitle: { fontSize: typography.label.fontSize, fontWeight: fontWeight.bold, color: gardenPalette.ink },
   locationChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   locationChip: { paddingHorizontal: 9, minHeight: 44, justifyContent: 'center', borderRadius: 11, backgroundColor: gardenPalette.background },
-  locationChipActive: { backgroundColor: gardenPalette.green },
-  locationChipText: { fontSize: 12, color: gardenPalette.green, fontWeight: '600' },
+  locationChipActive: { backgroundColor: gardenPalette.accent },
+  locationChipText: { fontSize: typography.label.fontSize, color: gardenPalette.accentInk, fontWeight: fontWeight.semibold },
   locationChipTextActive: { color: colors.white },
   archiveHeading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
   archiveCopy: { flex: 1, gap: 2 },
-  archiveIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: gardenPalette.sage },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: gardenPalette.ink },
-  sectionSubtitle: { fontSize: 12, color: gardenPalette.muted },
-  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: gardenPalette.sage },
+  archiveIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: gardenPalette.wash },
+  sectionTitle: { ...typography.title, fontWeight: fontWeight.bold, color: gardenPalette.ink },
+  sectionSubtitle: { fontSize: typography.label.fontSize, color: gardenPalette.muted },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: borderRadius.control, backgroundColor: gardenPalette.wash },
   tab: { flex: 1, minHeight: 44, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center', borderRadius: 10 },
   tabActive: { backgroundColor: gardenPalette.surface },
-  tabText: { fontSize: 13, textAlign: 'center', color: gardenPalette.muted },
-  tabTextActive: { color: gardenPalette.green, fontWeight: '700' },
+  tabText: { fontSize: typography.label.fontSize, textAlign: 'center', color: gardenPalette.muted },
+  tabTextActive: { color: gardenPalette.accentInk, fontWeight: fontWeight.bold },
   tabContent: { gap: 8 },
-  addRecordButton: { minHeight: 44, padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, backgroundColor: gardenPalette.sage },
-  addRecordText: { color: gardenPalette.green, fontWeight: '700' },
+  addRecordButton: { minHeight: 44, padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, backgroundColor: gardenPalette.wash },
+  addRecordText: { color: gardenPalette.accentInk, fontWeight: fontWeight.bold },
   emptyText: { textAlign: 'center', color: gardenPalette.muted, paddingVertical: spacing.lg },
-  recordCard: { borderWidth: 1, borderColor: gardenPalette.line, backgroundColor: gardenPalette.surface, borderRadius: 14, padding: 12 },
+  recordCard: { borderWidth: 1, borderColor: gardenPalette.line, backgroundColor: gardenPalette.surface, borderRadius: borderRadius.control, padding: 12 },
   recordHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
-  recordType: { fontSize: 15, fontWeight: '700', color: gardenPalette.ink },
-  recordDate: { fontSize: 12, color: gardenPalette.muted },
-  recordNotes: { fontSize: 14, color: gardenPalette.muted, marginTop: spacing.xs },
+  recordType: { fontSize: typography.body.fontSize, fontWeight: fontWeight.bold, color: gardenPalette.ink },
+  recordDate: { fontSize: typography.label.fontSize, color: gardenPalette.muted },
+  recordNotes: { fontSize: typography.body.fontSize, color: gardenPalette.muted, marginTop: spacing.xs },
   growthStats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  growthStat: { fontSize: 14, color: colors['text-secondary'] },
+  growthStat: { fontSize: typography.body.fontSize, color: colors['text-secondary'] },
   statusBadge: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: 8 },
-  statusBadgeText: { fontSize: 12, color: colors.white },
+  statusBadgeText: { fontSize: typography.label.fontSize, color: colors.white },
   modalOverlay: { flex: 1, backgroundColor: alpha(palette.black, 0.5), justifyContent: 'flex-end' },
   modalContent: { backgroundColor: gardenPalette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg },
-  menu: { alignSelf: 'flex-end', marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 6, backgroundColor: gardenPalette.surface, borderWidth: 1, borderColor: gardenPalette.line, borderRadius: 14 },
+  menu: { alignSelf: 'flex-end', marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 6, backgroundColor: gardenPalette.surface, borderWidth: 1, borderColor: gardenPalette.line, borderRadius: borderRadius.control },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 12 },
-  menuText: { color: gardenPalette.ink, fontSize: 15, fontWeight: '600', flexShrink: 1 },
+  menuText: { color: gardenPalette.ink, fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, flexShrink: 1 },
   destructiveText: { color: gardenPalette.alert },
-  deleteMessage: { color: gardenPalette.muted, fontSize: 14, lineHeight: 22, marginTop: 8 },
+  deleteMessage: { color: gardenPalette.muted, fontSize: typography.body.fontSize, lineHeight: typography.body.lineHeight, marginTop: 8 },
   deleteActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   deleteAction: { flex: 1 },
   deleteConfirm: { backgroundColor: gardenPalette.alert },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: gardenPalette.ink, flexShrink: 1 },
-  inputLabel: { fontSize: 14, color: colors['text-secondary'], marginBottom: spacing.xs, marginTop: spacing.sm },
+  modalTitle: { ...typography.subhead, fontWeight: fontWeight.bold, color: gardenPalette.ink, flexShrink: 1 },
+  inputLabel: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginBottom: spacing.xs, marginTop: spacing.sm },
   input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: spacing.md, paddingVertical: spacing.md, color: colors.text, marginBottom: spacing.sm },
   typeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   typeChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 20, backgroundColor: colors.background },
-  typeChipActive: { backgroundColor: gardenPalette.green },
-  typeChipText: { fontSize: 14, color: colors['text-secondary'] },
+  typeChipActive: { backgroundColor: gardenPalette.accent },
+  typeChipText: { fontSize: typography.body.fontSize, color: colors['text-secondary'] },
   typeChipTextActive: { color: colors.white },
-  submitButton: { backgroundColor: gardenPalette.green, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.lg },
-  submitButtonText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  submitButton: { backgroundColor: gardenPalette.accent, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.lg },
+  submitButtonText: { color: colors.white, fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
 });

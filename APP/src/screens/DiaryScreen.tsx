@@ -16,11 +16,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Icon } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows, duration, touchTarget, alpha, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, duration, touchTarget, alpha, palette, typography, fontWeight } from '../constants/theme';
+import { gardenPalette } from '../theme/domain';
 import { getDiaries, getMyPlants, deleteDiary, Plant } from '../services/diaryService';
 import { deleteMyPlant } from '../services/plantService';
+import type { NavigationProps } from '../navigation/AppNavigator';
 
-interface DiaryScreenProps {
+// 路由由 AppNavigator 注入；沿用仓内惯例，只声明实际需要的字段，其余按需可选
+interface DiaryScreenProps extends Partial<NavigationProps> {
   onGoBack: () => void;
   onNavigate: (page: string, params?: any) => void;
 }
@@ -87,13 +90,12 @@ const emptyStyles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '600' as const,
+    ...typography.subhead,
     color: colors.text,
     marginBottom: spacing.xs,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
     textAlign: 'center',
     marginBottom: spacing.xl,
@@ -109,8 +111,8 @@ const emptyStyles = StyleSheet.create({
     ...shadows.md,
   },
   buttonText: {
-    fontSize: 15,
-    fontWeight: '600' as const,
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.white,
   },
 });
@@ -295,7 +297,7 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
       <View style={styles.diaryHeader}>
         <View style={styles.diaryUser}>
           <View style={styles.diaryAvatar}>
-            <Icon name="flower2" size={16} color={colors.secondary} />
+            <Icon name="flower2" size={16} color={gardenPalette.plant} />
           </View>
           <View>
             <Text style={styles.diaryPlantName}>{item.plantName}</Text>
@@ -348,10 +350,10 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
           <Icon name="message-circle" size={14} color={colors['text-light']} />
           <Text style={styles.statText}>{item.comments}</Text>
         </View>
-        <TouchableOpacity style={styles.shareButton} onLongPress={() => handleDeleteDiary(item)}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="分享日记" style={styles.shareButton} onLongPress={() => handleDeleteDiary(item)}>
           <Icon name="share" size={14} color={colors['text-secondary']} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.deleteButton} onPress={() => handleDeleteDiary(item)}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="删除日记" style={styles.deleteButton} onPress={() => handleDeleteDiary(item)}>
           <Icon name="trash" size={14} color={colors.error} />
         </TouchableOpacity>
       </View>
@@ -365,13 +367,13 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
       android_ripple={{ color: colors.primaryLight + '20' }}
     >
       <View style={styles.plantIcon}>
-        <Icon name="flower2" size={24} color={colors.secondary} />
+        <Icon name="flower2" size={24} color={gardenPalette.plant} />
       </View>
       <View style={styles.plantInfo}>
         <Text style={styles.plantName}>{item.name}</Text>
         <Text style={styles.plantHint}>点击查看生长曲线</Text>
       </View>
-      <TouchableOpacity style={styles.plantDeleteButton} onPress={() => handleDeletePlant(item)}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="删除植物" style={styles.plantDeleteButton} onPress={() => handleDeletePlant(item)}>
         <Icon name="trash" size={18} color={colors.error} />
       </TouchableOpacity>
       <Icon name="chevron-right" size={20} color={colors['text-light']} />
@@ -383,7 +385,7 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
     const getCurrentPlantName = () => {
       if (selectedTab === 0 && selectedPlantFilter !== null) {
         const plant = plants.find(p => p.id === selectedPlantFilter);
-        return plant?.name || plant?.nickname || '该植物';
+        return plant?.name || '该植物';
       }
       return null;
     };
@@ -393,6 +395,7 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
     return (
       <View style={styles.header}>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="返回"
           style={styles.backButton}
           onPress={onGoBack}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
@@ -413,7 +416,7 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
         </View>
         <View style={styles.headerRight}>
           {selectedTab === 0 && (
-            <TouchableOpacity style={styles.writeButton} onPress={handleWriteDiary}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="写日记" style={styles.writeButton} onPress={handleWriteDiary}>
               <Icon name="plus" size={18} color={colors.white} />
             </TouchableOpacity>
           )}
@@ -461,6 +464,7 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
 
   const renderFloatingButton = () => (
     <TouchableOpacity
+      accessibilityRole="button" accessibilityLabel="写日记"
       style={styles.fab}
       onPress={handleWriteDiary}
       activeOpacity={duration.normal / 1000}
@@ -506,7 +510,7 @@ export function DiaryScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLogin }
                 onPress={() => handlePlantFilterChange(plant.id)}
               >
                 <Text style={[styles.plantFilterText, selectedPlantFilter === plant.id && styles.plantFilterTextActive]}>
-                  {plant.name || plant.nickname || '植物'}
+                  {plant.name || '植物'}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -599,12 +603,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700' as const,
+    ...typography.subhead,
+    fontWeight: fontWeight.bold,
     color: colors.text,
   },
   headerSubtitle: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-secondary'],
     marginTop: 2,
   },
@@ -615,7 +619,7 @@ const styles = StyleSheet.create({
   writeButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
@@ -650,13 +654,13 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   tabText: {
-    fontSize: 14,
-    fontWeight: '500' as const,
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.medium,
     color: colors['text-secondary'],
   },
   tabTextActive: {
-    color: colors.primary,
-    fontWeight: '600' as const,
+    color: colors.primaryInk,
+    fontWeight: fontWeight.semibold,
   },
   tabIndicator: {
     position: 'absolute',
@@ -694,12 +698,12 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   plantFilterText: {
-    fontSize: 13,
+    fontSize: typography.label.fontSize,
     color: colors['text-secondary'],
   },
   plantFilterTextActive: {
     color: colors.white,
-    fontWeight: '600' as const,
+    fontWeight: fontWeight.semibold,
   },
 
   // List
@@ -718,7 +722,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   loadingText: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
   },
 
@@ -749,18 +753,18 @@ const styles = StyleSheet.create({
   diaryAvatar: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.secondaryLight + '30',
+    borderRadius: borderRadius.full,
+    backgroundColor: gardenPalette.wash,
     justifyContent: 'center',
     alignItems: 'center',
   },
   diaryPlantName: {
-    fontSize: 15,
-    fontWeight: '600' as const,
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
   },
   diaryDate: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
     marginTop: 2,
   },
@@ -774,14 +778,14 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
   },
   growthBadgeText: {
-    fontSize: 11,
-    fontWeight: '600' as const,
+    fontSize: typography.caption.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.success,
   },
   diaryContent: {
-    fontSize: 15,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
     marginBottom: spacing.sm,
   },
   imageGallery: {
@@ -810,8 +814,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   moreImagesText: {
-    fontSize: 16,
-    fontWeight: '600' as const,
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.white,
   },
   diaryFooter: {
@@ -828,7 +832,7 @@ const styles = StyleSheet.create({
     marginRight: spacing.lg,
   },
   statText: {
-    fontSize: 13,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
   shareButton: {
@@ -859,7 +863,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: colors.secondaryLight + '30',
+    backgroundColor: gardenPalette.wash,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: spacing.md,
@@ -868,13 +872,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   plantName: {
-    fontSize: 16,
-    fontWeight: '600' as const,
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
     marginBottom: 2,
   },
   plantHint: {
-    fontSize: 13,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
   plantDeleteButton: {

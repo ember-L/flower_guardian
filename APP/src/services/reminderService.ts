@@ -20,7 +20,6 @@ api.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     if (error.response?.status === 401) {
-      console.log('[ReminderService] Unauthorized, redirecting to login');
       // 可以在这里触发全局登出或事件
     }
     return Promise.reject(error);

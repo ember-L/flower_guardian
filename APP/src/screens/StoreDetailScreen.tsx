@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getProductDetail, Product, createOrder } from '../services/storeService';
 import { getAddresses, Address } from '../services/addressService';
-import { colors, spacing, shadows } from '../constants/theme';
+import { colors, spacing, shadows, fontSize, typography, fontWeight } from '../constants/theme';
 import { API_BASE_URL } from '../services/config';
 import { toAbsoluteUrl } from '../utils/media';
 import { NavigationProps } from '../navigation/AppNavigator';
@@ -428,8 +428,8 @@ const styles = StyleSheet.create({
   },
   topBarTitle: {
     flex: 1,
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
     textAlign: 'center',
   },
@@ -457,40 +457,40 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   name: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    ...typography.title,
+    fontWeight: fontWeight.bold,
     color: colors.text,
   },
   price: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: colors.primary,
+    ...typography.headline,
+    color: colors.primaryInk,
     marginVertical: spacing.sm,
+    fontVariant: ['tabular-nums'],
   },
   stock: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-tertiary'],
   },
   description: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
     marginTop: spacing.md,
-    lineHeight: 20,
+    lineHeight: typography.body.lineHeight,
   },
   form: {
     padding: spacing.md,
     backgroundColor: colors.white,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
     marginBottom: spacing.md,
   },
   inputRow: {
     marginBottom: spacing.md,
   },
   label: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-secondary'],
     marginBottom: spacing.xs,
   },
@@ -538,17 +538,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   addressText: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors.text,
-    fontWeight: '500',
+    fontWeight: fontWeight.medium,
   },
   addressDetail: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-secondary'],
     marginTop: 2,
   },
   placeholderText: {
-    fontSize: 14,
+    fontSize: typography.body.fontSize,
     color: colors['text-tertiary'],
   },
   addAddressBtn: {
@@ -562,8 +562,8 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
   },
   addAddressText: {
-    fontSize: 14,
-    color: colors.primary,
+    fontSize: typography.body.fontSize,
+    color: colors.primaryInk,
     marginLeft: spacing.xs,
   },
   addressList: {
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
   },
   defaultTagText: {
     color: colors.white,
-    fontSize: 10,
+    fontSize: fontSize.xs,
   },
   addNewAddress: {
     flexDirection: 'row',
@@ -602,8 +602,8 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
   },
   addNewAddressText: {
-    fontSize: 14,
-    color: colors.primary,
+    fontSize: typography.body.fontSize,
+    color: colors.primaryInk,
     marginLeft: spacing.xs,
   },
   priceRow: {
@@ -622,8 +622,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   tag: {
-    fontSize: 11,
-    color: colors.primary,
+    fontSize: typography.caption.fontSize,
+    color: colors.primaryInk,
     backgroundColor: colors.primary + '12',
     borderRadius: 4,
     paddingHorizontal: 6,
@@ -650,12 +650,12 @@ const styles = StyleSheet.create({
   stepperValue: {
     minWidth: 48,
     textAlign: 'center',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
   },
   stepperHint: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
   bottomBar: {
@@ -674,13 +674,14 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   bottomTotalLabel: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
   bottomTotalValue: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: colors.primary,
+    ...typography.title,
+    fontWeight: fontWeight.bold,
+    color: colors.primaryInk,
+    fontVariant: ['tabular-nums'],
   },
   orderButton: {
     flex: 1,
@@ -694,8 +695,8 @@ const styles = StyleSheet.create({
   },
   orderButtonText: {
     color: colors.white,
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   stateBox: {
     flex: 1,
@@ -715,16 +716,16 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   stateTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
     marginTop: spacing.sm,
   },
   stateHint: {
-    fontSize: 13,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: typography.label.lineHeight,
   },
   stateBtn: {
     marginTop: spacing.sm,
@@ -738,7 +739,7 @@ const styles = StyleSheet.create({
   },
   stateBtnText: {
     color: colors.white,
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
   },
 });

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Debug 专用 entitlements：故意不含 aps-environment。
+  免费个人团队（Personal Team）不支持 Push Notifications 能力，带 aps-environment 会直接
+  报 "Personal development teams ... do not support the Push Notifications capability"，
+  导致真机装不上。本地通知（scheduleNotificationAsync）不需要任何 entitlement，浇水提醒照常。
+  远程推送请用 Release 配置 / EAS 构建（走 app/app.entitlements，含 aps-environment）。
+-->
+<plist version="1.0">
+  <dict/>
+</plist>

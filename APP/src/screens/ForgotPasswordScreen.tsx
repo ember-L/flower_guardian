@@ -3,7 +3,7 @@ import React, { useState, useRef } from 'react';
 import { View, StyleSheet, TextInput, TouchableOpacity, Text, KeyboardAvoidingView, Platform, Alert, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, borderRadius, typography, fontWeight } from '../constants/theme';
 import axios from 'axios';
 import { API_BASE_URL } from '../services/config';
 import { useCountdown, getApiErrorMessage, safeText } from '../utils/resilience';
@@ -314,13 +314,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   title: {
-    fontSize: 28,
-    fontWeight: 'bold',
+    ...typography.display,
     color: colors.text,
     marginBottom: spacing.xs,
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors['text-secondary'],
     textAlign: 'center',
     paddingHorizontal: spacing.lg,
@@ -332,7 +331,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
@@ -348,7 +347,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors.text,
   },
   eyeButton: {
@@ -358,9 +357,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   resendText: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '600',
+    color: colors.primaryInk,
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   resendTextDisabled: {
     color: colors['text-tertiary'],
@@ -368,7 +367,7 @@ const styles = StyleSheet.create({
   submitButton: {
     backgroundColor: colors.primary,
     paddingVertical: spacing.md,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     marginTop: spacing.md,
     shadowColor: colors.primary,
@@ -383,15 +382,15 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     color: colors.white,
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   backStepButton: {
     alignItems: 'center',
     paddingVertical: spacing.md,
   },
   backStepText: {
-    color: colors.primary,
-    fontSize: 15,
+    color: colors.primaryInk,
+    fontSize: typography.body.fontSize,
   },
 });

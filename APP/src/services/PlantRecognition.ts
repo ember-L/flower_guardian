@@ -87,7 +87,6 @@ class PlantRecognitionService {
     try {
       // TODO: 使用 onnxruntime-react-native 加载模型
       // const session = await InferenceSession.create(modelPath);
-      console.log('本地模型加载完成（占位符）');
       this.isLoaded = true;
     } catch (error) {
       console.error('加载本地模型失败:', error);

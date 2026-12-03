@@ -28,9 +28,9 @@ import type { PotView } from '../components/PotCard';
 import { PotAddGuide } from '../components/PotAddGuide';
 import { PhotoCaptureModal } from '../components/PhotoCaptureModal';
 import { getDevices } from '../services/deviceService';
-import { colors, spacing, borderRadius, fontSize, fontWeight, touchTarget, palette, alpha } from '../constants/theme';
-import { diagnosisColor, identifyShortcuts, plantCategoryColors, weatherColors } from '../theme/domain';
-import { recognizePlant, selectFromGallery, RecognitionResult } from '../services/recognitionService';
+import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, touchTarget, palette, alpha, typography } from '../constants/theme';
+import { diagnosisColor, identifyShortcuts } from '../theme/domain';
+import { recognizePlant, RecognitionResult } from '../services/recognitionService';
 import { getPopularPlants, Plant } from '../services/plantService';
 import { getWeatherTips, WeatherData } from '../services/weatherService';
 import { API_BASE_URL } from '../services/config';
@@ -79,6 +79,8 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
   const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
   const [weatherTip, setWeatherTip] = useState<string>('');
   const [weatherLoading, setWeatherLoading] = useState(false);
+  // 天气失败时要说出「失败了」，不能只是悄悄退回空态：空态看起来像「你还没获取过」
+  const [weatherError, setWeatherError] = useState(false);
   const [detectionBboxes, setDetectionBboxes] = useState<BboxItem[]>([]);
   const [detectionTags, setDetectionTags] = useState<DetectionTag[]>([]);
   // 首页花盆卡片：优先展示真实设备，没连设备时用演示数据
@@ -117,7 +119,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
       setPots(nextPots);
       setPotIndex(keepIndex >= 0 ? keepIndex : 0);
     } catch (error) {
-      console.log('[Pots] 设备加载失败，使用演示数据', error);
     }
   };
 
@@ -165,7 +166,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
         if (cacheAge < expiryMs) {
           setWeatherData(weather);
           setWeatherTip(tip);
-          console.log('[Weather] 加载缓存天气数据');
           return true; // 缓存有效
         }
       }
@@ -186,8 +186,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
   const loadRecommendPlants = async () => {
     try {
       const data = await getPopularPlants(10);
-      console.log('[Recommend] 加载到植物数量:', data.items?.length || 0);
-      console.log('[Recommend] 第一张图片URL:', data.items?.[0]?.image_url);
       setRecommendPlants(data.items || []);
     } catch (error) {
       console.error('加载推荐植物失败', error);
@@ -206,7 +204,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
 
         // 如果缓存有效，不自动获取
         if (cacheAge < expiryMs) {
-          console.log('[Weather] 缓存有效，跳过自动获取');
           return;
         }
       }
@@ -221,7 +218,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
   // 使用指定坐标获取天气（抽取公共逻辑）
   const fetchWeatherWithCoords = async (latitude: number, longitude: number) => {
     try {
-      console.log('GPS坐标:', latitude, longitude);
 
       const data = await getWeatherTips(latitude, longitude);
       setWeatherData(data.weather);
@@ -232,9 +228,9 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
         tip: data.tip,
         timestamp: Date.now()
       }));
-      console.log('[Weather] 天气数据已缓存');
     } catch (err) {
       console.error('获取天气失败', err);
+      setWeatherError(true);
     } finally {
       setWeatherLoading(false);
     }
@@ -242,12 +238,12 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
 
   // 获取天气和AI小贴士
   const fetchWeatherTip = async () => {
+    setWeatherError(false);
     setWeatherLoading(true);
     try {
       // 使用 expo-location 获取GPS定位
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        console.log('[Weather] 定位权限被拒绝，使用默认位置');
         fetchWeatherWithCoords(DEFAULT_LATITUDE, DEFAULT_LONGITUDE);
         return;
       }
@@ -264,7 +260,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
           if (cacheAge < 60 * 60 * 1000) {
             latitude = lat;
             longitude = lon;
-            console.log('[Weather] 使用缓存位置:', latitude, longitude);
           } else {
             // 位置过期，重新获取
             const location = await Location.getCurrentPositionAsync({
@@ -294,7 +289,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
           }));
         }
 
-        console.log('GPS坐标:', latitude, longitude);
         fetchWeatherWithCoords(latitude, longitude);
       } catch (locationError: any) {
         // 定位失败，使用默认位置
@@ -303,6 +297,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
       }
     } catch (error) {
       console.error('获取天气失败', error);
+      setWeatherError(true);
       setWeatherLoading(false);
     }
   };
@@ -360,7 +355,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
 
       try {
         const result = await recognizePlant(imageUri);
-        console.log('[Identify] 识别结果:', result);
 
         // 解析检测框数据
         const bboxes: BboxItem[] = [];
@@ -418,7 +412,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
           color: data.color,
         }));
 
-        console.log('[Identify] bboxes:', bboxes.length, 'tags:', tags.length);
         setDetectionBboxes(bboxes);
         setDetectionTags(tags);
 
@@ -441,21 +434,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
     }
   };
 
-  const handleChoosePhoto = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    let uri: string | undefined;
-    try {
-      const selection = await selectFromGallery();
-      if (!selection.canceled) uri = selection.assets?.[0]?.uri;
-    } catch (error) {
-      Alert.alert('无法从相册选图', getApiErrorMessage(error, '请检查相册权限后重试'));
-    } finally {
-      busyRef.current = false;
-    }
-    if (uri) await handleIdentify(uri);
-  };
-
   const handleAddToGarden = () => {
     Alert.alert('添加成功', '已添加到我的花园');
     setShowPlantCard(false);
@@ -475,10 +453,10 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
   };
 
   const quickActions = [
-    { id: 'diagnose', label: '病症诊断', icon: Icons.Stethoscope, color: identifyShortcuts.diagnose.color, gradient: [...identifyShortcuts.diagnose.gradient], desc: '植物看病', screen: 'Diagnosis' },
-    { id: 'recommend', label: '新手推荐', icon: Icons.Sparkles, color: identifyShortcuts.recommend.color, gradient: [...identifyShortcuts.recommend.gradient], desc: '智能推荐', screen: 'Recommendation' },
-    { id: 'reminder', label: '智能提醒', icon: Icons.Bell, color: identifyShortcuts.reminder.color, gradient: [...identifyShortcuts.reminder.gradient], desc: '浇水施肥', screen: 'Reminder' },
-    { id: 'consult', label: 'AI问诊', icon: Icons.MessageCircle, color: identifyShortcuts.consult.color, gradient: [...identifyShortcuts.consult.gradient], desc: '在线问答', screen: 'ConsultationList' },
+    { id: 'diagnose', label: '病症诊断', icon: Icons.Stethoscope, color: identifyShortcuts.diagnose.color, desc: '植物看病', screen: 'Diagnosis' },
+    { id: 'recommend', label: '新手推荐', icon: Icons.Sparkles, color: identifyShortcuts.recommend.color, desc: '智能推荐', screen: 'Recommendation' },
+    { id: 'reminder', label: '智能提醒', icon: Icons.Bell, color: identifyShortcuts.reminder.color, desc: '浇水施肥', screen: 'Reminder' },
+    { id: 'consult', label: 'AI问诊', icon: Icons.MessageCircle, color: identifyShortcuts.consult.color, desc: '在线问答', screen: 'ConsultationList' },
   ];
 
   const handleQuickAction = (action: typeof quickActions[0]) => {
@@ -524,8 +502,16 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
           />
         }
       >
-        {/* Hero Section - 渐变背景 */}
-        <View style={styles.heroSection}>
+        {/* Hero Section - 晨光：一层很淡的玫瑰纸色从天光落到纸面。
+            品牌粉不做整块涂料 —— 它是「现在能做的事」的颜色，
+            整页只留给下面那颗实心的「拍照识别」。 */}
+        <LinearGradient
+          colors={[palette.roseWash, palette.roseMist, colors.background]}
+          locations={[0, 0.55, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={styles.heroSection}
+        >
           {/* 装饰性背景元素 */}
           <View style={styles.decorCircle1} />
           <View style={styles.decorCircle2} />
@@ -545,7 +531,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               },
             ]}
           >
-            <Icons.Leaf size={40} color={alpha(palette.white, 0.15)} />
+            <Icons.Leaf size={40} color={alpha(palette.rose, 0.14)} />
           </Animated.View>
           <Animated.View
             style={[
@@ -560,7 +546,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               },
             ]}
           >
-            <Icons.Sprout size={30} color={alpha(palette.white, 0.1)} />
+            <Icons.Sprout size={30} color={alpha(palette.rose, 0.12)} />
           </Animated.View>
 
           <View style={styles.heroContent}>
@@ -580,7 +566,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               <Text style={styles.heroSubtitle}>你的掌上植物管家</Text>
             </View>
           </View>
-        </View>
+        </LinearGradient>
 
         {/* Main Content */}
         <View style={styles.mainContent}>
@@ -619,25 +605,29 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
             ) : (
               <View style={styles.addCard}>
                 <EmptyArt width={104} />
-                <Text style={styles.addTitle}>
-                  {isLoggedIn ? '还没有添加花盆' : '登录后添加花盆'}
+                <Text style={styles.addTitle} accessibilityRole="header">
+                  {isLoggedIn ? '还没有添加花盆' : '我的花盆'}
                 </Text>
                 <Text style={styles.addDesc}>
                   {isLoggedIn
                     ? '扫花盆上的二维码即可认领，认领后这里会显示这盆花的实时数据'
-                    : '登录账号后扫码认领花盆，才能看到花盆的实时数据'}
+                    : '登录后可扫码添加花盆，查看实时数据。'}
                 </Text>
                 <TouchableOpacity
                   style={styles.addPotButton}
                   activeOpacity={0.85}
                   onPress={handleAddPotPress}
                   accessibilityRole="button"
-                  accessibilityLabel={isLoggedIn ? '扫码添加花盆' : '登录后添加花盆'}
                 >
-                  <Icons.Plus size={18} color={colors.white} />
+                  {isLoggedIn ? (
+                    <Icons.Plus size={16} color={palette.rose} />
+                  ) : (
+                    <Icons.User size={16} color={palette.rose} />
+                  )}
                   <Text style={styles.addPotButtonText}>
-                    {isLoggedIn ? '扫码添加花盆' : '登录后添加花盆'}
+                    {isLoggedIn ? '扫码添加花盆' : '去登录'}
                   </Text>
+                  <Icons.ChevronRight size={16} color={palette.rose} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.addGuideLink}
@@ -679,149 +669,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
             ) : null}
           </View>
 
-          {/* 主识别区域卡片 */}
-
-
-
-
-
-
-          {/* 今日小贴士 - 天气卡片 */}
-          <View style={styles.section}>
-            {weatherLoading ? (
-              <View style={styles.weatherLoading}>
-                <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={styles.weatherLoadingText}>正在获取天气...</Text>
-              </View>
-            ) : weatherData ? (
-              <View style={styles.weatherCard}>
-                {/* 顶部渐变背景 */}
-                <View style={styles.weatherGradient}>
-                  <View style={styles.weatherMainInfo}>
-                    <View style={styles.weatherLeft}>
-                      <Text style={styles.weatherTemp}>{weatherData.temp}°</Text>
-                      <Text style={styles.weatherTempRange}>
-                        H:{weatherData.tempMax}° L:{weatherData.tempMin}°
-                      </Text>
-                    </View>
-                    <View style={styles.weatherRight}>
-                      <Text style={styles.weatherCondition}>{weatherData.condition}</Text>
-                      <View style={styles.weatherLocationRow}>
-                        <Icons.MapPin size={12} color={alpha(palette.white, 0.8)} />
-                        <Text style={styles.weatherLocation}>{weatherData.location}</Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-
-                {/* 天气指标 */}
-                <View style={styles.weatherMetrics}>
-                  <View style={styles.weatherMetricItem}>
-                    <Icons.Droplets size={18} color={weatherColors.water} />
-                    <Text style={styles.weatherMetricValue}>{weatherData.humidity}%</Text>
-                    <Text style={styles.weatherMetricLabel}>湿度</Text>
-                  </View>
-                  <View style={styles.weatherMetricDivider} />
-                  <View style={styles.weatherMetricItem}>
-                    <Icons.Wind size={18} color={weatherColors.wind} />
-                    <Text style={styles.weatherMetricValue}>{weatherData.windSpeed}</Text>
-                    <Text style={styles.weatherMetricLabel}>风速</Text>
-                  </View>
-                  <View style={styles.weatherMetricDivider} />
-                  <View style={styles.weatherMetricItem}>
-                    <Icons.Sun size={18} color={weatherColors.sun} />
-                    <Text style={styles.weatherMetricValue}>UV {weatherData.uvIndex}</Text>
-                    <Text style={styles.weatherMetricLabel}>紫外线</Text>
-                  </View>
-                </View>
-
-                {/* AI小贴士 */}
-                <View style={styles.weatherTipSection}>
-                  <View style={styles.weatherTipHeader}>
-                    <Icons.Lightbulb size={16} color={colors.primary} />
-                    <Text style={styles.weatherTipTitle}>今日养护建议</Text>
-                  </View>
-                  <Text style={styles.weatherTipText}>{weatherTip}</Text>
-                  <TouchableOpacity
-                    style={styles.refreshButton}
-                    onPress={fetchWeatherTip}
-                    disabled={weatherLoading}
-                  >
-                    {weatherLoading ? (
-                      <ActivityIndicator size="small" color={colors.white} />
-                    ) : (
-                      <Icons.RefreshCw size={16} color={colors.white} />
-                    )}
-                  </TouchableOpacity>
-                </View>
-
-              </View>
-            ) : (
-              <TouchableOpacity style={styles.weatherEmpty} onPress={fetchWeatherTip}>
-                <Icons.Lightbulb size={24} color={colors.primary} />
-                <Text style={styles.weatherEmptyText}>点击获取今日小贴士</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* 今日推荐植物 - 横向滚动 */}
-          <View style={[styles.section, styles.lastSection]}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>今日推荐</Text>
-              <TouchableOpacity style={styles.viewAllButton} onPress={() => onTabChange?.('Encyclopedia')}>
-                <Text style={styles.viewAllText}>查看全部</Text>
-                <Icons.ChevronRight size={14} color={colors.primary} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.recommendScroll}
-            >
-              {recommendPlants.map((plant, index) => {
-                // 根据分类设置颜色
-                const colorMap: Record<string, string> = plantCategoryColors;
-                const plantColor = colorMap[plant.category || '室内'] || palette.categoryIndoor;
-                return (
-                <TouchableOpacity
-                  key={plant.id || index}
-                  style={styles.recommendCard}
-                  activeOpacity={0.8}
-                  onPress={() => handleRecommendPlant(plant)}
-                >
-                  <View style={[styles.recommendImage, { backgroundColor: plantColor + '20' }]}>
-                    {(() => {
-                      const fullImageUrl = getFullImageUrl(plant.image_url);
-                      const showImage = fullImageUrl && !recommendImageErrors[plant.id];
-                      console.log('[Image] 判断结果:', plant.name, 'showImage=', showImage, 'url=', fullImageUrl);
-                      return showImage ? (
-                        <RNImage
-                          source={{ uri: fullImageUrl }}
-                          style={styles.recommendCardImage}
-                          onError={() => {
-                            console.log('[Image] 加载失败:', fullImageUrl);
-                            setRecommendImageErrors(prev => ({ ...prev, [plant.id]: true }));
-                          }}
-                          onLoad={() => console.log('[Image] 加载成功:', fullImageUrl)}
-                        />
-                      ) : (
-                        <Icons.Plant size={40} color={plantColor} />
-                      );
-                    })()}
-                  </View>
-                  <View style={styles.recommendInfo}>
-                    <Text style={styles.recommendName}>{plant.name}</Text>
-                    <Text style={styles.recommendDesc}>{plant.description?.slice(0, 20) || plant.category || '室内植物'}</Text>
-                    <View style={styles.recommendTags}>
-                      <View style={[styles.recommendTag, { backgroundColor: plantColor + '15' }]}>
-                        <Text style={[styles.recommendTagText, { color: plantColor }]}>{plant.category || '室内'}</Text>
-                      </View>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              )})}
-            </ScrollView>
-          </View>
           <Animated.View
             style={[
               styles.identifyCard,
@@ -831,56 +678,31 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
             {!showPlantCard ? (
               <>
                 <View style={styles.identifyHeader}>
-                  <View style={styles.identifyHeading}>
-                    <View style={styles.identifyBadge}>
-                      <Icons.Camera size={13} color={colors.primaryDark} />
-                      <Text style={styles.identifyBadgeText}>AI 智能识别</Text>
-                    </View>
-                    <Text style={styles.identifyTitle} accessibilityRole="header">拍照识别植物</Text>
-                  </View>
                   <View style={styles.identifyFlower}>
-                    <Icons.Flower2 size={26} color={colors.primary} />
+                    <Icons.Flower2 size={24} color={palette.rose} />
+                  </View>
+                  <View style={styles.identifyHeading}>
+                    <Text style={styles.identifyTitle} accessibilityRole="header">AI 植物识别</Text>
+                    <Text style={styles.identifyDesc}>尽量拍清楚叶片或花朵</Text>
                   </View>
                 </View>
-                <Text style={styles.identifyDesc}>拍一张照片，看看它是什么、该怎么养</Text>
 
                 {isLoading ? (
-                  <View style={styles.loadingContainer}>
-                    <View style={styles.loadingCircle}>
-                      <ActivityIndicator size="large" color={colors.primary} />
-                    </View>
-                    <Text style={styles.loadingText}>AI 正在识别中...</Text>
-                    <Text style={styles.loadingSubtext}>请稍候，正在分析植物特征</Text>
+                  <View style={styles.identifyLoading}>
+                    <ActivityIndicator size="small" color={palette.rose} />
+                    <Text style={styles.identifyLoadingText} accessibilityLiveRegion="polite">正在识别植物…</Text>
                   </View>
                 ) : (
-                  <>
-                    <TouchableOpacity
-                      onPress={() => { if (!busyRef.current) setCameraOpen(true); }}
-                      accessibilityRole="button"
-                      accessibilityLabel="拍照识别"
-                      activeOpacity={0.85}
-                      style={styles.mainButton}
-                    >
-                      <LinearGradient
-                        colors={[colors.primary, colors.primaryDark]}
-                        start={{ x: 0, y: 0.5 }}
-                        end={{ x: 1, y: 0.5 }}
-                        style={styles.mainButtonContent}
-                      >
-                        <Icons.Camera size={20} color={colors.white} />
-                        <Text style={styles.mainButtonText}>拍照识别</Text>
-                      </LinearGradient>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={handleChoosePhoto}
-                      accessibilityRole="button"
-                      accessibilityLabel="从相册选择照片"
-                      activeOpacity={0.75}
-                      style={styles.galleryButton}
-                    >
-                      <Text style={styles.galleryButtonText}>也可以从相册里选一张</Text>
-                    </TouchableOpacity>
-                  </>
+                  <TouchableOpacity
+                    onPress={() => { if (!busyRef.current) setCameraOpen(true); }}
+                    accessibilityRole="button"
+                    activeOpacity={0.85}
+                    style={styles.identifyButton}
+                  >
+                    <Icons.Camera size={20} color={colors.white} />
+                    <Text style={styles.identifyButtonText}>拍照识别</Text>
+                    <Icons.ChevronRight size={18} color={colors.white} />
+                  </TouchableOpacity>
                 )}
               </>
             ) : (
@@ -962,7 +784,172 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               </View>
             )}
           </Animated.View>
-                    {/* 快捷功能 - 横向卡片 */}
+
+          {/* 天气与养护建议 */}
+          <View style={styles.section}>
+            {weatherData ? (
+              <View style={styles.weatherCard}>
+                <View style={styles.weatherSummary}>
+                  <View style={styles.weatherLocationRow}>
+                    <Icons.MapPin size={14} color={palette.roseDeep} />
+                    <Text style={styles.weatherLocation}>{weatherData.location}</Text>
+                  </View>
+                  <View style={styles.weatherMainInfo}>
+                    <Text style={styles.weatherTemp}>{weatherData.temp}°</Text>
+                    <View style={styles.weatherDetails}>
+                      <Text style={styles.weatherCondition}>{weatherData.condition}</Text>
+                      <Text style={styles.weatherTempRange}>
+                        最高 {weatherData.tempMax}° · 最低 {weatherData.tempMin}°
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.weatherMetrics}>
+                    <View style={styles.weatherMetricItem}>
+                      <View style={styles.weatherMetricHeading}>
+                        <Icons.Droplets size={14} color={palette.roseDeep} />
+                        <Text style={styles.weatherMetricLabel}>湿度</Text>
+                      </View>
+                      <Text style={styles.weatherMetricValue}>{weatherData.humidity}%</Text>
+                    </View>
+                    <View style={styles.weatherMetricItem}>
+                      <View style={styles.weatherMetricHeading}>
+                        <Icons.Wind size={14} color={palette.roseDeep} />
+                        <Text style={styles.weatherMetricLabel}>风速</Text>
+                      </View>
+                      <Text style={styles.weatherMetricValue}>{weatherData.windSpeed}</Text>
+                    </View>
+                    <View style={styles.weatherMetricItem}>
+                      <View style={styles.weatherMetricHeading}>
+                        <Icons.Sun size={14} color={palette.roseDeep} />
+                        <Text style={styles.weatherMetricLabel}>紫外线</Text>
+                      </View>
+                      <Text style={styles.weatherMetricValue}>UV {weatherData.uvIndex}</Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.weatherTipSection}>
+                  <View style={styles.weatherTipHeader}>
+                    <Icons.Leaf size={17} color={palette.roseDeep} />
+                    <Text style={styles.weatherTipTitle} accessibilityRole="header">今日养护建议</Text>
+                    <TouchableOpacity
+                      style={styles.refreshButton}
+                      onPress={fetchWeatherTip}
+                      disabled={weatherLoading}
+                      activeOpacity={0.65}
+                      accessibilityRole="button"
+                      accessibilityLabel="刷新天气和养护建议"
+                      accessibilityState={{ disabled: weatherLoading, busy: weatherLoading }}
+                    >
+                      {weatherLoading ? (
+                        <ActivityIndicator size="small" color={palette.roseDeep} />
+                      ) : (
+                        <Icons.RefreshCw size={16} color={palette.roseDeep} />
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.weatherTipText}>{weatherTip}</Text>
+                  {weatherError && (
+                    <Text accessibilityLiveRegion="polite" style={styles.weatherErrorText}>
+                      刷新失败，请重试
+                    </Text>
+                  )}
+                </View>
+              </View>
+            ) : weatherLoading ? (
+              <View style={styles.weatherLoading}>
+                <ActivityIndicator size="small" color={palette.roseDeep} />
+                <Text accessibilityLiveRegion="polite" style={styles.weatherLoadingText}>正在获取天气…</Text>
+              </View>
+            ) : weatherError ? (
+              // 失败态必须和空态分开：用户要知道是「取不到」而不是「还没取」
+              <View style={styles.weatherErrorCard}>
+                <Icons.AlertCircle size={24} color={palette.roseDeep} />
+                <View style={styles.weatherErrorTextBlock}>
+                  <Text style={styles.weatherErrorTitle}>暂时取不到天气</Text>
+                  <Text style={styles.weatherErrorText}>检查一下网络连接，再试一次</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.weatherErrorRetry}
+                  onPress={fetchWeatherTip}
+                  accessibilityRole="button"
+                  accessibilityLabel="重试获取天气"
+                >
+                  <Text style={styles.weatherErrorRetryText}>重试</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.weatherEmpty}
+                onPress={fetchWeatherTip}
+                accessibilityRole="button"
+              >
+                <Icons.Lightbulb size={24} color={palette.roseDeep} />
+                <Text style={styles.weatherEmptyText}>点击获取今日小贴士</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* 今日推荐植物 - 横向滚动。
+              没有数据时整段不出现：一个只剩标题的空推荐位，看起来像加载坏了。 */}
+          {recommendPlants.length > 0 && (
+          <View style={[styles.section, styles.lastSection]}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>今日推荐</Text>
+              <TouchableOpacity style={styles.viewAllButton} onPress={() => onTabChange?.('Encyclopedia')}>
+                <Text style={styles.viewAllText}>查看全部</Text>
+                <Icons.ChevronRight size={14} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.recommendScroll}
+            >
+              {recommendPlants.map((plant, index) => {
+                // 根据分类设置颜色
+                // 照片已经是植物的颜色了，标签再上色就成了第二套色卡
+                const plantColor = palette.roseDeep;
+                return (
+                <TouchableOpacity
+                  key={plant.id || index}
+                  style={styles.recommendCard}
+                  activeOpacity={0.8}
+                  onPress={() => handleRecommendPlant(plant)}
+                >
+                  <View style={[styles.recommendImage, { backgroundColor: palette.roseMist }]}>
+                    {(() => {
+                      const fullImageUrl = getFullImageUrl(plant.image_url);
+                      const showImage = fullImageUrl && !recommendImageErrors[plant.id];
+                      return showImage ? (
+                        <RNImage
+                          source={{ uri: fullImageUrl }}
+                          style={styles.recommendCardImage}
+                          onError={() => {
+                            setRecommendImageErrors(prev => ({ ...prev, [plant.id]: true }));
+                          }}
+                        />
+                      ) : (
+                        <Icons.Plant size={40} color={plantColor} />
+                      );
+                    })()}
+                  </View>
+                  <View style={styles.recommendInfo}>
+                    <Text style={styles.recommendName}>{plant.name}</Text>
+                    <Text style={styles.recommendDesc}>{plant.description?.slice(0, 20) || plant.category || '室内植物'}</Text>
+                    <View style={styles.recommendTags}>
+                      <View style={[styles.recommendTag, { backgroundColor: palette.roseTint }]}>
+                        <Text style={[styles.recommendTagText, { color: plantColor }]}>{plant.category || '室内'}</Text>
+                      </View>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              )})}
+            </ScrollView>
+          </View>
+          )}
+
+          {/* 快捷功能 - 横向卡片 */}
           <View style={[styles.section, styles.lastRow]}>
             <Text style={styles.sectionTitle}>快捷功能</Text>
             <ScrollView
@@ -979,8 +966,8 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     activeOpacity={0.8}
                     onPress={() => handleQuickAction(action)}
                   >
-                    <View style={[styles.quickActionIcon, { backgroundColor: action.color }]}>
-                      <Icon size={22} color={colors.white} />
+                    <View style={[styles.quickActionIcon, { backgroundColor: alpha(action.color, 0.12) }]}>
+                      <Icon size={22} color={action.color} />
                     </View>
                     <Text style={styles.quickActionLabel}>{action.label}</Text>
                     <Text style={styles.quickActionDesc}>{action.desc}</Text>
@@ -1031,9 +1018,10 @@ const styles = StyleSheet.create({
   scrollContent: {},
   // Hero Section
   heroSection: {
-    backgroundColor: colors.primary,
-    paddingTop: spacing.xl * 2,
-    paddingBottom: spacing.xl ,
+    // 底色由 LinearGradient 给，这里只负责形状
+
+    paddingTop: spacing.xl * 1,
+    paddingBottom: 0,
     paddingHorizontal: spacing.lg,
     borderBottomLeftRadius: 40,
     borderBottomRightRadius: 40,
@@ -1042,28 +1030,28 @@ const styles = StyleSheet.create({
   },
   decorCircle1: {
     position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: alpha(palette.white, 0.05),
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: alpha(palette.rose, 0.06),
     top: -50,
     right: -50,
   },
   decorCircle2: {
     position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: alpha(palette.white, 0.08),
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: alpha(palette.rose, 0.05),
     bottom: 20,
     left: -30,
   },
   decorCircle3: {
     position: 'absolute',
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: alpha(palette.white, 0.06),
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: alpha(palette.rose, 0.04),
     top: 100,
     left: 20,
   },
@@ -1089,8 +1077,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: alpha(palette.white, 0.3),
+    borderWidth: 1,
+    borderColor: palette.roseLine,
     overflow: 'hidden',
   },
   logoImage: {
@@ -1102,82 +1090,51 @@ const styles = StyleSheet.create({
     marginLeft: spacing.md,
   },
   heroTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: colors.white,
+    ...typography.display,
+    color: colors.text,
     letterSpacing: 1,
   },
   heroSubtitle: {
-    fontSize: 14,
-    color: alpha(palette.white, 0.85),
+    fontSize: typography.body.fontSize,
+    color: colors['text-secondary'],
     marginTop: 2,
   },
-  heroDesc: {
-    fontSize: 14,
-    color: alpha(palette.white, 0.8),
-    lineHeight: 21,
-    marginTop: spacing.sm,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginTop: spacing.lg,
-    backgroundColor: alpha(palette.white, 0.12),
-    borderRadius: 20,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: alpha(palette.white, 0.15),
-  },
-  statItem: {
-    alignItems: 'center',
-  },
-  statNumber: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: colors.white,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: alpha(palette.white, 0.75),
-    marginTop: 2,
-  },
-  statDivider: {
-    width: 1,
-    backgroundColor: alpha(palette.white, 0.2),
-  },
-
   // Main Content
   mainContent: {
     paddingHorizontal: spacing.lg,
-    marginTop: -spacing.xl * 2.5,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
   },
   // 花盆卡片区：标题、盆数和添加入口都收进卡片里，卡片上方不再单独占一行
   potSection: {
-    // 花盆形象会高出卡片上沿约 80px，这里只留一点呼吸位，避免和 hero 之间出现大片空白
-    marginTop: spacing.xl * 2.5 + 24,
-    marginBottom: spacing.lg,
+    // 与 hero 的唯一间距（mainContent 不再用负 margin 对冲）
+    marginTop: spacing.xl *0.1,
+    marginBottom: spacing.xxl,
   },
   // 未登录或还没认领花盆：不渲染花盆，改成一块添加入口
   addCard: {
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 24,
+    borderRadius: borderRadius.xxl,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingHorizontal: spacing.md,
+    // 上下留白刻意不等：底部还要容纳「怎么添加花盆?」的可点区（44pt 内居中），
+    // 视觉留白才与顶部对齐
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.lg,
   },
   addTitle: {
     marginTop: spacing.md,
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.bold,
     color: colors.text,
   },
   addDesc: {
     marginTop: spacing.sm,
     fontSize: fontSize.sm,
-    lineHeight: 19,
+    lineHeight: typography.label.lineHeight,
     color: colors['text-secondary'],
     textAlign: 'center',
   },
@@ -1186,16 +1143,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    minHeight: 48,
-    marginTop: spacing.lg,
-    paddingHorizontal: spacing.xl,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.primary,
+    minHeight: touchTarget.comfortable,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.control,
+    backgroundColor: palette.roseWash,
+    borderWidth: 1,
+    borderColor: palette.roseLine,
   },
   addPotButtonText: {
-    fontSize: fontSize.md,
-    fontWeight: '600',
-    color: colors.white,
+    ...typography.body,
+    flexShrink: 1,
+    fontWeight: fontWeight.semibold,
+    color: palette.rose,
   },
   addGuideLink: {
     marginTop: spacing.sm,
@@ -1232,7 +1193,7 @@ const styles = StyleSheet.create({
   },
   potJumpChipText: {
     fontSize: fontSize.sm,
-    fontWeight: '600',
+    fontWeight: fontWeight.semibold,
     color: colors['text-secondary'],
   },
   potJumpChipTextActive: {
@@ -1240,113 +1201,70 @@ const styles = StyleSheet.create({
   },
   identifyCard: {
     backgroundColor: colors.surface,
-    borderRadius: 24,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
-    elevation: 8,
+    borderRadius: borderRadius.xxl,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.xl,
     borderWidth: 1,
-    borderColor: alpha(palette.brandPinkShadow, 0.08),
+    borderColor: palette.roseLine,
   },
   identifyHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  identifyHeading: { flex: 1 },
-  identifyBadge: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
     alignItems: 'center',
-    backgroundColor: colors.shadow,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
+    gap: spacing.sm + spacing.xs,
+  },
+  identifyHeading: {
+    flex: 1,
     gap: spacing.xs,
   },
-  identifyBadgeText: {
-    flexShrink: 1,
-    fontSize: fontSize.sm,
-    color: colors.primaryDark,
-    fontWeight: fontWeight.semibold,
-  },
   identifyFlower: {
-    width: 48,
-    height: 48,
+    width: touchTarget.comfortable,
+    height: touchTarget.comfortable,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.shadow,
+    borderRadius: borderRadius.control,
+    backgroundColor: palette.roseWash,
   },
   identifyTitle: {
-    marginTop: spacing.sm,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
+    ...typography.title,
     color: colors.text,
   },
   identifyDesc: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.lg,
-    fontSize: fontSize.md,
+    ...typography.body,
     color: colors['text-secondary'],
   },
-  loadingContainer: {
-    alignItems: 'center',
-  },
-  loadingCircle: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: colors.primary + '10',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: colors.primary + '30',
-  },
-  loadingText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.primary,
-    marginTop: spacing.lg,
-  },
-  loadingSubtext: {
-    fontSize: 14,
-    color: colors['text-tertiary'],
-    marginTop: spacing.xs,
-  },
-  mainButton: {
-    borderRadius: borderRadius.full,
-    overflow: 'hidden',
-  },
-  mainButtonContent: {
+  identifyLoading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: touchTarget.comfortable,
+    marginTop: spacing.md,
+    padding: spacing.sm,
     gap: spacing.sm,
-    minHeight: touchTarget.large,
+    borderRadius: borderRadius.control,
+    backgroundColor: palette.roseWash,
+  },
+  identifyLoadingText: {
+    ...typography.body,
+    color: palette.roseDeep,
+    flexShrink: 1,
+  },
+  identifyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: touchTarget.comfortable,
+    marginTop: spacing.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+    gap: spacing.sm,
+    borderRadius: borderRadius.control,
+    backgroundColor: palette.rose,
   },
-  mainButtonText: {
-    flexShrink: 1,
-    textAlign: 'center',
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
+  identifyButtonText: {
+    ...typography.bodyLarge,
+    flex: 1,
+    fontWeight: fontWeight.semibold,
     color: colors.white,
-  },
-  galleryButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: touchTarget.minimum,
-    paddingVertical: spacing.xs,
-  },
-  galleryButtonText: {
-    textAlign: 'center',
-    fontSize: fontSize.sm,
-    color: colors['text-secondary'],
   },
   // Result
   resultHeader: {
@@ -1359,23 +1277,22 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    borderRadius: 20,
+    borderRadius: borderRadius.full,
     gap: 4,
   },
   resultBadgeText: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors.white,
-    fontWeight: '600',
+    fontWeight: fontWeight.semibold,
   },
   resultTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    ...typography.subhead,
     color: colors.text,
     marginBottom: spacing.md,
   },
   resultCard: {
     backgroundColor: colors.background,
-    borderRadius: 16,
+    borderRadius: borderRadius.lg,
     padding: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1384,7 +1301,7 @@ const styles = StyleSheet.create({
   resultPlantIcon: {
     width: 64,
     height: 64,
-    borderRadius: 16,
+    borderRadius: borderRadius.lg,
     backgroundColor: colors.primary + '15',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1455,8 +1372,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   plantName: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    ...typography.title,
+    fontWeight: fontWeight.bold,
     color: colors.text,
     flex: 1,
   },
@@ -1464,12 +1381,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
   },
   confidenceText: {
     color: colors.white,
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: typography.label.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   resultButtons: {
     flexDirection: 'row',
@@ -1482,14 +1399,14 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
   },
   retryButtonText: {
-    fontSize: 15,
-    fontWeight: '500',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.medium,
     color: colors['text-secondary'],
   },
   addButton: {
@@ -1497,20 +1414,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: spacing.md,
     backgroundColor: colors.primary,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
   },
   addButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.white,
   },
 
   // Section
   section: {
-    marginBottom: spacing.lg,
+    marginBottom: spacing.xl,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -1519,20 +1436,18 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...typography.subhead,
+    fontWeight: fontWeight.bold,
     color: colors.text,
-    marginBottom: spacing.md,
   },
   viewAllButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.md,
   },
   viewAllText: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '500',
+    color: colors.primaryInk,
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.medium,
     marginRight: 2,
   },
 
@@ -1546,34 +1461,30 @@ const styles = StyleSheet.create({
   },
   quickActionCard: {
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: borderRadius.xl,
     padding: spacing.md,
     width: 130,
     marginRight: spacing.sm,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 2,
+    ...shadows.sm,
     borderWidth: 1,
     borderColor: colors.border,
   },
   quickActionIcon: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
   quickActionLabel: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
     marginBottom: 2,
   },
   quickActionDesc: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
   },
   quickActionArrow: {
@@ -1582,200 +1493,185 @@ const styles = StyleSheet.create({
     right: spacing.md,
   },
 
-  // Tips
-  tipsContainer: {
-    gap: spacing.sm,
-  },
-  tipCard: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: spacing.md,
-    gap: spacing.md,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 1,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  tipIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tipContent: {
-    flex: 1,
-  },
-  tipTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 2,
-  },
-  tipText: {
-    fontSize: 13,
-    color: colors['text-secondary'],
-    lineHeight: 19,
-  },
-
-  // Weather Card - Modern Design
+  // 天气与养护建议
   weatherLoading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.roseMist,
-    borderRadius: 20,
-    padding: spacing.xl,
+    backgroundColor: palette.roseWash,
+    borderRadius: borderRadius.xxl,
+    borderWidth: 1,
+    borderColor: palette.roseLine,
+    padding: spacing.lg,
     gap: spacing.sm,
   },
   weatherLoadingText: {
-    fontSize: 14,
-    color: colors.primary,
+    ...typography.body,
+    color: palette.roseDeep,
+    flexShrink: 1,
   },
   weatherCard: {
-    backgroundColor: colors.white,
-    borderRadius: 24,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xxl,
+    borderWidth: 1,
+    borderColor: palette.roseLine,
     overflow: 'hidden',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 6,
   },
-  weatherGradient: {
-    backgroundColor: colors.primary,
-    padding: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xl + spacing.md,
-  },
-  weatherMainInfo: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  weatherLeft: {
-    marginRight: spacing.lg,
-  },
-  weatherTemp: {
-    fontSize: 52,
-    fontWeight: '200',
-    color: colors.white,
-    lineHeight: 56,
-  },
-  weatherTempRange: {
-    fontSize: 12,
-    color: alpha(palette.white, 0.8),
-    marginTop: 4,
-  },
-  weatherRight: {
-    flex: 1,
-    paddingTop: spacing.sm,
-  },
-  weatherCondition: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: colors.white,
-    marginBottom: 6,
+  weatherSummary: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
   weatherLocationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: spacing.xs,
   },
   weatherLocation: {
-    fontSize: 13,
-    color: alpha(palette.white, 0.8),
+    ...typography.label,
+    color: colors['text-secondary'],
+    flexShrink: 1,
+  },
+  weatherMainInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginVertical: spacing.sm,
+  },
+  weatherTemp: {
+    ...typography.display,
+    fontVariant: ['tabular-nums'],
+    color: colors.text,
+    flexShrink: 1,
+  },
+  weatherDetails: {
+    flexShrink: 1,
+    gap: spacing.xs,
+  },
+  weatherCondition: {
+    ...typography.subhead,
+    color: colors.text,
+    textAlign: 'right',
+  },
+  weatherTempRange: {
+    ...typography.label,
+    color: colors['text-secondary'],
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
   weatherMetrics: {
     flexDirection: 'row',
-    backgroundColor: colors.white,
-    marginHorizontal: spacing.lg,
-    marginTop: -spacing.xl,
-    borderRadius: 16,
-    padding: spacing.md,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: palette.roseLine,
+    paddingTop: spacing.sm + spacing.xs,
+    gap: spacing.sm,
   },
   weatherMetricItem: {
     flex: 1,
+    gap: spacing.xs,
+  },
+  weatherMetricHeading: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: spacing.xs,
   },
   weatherMetricValue: {
-    fontSize: 15,
-    fontWeight: '600',
+    ...typography.bodyLarge,
+    fontWeight: fontWeight.semibold,
+    fontVariant: ['tabular-nums'],
     color: colors.text,
   },
   weatherMetricLabel: {
-    fontSize: 11,
-    color: colors['text-tertiary'],
-    marginTop: 2,
-  },
-  weatherMetricDivider: {
-    width: 1,
-    backgroundColor: colors.border,
-    marginHorizontal: spacing.xs,
+    ...typography.label,
+    color: colors['text-secondary'],
+    flexShrink: 1,
   },
   weatherTipSection: {
-    backgroundColor: palette.roseMist,
-    padding: spacing.lg,
-    position: 'relative',
+    backgroundColor: palette.roseWash,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: palette.roseLine,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md,
+    gap: spacing.xs,
   },
   weatherTipHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginBottom: spacing.sm,
   },
   weatherTipTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.primary,
+    ...typography.body,
+    fontWeight: fontWeight.semibold,
+    color: palette.roseDeep,
+    flex: 1,
   },
   weatherTipText: {
-    fontSize: 14,
+    ...typography.body,
     color: colors.text,
-    lineHeight: 22,
-    paddingRight: spacing.xl,
   },
   refreshButton: {
-    position: 'absolute',
-    right: spacing.md,
-    bottom: spacing.md,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.primary,
+    width: touchTarget.minimum,
+    height: touchTarget.minimum,
+    borderRadius: borderRadius.control,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.roseLine,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
   },
   weatherEmpty: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.roseMist,
-    borderRadius: 20,
-    padding: spacing.xl,
-    borderWidth: 2,
-    borderColor: colors.primary,
-    borderStyle: 'dashed',
+    backgroundColor: palette.roseWash,
+    borderRadius: borderRadius.xxl,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: palette.roseLine,
     gap: spacing.sm,
   },
+  weatherErrorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: palette.roseWash,
+    borderRadius: borderRadius.xxl,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: palette.roseLine,
+    gap: spacing.md,
+  },
+  weatherErrorTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  weatherErrorTitle: {
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
+    color: colors.text,
+  },
+  weatherErrorText: {
+    fontSize: fontSize.md,
+    color: colors['text-secondary'],
+  },
+  weatherErrorRetry: {
+    minHeight: touchTarget.minimum,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.control,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  weatherErrorRetryText: {
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.semibold,
+    color: colors.primaryInk,
+  },
   weatherEmptyText: {
-    fontSize: 14,
-    color: colors.primary,
-    fontWeight: '500',
+    ...typography.body,
+    color: palette.roseDeep,
+    fontWeight: fontWeight.medium,
+    flexShrink: 1,
   },
 
   // Recommend
@@ -1787,21 +1683,17 @@ const styles = StyleSheet.create({
   },
   recommendCard: {
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: borderRadius.xl,
     padding: spacing.sm,
     width: 180,
     marginRight: spacing.sm,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 2,
+    ...shadows.sm,
     borderWidth: 1,
     borderColor: colors.border,
   },
   recommendImage: {
     height: 100,
-    borderRadius: 16,
+    borderRadius: borderRadius.lg,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm,
@@ -1816,12 +1708,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
   },
   recommendName: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.bold,
     color: colors.text,
   },
   recommendDesc: {
-    fontSize: 12,
+    fontSize: typography.label.fontSize,
     color: colors['text-tertiary'],
     marginTop: 2,
     marginBottom: spacing.sm,
@@ -1834,11 +1726,11 @@ const styles = StyleSheet.create({
   recommendTag: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: borderRadius.sm,
   },
   recommendTagText: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
   },
   lastSection: {
     marginBottom: spacing.xxl,

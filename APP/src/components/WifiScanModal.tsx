@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Icons } from './Icon';
-import { borderRadius, colors, fontSize, fontWeight, spacing, alpha, palette } from '../constants/theme';
+import { borderRadius, colors, fontSize, fontWeight, spacing, typography, alpha, palette } from '../constants/theme';
 import {
   SCAN_POLL_INTERVAL_MS,
   SCAN_TIMEOUT_MS,
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   hint: {
     marginTop: spacing.xs,
     fontSize: fontSize.sm,
-    lineHeight: 19,
+    lineHeight: typography.label.lineHeight,
     color: colors['text-tertiary'],
   },
   listBox: {
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   stateText: {
     marginTop: spacing.xs,
     fontSize: fontSize.sm,
-    lineHeight: 19,
+    lineHeight: typography.label.lineHeight,
     textAlign: 'center',
     color: colors['text-secondary'],
   },
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
   footHint: {
     marginTop: spacing.sm,
     fontSize: fontSize.xs,
-    lineHeight: 17,
+    lineHeight: typography.caption.lineHeight,
     color: colors['text-tertiary'],
   },
   btnRow: {
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
     marginLeft: spacing.xs,
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   secondaryTextDisabled: {
     color: colors['text-light'],

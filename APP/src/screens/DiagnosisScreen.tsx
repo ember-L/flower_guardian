@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PhotoCaptureModal } from '../components/PhotoCaptureModal';
 import { Icons } from '../components/Icon';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
-import { colors, spacing, borderRadius, shadows, duration, fontSize, fontWeight, touchTarget, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, duration, opacity, fontSize, fontWeight, typography, touchTarget, palette, alpha } from '../constants/theme';
 import { diagnosisColor } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { pestRecognitionService, DiagnosisResult } from '../services/pestRecognitionService';
@@ -122,7 +122,6 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
         if (diagnosisResult.plant.detections && diagnosisResult.plant.detections.length > 0) {
           diagnosisResult.plant.detections.forEach((det: any) => {
             if (det.bbox && det.bbox.length === 4) {
-              console.log('[Diagnosis] Plant detection bbox:', det.bbox, 'name:', det.name);
               bboxes.push({
                 name: det.name || diagnosisResult.plant?.name || '植物',
                 confidence: det.confidence || 0,
@@ -171,7 +170,6 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
       setDetectionBboxes(bboxes);
       setDetectionTags(tags);
 
-      console.log('[Diagnosis] Final bboxes for overlay:', JSON.stringify(bboxes));
 
       // 保存诊断记录到后端（使用服务器上的图片 URL）
       try {
@@ -187,10 +185,8 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
             recommended_products: '',
             detections: detectionsJson,
           });
-          console.log('[Diagnosis] 诊断记录已保存, detections:', bboxes.length);
         }
       } catch (saveError) {
-        console.log('[Diagnosis] 保存诊断记录失败:', saveError);
         // 保存失败不影响显示识别结果
       }
 
@@ -238,8 +234,8 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
         {/* 头部 */}
         <View style={styles.header}>
           <View style={styles.headerBg} />
-          <TouchableOpacity style={styles.backButton} onPress={onGoBack} activeOpacity={duration.pressed}>
-            <Icons.ChevronLeft size={22} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" style={styles.backButton} onPress={onGoBack} activeOpacity={opacity.pressed}>
+            <Icons.ChevronLeft size={22} color={palette.roseDeep} />
           </TouchableOpacity>
           <View style={styles.headerContent}>
             <View style={styles.headerIcon}>
@@ -284,7 +280,7 @@ export function DiagnosisScreen({ onGoBack, onNavigate, isLoggedIn, onRequireLog
             {/* 快捷入口 */}
             <View style={styles.quickActions}>
               <TouchableOpacity style={styles.quickAction} onPress={() => onNavigate?.('DiagnosisHistory')}>
-                <Icons.History size={20} color={colors.secondary} />
+                <Icons.History size={20} color={palette.rose} />
                 <Text style={styles.quickActionText}>诊断历史</Text>
                 <Icons.ChevronRight size={16} color={colors['text-tertiary']} />
               </TouchableOpacity>
@@ -531,7 +527,8 @@ const styles = StyleSheet.create({
   // 头部
   header: {
     position: 'relative',
-    backgroundColor: colors.primary,
+    // 顶部留一层玫瑰暖纸，实心粉只给下面的「拍照诊断」
+    backgroundColor: palette.roseWash,
     paddingTop: spacing.xl,
     paddingBottom: spacing.xxxl,
     borderBottomLeftRadius: borderRadius.xxl,
@@ -545,7 +542,7 @@ const styles = StyleSheet.create({
     width: 160,
     height: 160,
     borderRadius: 80,
-    backgroundColor: colors.white + '10',
+    backgroundColor: alpha(palette.rose, 0.06),
   },
   backButton: {
     position: 'absolute',
@@ -554,7 +551,7 @@ const styles = StyleSheet.create({
     width: touchTarget.minimum,
     height: touchTarget.minimum,
     borderRadius: touchTarget.minimum / 2,
-    backgroundColor: colors.white + '20',
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -566,7 +563,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 22,
-    backgroundColor: colors.white,
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
@@ -579,12 +576,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: fontSize.xxl,
     fontWeight: fontWeight.bold,
-    color: colors.white,
+    color: colors.text,
     marginBottom: spacing.xs,
   },
   headerSubtitle: {
     fontSize: fontSize.md,
-    color: colors.white + '80',
+    color: colors['text-secondary'],
   },
 
   // 内容
@@ -606,7 +603,7 @@ const styles = StyleSheet.create({
   primaryBtnIcon: {
     width: 48,
     height: 48,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     backgroundColor: colors.white + '25',
     alignItems: 'center',
     justifyContent: 'center',
@@ -662,7 +659,7 @@ const styles = StyleSheet.create({
   tipItem: {
     fontSize: fontSize.sm,
     color: colors['text-secondary'],
-    lineHeight: 22,
+    lineHeight: typography.label.lineHeight,
   },
 
   // 快捷入口
@@ -924,7 +921,7 @@ const styles = StyleSheet.create({
   resultItemText: {
     fontSize: fontSize.md,
     color: colors.text,
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
     marginLeft: 36,
   },
   typeBadge: {
@@ -962,7 +959,7 @@ const styles = StyleSheet.create({
   retryBtnText: {
     fontSize: fontSize.md,
     fontWeight: fontWeight.semibold,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   consultBtn: {
     flex: 1.5,

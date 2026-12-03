@@ -5,7 +5,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, typography, fontWeight } from '../constants/theme';
+import { gardenPalette } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getDiary, deleteDiary, Diary } from '../services/diaryService';
 
@@ -86,11 +87,11 @@ export function DiaryDetailScreen({ onGoBack, onNavigate, diaryId, isLoggedIn, o
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onGoBack} style={styles.headerButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.headerButton}>
           <Icons.ChevronLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>日记详情</Text>
-        <TouchableOpacity onPress={handleDelete} style={styles.headerButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="删除日记" onPress={handleDelete} style={styles.headerButton}>
           <Icons.Trash2 size={20} color={colors.error} />
         </TouchableOpacity>
       </View>
@@ -100,7 +101,7 @@ export function DiaryDetailScreen({ onGoBack, onNavigate, diaryId, isLoggedIn, o
         <View style={styles.info}>
           <View style={styles.plantInfo}>
             <View style={styles.avatar}>
-              <Icons.Flower2 size={20} color={colors.secondary} />
+              <Icons.Flower2 size={20} color={gardenPalette.plant} />
             </View>
             <View>
               <Text style={styles.plantName}>{diary.plant_name || '我的植物'}</Text>
@@ -170,28 +171,28 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border, backgroundColor: colors.surface,
   },
   headerButton: { padding: spacing.sm },
-  headerTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
+  headerTitle: { ...typography.subhead, color: colors.text },
   content: { flex: 1, padding: spacing.lg },
   info: { marginBottom: spacing.md },
   plantInfo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   avatar: {
-    width: 40, height: 40, borderRadius: 20, backgroundColor: colors.secondary + '20',
+    width: 40, height: 40, borderRadius: 20, backgroundColor: gardenPalette.wash,
     alignItems: 'center', justifyContent: 'center',
   },
-  plantName: { fontSize: 16, fontWeight: '600', color: colors.text },
-  date: { fontSize: 13, color: colors['text-tertiary'] },
+  plantName: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
+  date: { fontSize: typography.label.fontSize, color: colors['text-tertiary'] },
   growthData: { flexDirection: 'row', gap: spacing.lg, marginBottom: spacing.md },
   growthItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  growthValue: { fontSize: 14, color: colors.text },
+  growthValue: { fontSize: typography.body.fontSize, color: colors.text },
   images: { marginBottom: spacing.md },
   singleImage: { width: '100%', height: 250, borderRadius: 16 },
   thumbnail: { width: 150, height: 150, borderRadius: 12, marginRight: spacing.sm },
   contentSection: { marginBottom: spacing.md },
-  diaryContent: { fontSize: 15, color: colors['text-secondary'], lineHeight: 24 },
+  diaryContent: { fontSize: typography.body.fontSize, color: colors['text-secondary'], lineHeight: typography.body.lineHeight },
   compareButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
     padding: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.primary,
     marginTop: spacing.md,
   },
-  compareButtonText: { color: colors.primary, fontWeight: '500' },
+  compareButtonText: { color: colors.primaryInk, fontWeight: fontWeight.medium },
 });

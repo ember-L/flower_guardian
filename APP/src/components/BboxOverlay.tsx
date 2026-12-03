@@ -1,7 +1,7 @@
 // BboxOverlay 组件 - 简化版，使用onLayout获取实际尺寸
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Image, Dimensions, ImageSourcePropType, ImageLoadEvent, LayoutChangeEvent } from 'react-native';
-import { colors } from '../constants/theme';
+import { colors, typography, fontWeight } from '../constants/theme';
 import { diagnosisColor } from '../theme/domain';
 
 export interface BboxItem {
@@ -40,14 +40,12 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
   // onLayout - 获取实际渲染的容器尺寸
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
-    console.log('[BboxOverlay] onLayout:', width, 'x', height);
     setContainerSize({ width, height });
   }, []);
 
   // 图片加载完成
   const handleImageLoad = useCallback((event: ImageLoadEvent) => {
     const { width, height } = event.nativeEvent.source;
-    console.log('[BboxOverlay] Image onLoad:', width, 'x', height);
     setImageSize({ width, height });
   }, []);
 
@@ -58,11 +56,9 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
     Image.getSize(
       imageUri,
       (w, h) => {
-        console.log('[BboxOverlay] getSize:', w, 'x', h);
         setImageSize({ width: w, height: h });
       },
       (err) => {
-        console.log('[BboxOverlay] getSize failed');
       }
     );
   }, [imageUri]);
@@ -70,7 +66,6 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
   // 计算检测框
   useEffect(() => {
     if (!imageSize) {
-      console.log('[BboxOverlay] Waiting for imageSize...');
       return;
     }
 
@@ -83,7 +78,6 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
     const containerW = containerSize?.width || defaultWidth;
     const containerH = containerSize?.height || defaultHeight;
 
-    console.log('[BboxOverlay] Calculating: imageSize=', imageSize.width, 'x', imageSize.height, 'container=', containerW, 'x', containerH);
 
     // aspectFill 模式
     const scaleX = containerW / imageSize.width;
@@ -97,7 +91,6 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
     const offsetX = (containerW - displayWidth) / 2;
     const offsetY = (containerH - displayHeight) / 2;
 
-    console.log('[BboxOverlay] scale=', scale.toFixed(3), 'display=', displayWidth.toFixed(1), 'x', displayHeight.toFixed(1), 'offset=', offsetX.toFixed(1), offsetY.toFixed(1));
 
     // 转换 bbox 坐标到显示坐标系，并裁切到可见区域内
     const converted: DisplayBbox[] = bboxes.map((bbox) => {
@@ -142,7 +135,6 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
       const isVisible = clampedWidth > 0 && clampedHeight > 0;
 
       if (!isVisible || clampedWidth < width || clampedHeight < height) {
-        console.log('[BboxOverlay] Bbox clipped:', { left, top, width, height }, '->', { left: clampedLeft, top: clampedTop, width: clampedWidth, height: clampedHeight });
       }
 
       if (!isVisible) {
@@ -168,7 +160,6 @@ export function BboxOverlay({ imageUri, bboxes, containerHeight, containerWidth:
       };
     });
 
-    console.log('[BboxOverlay] Converted', converted.length, 'bboxes');
     setDisplayBboxes(converted);
   }, [imageSize, bboxes, containerSize, defaultWidth, defaultHeight]);
 
@@ -245,7 +236,7 @@ const styles = StyleSheet.create({
   },
   bboxLabelText: {
     color: colors.white,
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: typography.caption.fontSize,
+    fontWeight: fontWeight.semibold,
   },
 });

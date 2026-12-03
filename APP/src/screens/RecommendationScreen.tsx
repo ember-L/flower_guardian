@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing, alpha, palette } from '../constants/theme';
+import { colors, spacing, alpha, palette, borderRadius, typography, fontWeight } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getRecommendations, PlantRecommendation, RecommendRequest } from '../services/recommendService';
 import { addToMyGarden } from '../services/plantService';
@@ -100,7 +100,7 @@ export function RecommendationScreen({ onGoBack }: RecommendationScreenProps) {
       <View style={styles.headerWrapper}>
         {/* 头部 */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onGoBack} style={styles.backButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backButton}>
             <Icons.ChevronLeft size={22} color={colors.primary} />
           </TouchableOpacity>
           <View style={styles.headerContent}>
@@ -265,11 +265,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
+    // 静止的头部不发光：阴影只属于浮起的东西，纸面靠圆角与留白分层
     zIndex: 10,
   },
   // 头部
@@ -286,7 +282,7 @@ const styles = StyleSheet.create({
     top: spacing.lg,
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: borderRadius.full,
     backgroundColor: colors.primary + '15',
     alignItems: 'center',
     justifyContent: 'center',
@@ -308,8 +304,8 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3,
   },
-  headerTitle: { fontSize: 22, fontWeight: 'bold', color: colors.text },
-  headerSubtitle: { fontSize: 14, color: colors['text-secondary'], marginTop: spacing.xs },
+  headerTitle: { ...typography.headline, color: colors.text },
+  headerSubtitle: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginTop: spacing.xs },
 
   // 内容
   content: { padding: spacing.lg },
@@ -319,8 +315,8 @@ const styles = StyleSheet.create({
   // 进度
   progressContainer: { marginBottom: spacing.lg },
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
-  progressLabel: { fontSize: 14, color: colors['text-secondary'] },
-  progressPercent: { fontSize: 14, fontWeight: '600', color: colors.primary },
+  progressLabel: { fontSize: typography.body.fontSize, color: colors['text-secondary'] },
+  progressPercent: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.primaryInk },
   progressBar: { height: 8, backgroundColor: colors.border, borderRadius: 4, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: colors.primary, borderRadius: 4 },
 
@@ -340,14 +336,14 @@ const styles = StyleSheet.create({
   questionIcon: {
     width: 48,
     height: 48,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     backgroundColor: colors.primary + '15',
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
     marginBottom: spacing.md,
   },
-  questionText: { fontSize: 20, fontWeight: '600', color: colors.text, textAlign: 'center', marginBottom: spacing.lg },
+  questionText: { ...typography.title, color: colors.text, textAlign: 'center', marginBottom: spacing.lg },
   optionsList: { gap: spacing.sm },
   optionButton: {
     width: '100%',
@@ -355,7 +351,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -377,7 +373,7 @@ const styles = StyleSheet.create({
   optionIconSelected: {
     backgroundColor: alpha(palette.white, 0.3),
   },
-  optionText: { fontSize: 16, fontWeight: '500', color: colors.text, flex: 1 },
+  optionText: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.medium, color: colors.text, flex: 1 },
   optionTextSelected: { color: colors.white },
 
   // 继续按钮
@@ -388,7 +384,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     backgroundColor: colors.primary,
     paddingVertical: spacing.md,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     marginTop: spacing.lg,
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
@@ -397,7 +393,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   continueButtonDisabled: { backgroundColor: colors.border, shadowOpacity: 0 },
-  continueButtonText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  continueButtonText: { color: colors.white, fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
 
   // 结果
   resultHeader: { alignItems: 'center', marginBottom: spacing.xl },
@@ -415,8 +411,8 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
-  resultTitle: { fontSize: 24, fontWeight: 'bold', color: colors.text },
-  resultSubtitle: { fontSize: 14, color: colors['text-secondary'], marginTop: spacing.xs },
+  resultTitle: { ...typography.headline, color: colors.text },
+  resultSubtitle: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginTop: spacing.xs },
 
   // 推荐卡片
   recommendCard: {
@@ -443,7 +439,7 @@ const styles = StyleSheet.create({
   },
   recommendInfo: { flex: 1, marginLeft: spacing.sm },
   recommendTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  recommendName: { fontSize: 18, fontWeight: 'bold', color: colors.text },
+  recommendName: { ...typography.subhead, fontWeight: fontWeight.bold, color: colors.text },
   survivalBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -453,8 +449,8 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 10,
   },
-  survivalText: { color: colors.warning, fontSize: 12, fontWeight: '600' },
-  recommendReason: { fontSize: 14, color: colors['text-secondary'], marginTop: spacing.xs, lineHeight: 20 },
+  survivalText: { color: colors.warning, fontSize: typography.label.fontSize, fontWeight: fontWeight.semibold },
+  recommendReason: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginTop: spacing.xs, lineHeight: typography.body.lineHeight },
   featureRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   featureTag: {
     flexDirection: 'row',
@@ -465,7 +461,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     borderRadius: 10,
   },
-  featureText: { color: colors.success, fontSize: 12 },
+  featureText: { color: colors.success, fontSize: typography.label.fontSize },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -476,7 +472,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: spacing.md,
   },
-  addButtonText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  addButtonText: { color: colors.white, fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold },
 
   // 空结果
   emptyResult: {
@@ -484,7 +480,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   emptyText: {
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors['text-tertiary'],
     marginTop: spacing.md,
   },
@@ -498,9 +494,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     borderWidth: 1.5,
     borderColor: colors.primary,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     marginTop: spacing.md,
     marginBottom: spacing.xxl * 2,
   },
-  restartButtonText: { fontSize: 15, fontWeight: '600', color: colors.primary },
+  restartButtonText: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.primaryInk },
 });

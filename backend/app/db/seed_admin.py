@@ -1,9 +1,10 @@
-"""管理员账号初始化：仅在账号不存在时创建默认管理员。
+"""管理员账号初始化：仅在账号不存在时创建管理员。
 
 已存在的账号不会被重置密码，避免生产环境重启后密码被改回默认值；
 如需重置，请通过登录后的修改密码接口或数据库操作完成。
 """
 import logging
+import os
 
 from app.core.database import SessionLocal
 from app.core.security import get_password_hash
@@ -23,7 +24,7 @@ def seed_admin_user(db) -> None:
     db.add(User(
         username=ADMIN_USERNAME,
         email=ADMIN_EMAIL,
-        password_hash=get_password_hash(ADMIN_DEFAULT_PASSWORD),
+        password_hash=get_password_hash(os.environ.get("ADMIN_INITIAL_PASSWORD") or ADMIN_DEFAULT_PASSWORD),
         role="admin",
         is_email_verified=True,
     ))

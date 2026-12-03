@@ -97,6 +97,11 @@ android {
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
+    // 正式签名：从 android/keystore.properties 读取（该文件已被 .gitignore 忽略，不入库）。
+    // 没有这个文件时自动退回 debug 签名，所以 clone 下来直接 ./gradlew assembleRelease 也能出包，
+    // 不需要登录 EAS、也不需要任何云端账号。
+    def keystorePropsFile = rootProject.file('keystore.properties')
+    def hasReleaseKeystore = keystorePropsFile.exists()
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
@@ -104,15 +109,24 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (hasReleaseKeystore) {
+                def props = new Properties()
+                keystorePropsFile.withInputStream { props.load(it) }
+                storeFile rootProject.file(props['storeFile'])
+                storePassword props['storePassword']
+                keyAlias props['keyAlias']
+                keyPassword props['keyPassword']
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // 有 keystore.properties 就用正式密钥，否则退回 debug 签名（仅供自测安装）。
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds

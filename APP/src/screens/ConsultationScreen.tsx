@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import Markdown from 'react-native-markdown-display';
 import { Icons } from '../components/Icon';
-import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, touchTarget } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, touchTarget, typography } from '../constants/theme';
 import { sendMessage, createConversation, getConversation, getConversationFromBackend, sendMessageToBackend, Conversation, Message, getWelcomeMessage } from '../services/consultationService';
 
 interface Props {
@@ -69,7 +69,6 @@ function TypewriterText({ text, onComplete }: { text: string; onComplete?: () =>
 }
 
 export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext }: Props) {
-  console.log('[Consultation] Screen rendered, conversationId:', conversationId, 'diagnosisContext:', diagnosisContext);
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -140,14 +139,11 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
 
   // 加载或创建对话
   const loadConversation = useCallback(async () => {
-    console.log('[Consultation] loadConversation called, conversationId:', conversationId, 'hasDiagnosisContext:', !!diagnosisContext?.currentDiagnosis);
     if (conversationId) {
       // 优先从后端获取对话
       const numericId = typeof conversationId === 'string' ? parseInt(conversationId, 10) : conversationId;
-      console.log('[Consultation] numericId:', numericId);
       try {
         const backendConv = await getConversationFromBackend(numericId);
-        console.log('[Consultation] backendConv:', JSON.stringify(backendConv));
         if (backendConv) {
           // 将后端对话转换为本地格式
           const messages = backendConv.messages?.map((m: any) => ({
@@ -159,7 +155,6 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
 
           // 如果后端没有消息，但有诊断上下文，需要发送初始消息
           if (messages.length === 0 && diagnosisContext?.currentDiagnosis) {
-            console.log('[Consultation] No messages in backend, sending initial message...');
             const diagnosis = diagnosisContext.currentDiagnosis;
             const diagnosisText = `用户刚刚完成了病害诊断，结果如下：
 - 病害名称：${diagnosis.name}
@@ -253,17 +248,12 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
         // 保存初始诊断消息到后端（如果有conversationId）
         if (conversationId) {
           const numericId = typeof conversationId === 'string' ? parseInt(conversationId, 10) : conversationId;
-          console.log('[Consultation] Saving messages to backend, numericId:', numericId);
           if (numericId && !isNaN(numericId)) {
             try {
-              console.log('[Consultation] Sending user message to backend...');
               await sendMessageToBackend(numericId, 'user', diagnosisText);
-              console.log('[Consultation] User message saved successfully');
               const aiMessage = updated.messages[updated.messages.length - 1];
               if (aiMessage) {
-                console.log('[Consultation] Sending AI message to backend...');
                 await sendMessageToBackend(numericId, 'assistant', aiMessage.content);
-                console.log('[Consultation] AI message saved successfully');
               }
             } catch (backendError: any) {
               console.error('Save initial message to backend error:', backendError?.response?.data || backendError);
@@ -330,24 +320,18 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
 
       // 同时保存到后端（如果有有效的对话ID）
       const numericConversationId = typeof conversation.id === 'string' ? parseInt(conversation.id, 10) : conversation.id;
-      console.log('[Consultation] handleSend - numericConversationId:', numericConversationId);
       if (numericConversationId && !isNaN(numericConversationId)) {
         try {
-          console.log('[Consultation] Saving user message to backend...');
           await sendMessageToBackend(numericConversationId, 'user', text);
-          console.log('[Consultation] User message saved');
           // AI 响应会在 sendMessage 内部处理后保存
           const aiMessage = updated.messages[updated.messages.length - 1];
           if (aiMessage) {
-            console.log('[Consultation] Saving AI message to backend...');
             await sendMessageToBackend(numericConversationId, 'assistant', aiMessage.content);
-            console.log('[Consultation] AI message saved');
           }
         } catch (backendError: any) {
           console.error('Save to backend error:', backendError?.response?.data || backendError);
         }
       } else {
-        console.log('[Consultation] No valid conversation ID, skipping backend save');
       }
 
       // 获取 AI 返回的消息
@@ -479,9 +463,10 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
           {isPending ? (
             // 等待回复时显示加载动画 - 三个点循环缩放
             <View style={styles.typingIndicator}>
-              <Animated.Text style={{ fontSize: 32, color: colors.primary, fontWeight: 'bold', transform: [{ scale: dot1Anim }] }}>·</Animated.Text>
-              <Animated.Text style={{ fontSize: 32, color: colors.primary, fontWeight: 'bold', marginHorizontal: 4, transform: [{ scale: dot2Anim }] }}>·</Animated.Text>
-              <Animated.Text style={{ fontSize: 32, color: colors.primary, fontWeight: 'bold', transform: [{ scale: dot3Anim }] }}>·</Animated.Text>
+              {/* 三个点是图形不是文字：用 5pt 圆点缩放，不借 32px 的字形冒充圆点 */}
+              <Animated.View style={[styles.typingDot, { transform: [{ scale: dot1Anim }] }]} />
+              <Animated.View style={[styles.typingDot, styles.typingDotMid, { transform: [{ scale: dot2Anim }] }]} />
+              <Animated.View style={[styles.typingDot, { transform: [{ scale: dot3Anim }] }]} />
             </View>
           ) : isTyping ? (
             <TypewriterText text={item.content} onComplete={handleTypingComplete} />
@@ -517,7 +502,7 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
     <SafeAreaView style={styles.container}>
       {/* 头部 */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onGoBack} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" onPress={onGoBack} style={styles.backBtn}>
           <Icons.ChevronLeft size={24} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
@@ -525,6 +510,7 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
           {isTyping && <Text style={styles.headerSubtitle}>正在输入...</Text>}
         </View>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="新建对话"
           style={styles.newChatBtn}
           onPress={() => {
             const newConv = createConversation(diagnosisContext);
@@ -555,7 +541,7 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
         keyboardVerticalOffset={0}
       >
         <View style={styles.inputContainer}>
-          <TouchableOpacity style={styles.attachBtn} onPress={handleAttachImage}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="发送图片" style={styles.attachBtn} onPress={handleAttachImage}>
             <Icons.Image size={22} color={colors.primary} />
           </TouchableOpacity>
 
@@ -580,6 +566,7 @@ export function ConsultationScreen({ onGoBack, conversationId, diagnosisContext 
           </View>
 
           <TouchableOpacity
+            accessibilityRole="button" accessibilityLabel="发送"
             style={[
               styles.sendBtn,
               (!inputText.trim() || isLoading) && styles.sendBtnDisabled,
@@ -623,7 +610,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: fontSize.xs,
-    color: colors.primary,
+    color: colors.primaryInk,
     marginTop: 2,
   },
   newChatBtn: {
@@ -677,11 +664,11 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: fontSize.md,
     color: colors.text,
-    lineHeight: 22,
+    lineHeight: typography.body.lineHeight,
   },
   cursor: {
-    color: colors.primary,
-    fontWeight: 'bold',
+    color: colors.primaryInk,
+    fontWeight: fontWeight.bold,
   },
   typingIndicator: {
     flexDirection: 'row',
@@ -701,7 +688,7 @@ const styles = StyleSheet.create({
   aiNamePrefix: {
     fontSize: fontSize.xl,
     fontWeight: fontWeight.bold,
-    color: colors.primary,
+    color: colors.primaryInk,
     marginBottom: spacing.sm,
   },
   userMessageText: {
@@ -730,7 +717,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     color: colors['text-secondary'],
     textAlign: 'center',
-    lineHeight: 24,
+    lineHeight: typography.body.lineHeight,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -778,8 +765,8 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   sendBtnDisabled: {
+    // 禁用态不上浮：没有阴影可去掉，也就不要 spread 一个不存在的 key
     backgroundColor: colors.border,
-    ...shadows.none,
   },
 });
 
@@ -788,14 +775,14 @@ const markdownStyles = {
   body: {
     color: colors.text,
     fontSize: fontSize.md,
-    lineHeight: 24,
+    lineHeight: typography.body.lineHeight,
   },
   paragraph: {
     marginVertical: spacing.xs,
   },
   strong: {
-    fontWeight: 'bold' as const,
-    color: colors.primary,
+    fontWeight: fontWeight.bold,
+    color: colors.primaryInk,
   },
   em: {
     fontStyle: 'italic' as const,
@@ -812,11 +799,11 @@ const markdownStyles = {
   },
   bullet_list_icon: {
     marginRight: spacing.sm,
-    color: colors.primary,
+    color: colors.primaryInk,
   },
   code_inline: {
     backgroundColor: colors.background,
-    color: colors.primary,
+    color: colors.primaryInk,
     paddingHorizontal: spacing.xs,
     paddingVertical: 2,
     borderRadius: 4,

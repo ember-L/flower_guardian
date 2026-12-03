@@ -11,7 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { getCart, updateCartItem, deleteCartItem, clearCart, Cart, CartItem } from '../services/storeService';
-import { colors, spacing, shadows, alpha, palette } from '../constants/theme';
+import { colors, spacing, shadows, alpha, palette, borderRadius, typography, fontWeight } from '../constants/theme';
 import { API_BASE_URL } from '../services/config';
 import { toAbsoluteUrl } from '../utils/media';
 import { NavigationProps } from '../navigation/AppNavigator';
@@ -152,8 +152,8 @@ export function CartScreen({ onGoBack, onNavigate, onTabChange, isLoggedIn, onRe
       {/* 头部 - 渐变背景 */}
       <View style={styles.headerGradient}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onGoBack}>
-            <Icons.ArrowLeft size={24} color={colors.white} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回" style={styles.backBtn} onPress={onGoBack}>
+            <Icons.ArrowLeft size={24} color={palette.roseDeep} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>购物车</Text>
           {cart && cart.items.length > 0 ? (
@@ -204,17 +204,18 @@ export function CartScreen({ onGoBack, onNavigate, onTabChange, isLoggedIn, onRe
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  headerGradient: { backgroundColor: colors.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
+  // 头部不再整块铺粉：粉是「可以做的事」的颜色，页面顶部只留一层暖纸
+  headerGradient: { backgroundColor: palette.roseWash, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     padding: spacing.lg, paddingTop: spacing.xl * 1.5, paddingBottom: spacing.lg,
   },
   backBtn: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: alpha(palette.white, 0.2),
+    width: 36, height: 36, borderRadius: borderRadius.full, backgroundColor: palette.roseTint,
     justifyContent: 'center', alignItems: 'center',
   },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: colors.white, flex: 1, textAlign: 'center', marginHorizontal: 36 },
-  clearBtn: { color: colors.white, fontSize: 14 },
+  headerTitle: { ...typography.headline, color: colors.text, flex: 1, textAlign: 'center', marginHorizontal: 36 },
+  clearBtn: { color: colors.primaryInk, fontSize: typography.body.fontSize },
   placeholder: { width: 36 },
   listContent: { padding: spacing.md },
   cartItem: {
@@ -223,23 +224,23 @@ const styles = StyleSheet.create({
   },
   productImage: { width: 80, height: 80, borderRadius: 8, backgroundColor: colors.background },
   itemInfo: { flex: 1, marginLeft: spacing.sm },
-  productName: { fontSize: 14, fontWeight: '600', color: colors.text },
-  productPrice: { fontSize: 14, color: colors.primary, marginTop: 4 },
+  productName: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
+  productPrice: { fontSize: typography.body.fontSize, color: colors.primaryInk, marginTop: 4 },
   quantityRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xs },
-  qtyBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
-  qtyBtnText: { fontSize: 16, fontWeight: 'bold', color: colors.text },
-  quantity: { marginHorizontal: 12, fontSize: 14 },
+  qtyBtn: { width: 28, height: 28, borderRadius: borderRadius.full, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
+  qtyBtnText: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.bold, color: colors.text },
+  quantity: { marginHorizontal: 12, fontSize: typography.body.fontSize },
   itemRight: { alignItems: 'flex-end', justifyContent: 'space-between' },
-  subtotal: { fontSize: 16, fontWeight: 'bold', color: colors.primary },
-  deleteBtn: { color: colors.error, fontSize: 12 },
+  subtotal: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.bold, color: colors.primaryInk, fontVariant: ['tabular-nums'] },
+  deleteBtn: { color: colors.error, fontSize: typography.label.fontSize },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { fontSize: 16, color: colors['text-tertiary'] },
+  emptyText: { fontSize: typography.bodyLarge.fontSize, color: colors['text-tertiary'] },
   shopBtn: { marginTop: spacing.md, paddingHorizontal: 24, paddingVertical: 12, backgroundColor: colors.primary, borderRadius: 24 },
-  shopBtnText: { color: colors.white, fontWeight: '600' },
+  shopBtnText: { color: colors.white, fontWeight: fontWeight.semibold },
   footer: { backgroundColor: colors.white, padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.background },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
-  totalLabel: { fontSize: 14, color: colors['text-secondary'] },
-  totalAmount: { fontSize: 20, fontWeight: 'bold', color: colors.primary },
+  totalLabel: { fontSize: typography.body.fontSize, color: colors['text-secondary'] },
+  totalAmount: { ...typography.title, fontWeight: fontWeight.bold, color: colors.primaryInk, fontVariant: ['tabular-nums'] },
   checkoutBtn: { backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 24, alignItems: 'center' },
-  checkoutBtnText: { color: colors.white, fontSize: 16, fontWeight: '600' },
+  checkoutBtnText: { color: colors.white, fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
 });

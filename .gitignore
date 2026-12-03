@@ -3,6 +3,7 @@ software/
 docs/diagrams/
 .gradle-home/
 .avd/
+.build/chrome
 APP/.shots
 APP/tests/*
 !APP/tests/photoFormData.test.ts

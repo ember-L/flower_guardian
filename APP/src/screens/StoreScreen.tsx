@@ -20,9 +20,10 @@ import {
   Product,
 } from '../services/storeService';
 import { API_BASE_URL } from '../services/config';
-import { colors, spacing, shadows, alpha, palette } from '../constants/theme';
+import { colors, spacing, shadows, alpha, palette, fontSize, typography, fontWeight } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { Icons } from '../components/Icon';
+import { TabHero } from '../components/TabHero';
 import { SkeletonBlock } from '../components/Skeleton';
 import { toAbsoluteUrl } from '../utils/media';
 import { getApiErrorMessage } from '../utils/resilience';
@@ -251,19 +252,15 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.headerGradient}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>植物商城</Text>
-          <View style={styles.headerButtons}>
-            <TouchableOpacity style={styles.headerBtn} onPress={navigateToOrders} accessibilityRole="button" accessibilityLabel="我的订单">
-              <Icons.FileText size={20} color={colors.white} />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.headerBtn} onPress={navigateToCart} accessibilityRole="button" accessibilityLabel="购物车">
-              <Icons.ShoppingCart size={20} color={colors.white} />
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
+      <TabHero
+        title="植物商城"
+        subtitle="植物与养护用品"
+        icon={Icons.Leaf}
+        actions={[
+          { label: '我的订单', icon: Icons.FileText, onPress: navigateToOrders },
+          { label: '购物车', icon: Icons.ShoppingCart, onPress: navigateToCart },
+        ]}
+      />
 
       <View style={styles.searchContainer}>
         <View style={styles.searchIcon}>
@@ -375,33 +372,6 @@ function SkeletonGrid() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  headerGradient: { backgroundColor: colors.primary, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
-  header: {
-    padding: spacing.lg,
-    paddingTop: spacing.xl * 1.5,
-    paddingBottom: spacing.lg,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: colors.white,
-    textShadowColor: alpha(palette.black, 0.15),
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  headerButtons: { flexDirection: 'row', gap: spacing.sm },
-  headerBtn: {
-    padding: spacing.xs,
-    backgroundColor: alpha(palette.white, 0.2),
-    borderRadius: 12,
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -410,7 +380,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     marginHorizontal: spacing.lg,
-    marginTop: -spacing.md,
+    marginTop: spacing.lg,
     marginBottom: spacing.sm,
     shadowColor: colors.black,
     shadowOffset: { width: 0, height: 2 },
@@ -426,7 +396,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchInput: { flex: 1, marginLeft: spacing.sm, fontSize: 15, color: colors.text },
+  searchInput: { flex: 1, marginLeft: spacing.sm, fontSize: typography.body.fontSize, color: colors.text },
   clearBtn: { padding: 6 },
   chipScroll: { flexGrow: 0, maxHeight: 40 },
   chipRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: 'center' },
@@ -440,8 +410,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 13, color: colors['text-secondary'] },
-  chipTextActive: { color: colors.white, fontWeight: '600' },
+  chipText: { fontSize: typography.label.fontSize, color: colors['text-secondary'] },
+  chipTextActive: { color: colors.white, fontWeight: fontWeight.semibold },
   sortRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -449,11 +419,11 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     marginBottom: spacing.xs,
   },
-  resultCount: { fontSize: 12, color: colors['text-tertiary'], minWidth: 56 },
+  resultCount: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], minWidth: 56 },
   sortOptions: { gap: spacing.md, alignItems: 'center' },
   sortItem: { paddingVertical: 4 },
-  sortText: { fontSize: 12, color: colors['text-secondary'] },
-  sortTextActive: { color: colors.primary, fontWeight: '600' },
+  sortText: { fontSize: typography.label.fontSize, color: colors['text-secondary'] },
+  sortTextActive: { color: colors.primaryInk, fontWeight: fontWeight.semibold },
   listContent: { paddingHorizontal: spacing.xs + 4, paddingBottom: 100 },
   columnWrapper: { gap: spacing.sm },
   productCard: {
@@ -475,13 +445,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  soldOutText: { color: colors.white, fontSize: 11 },
+  soldOutText: { color: colors.white, fontSize: typography.caption.fontSize },
   productInfo: { padding: spacing.sm, gap: 4 },
-  productName: { fontSize: 14, fontWeight: '600', color: colors.text, lineHeight: 19, minHeight: 38 },
+  productName: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text, lineHeight: typography.body.lineHeight, minHeight: 44 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   tag: {
-    fontSize: 10,
-    color: colors.primary,
+    fontSize: fontSize.xs,
+    color: colors.primaryInk,
     backgroundColor: colors.primary + '12',
     borderRadius: 4,
     paddingHorizontal: 5,
@@ -489,8 +459,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  productPrice: { fontSize: 16, fontWeight: 'bold', color: colors.primary },
-  productStock: { fontSize: 11, color: colors['text-tertiary'] },
+  productPrice: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.bold, color: colors.primaryInk },
+  productStock: { fontSize: typography.caption.fontSize, color: colors['text-tertiary'] },
   productStockLow: { color: colors.warning },
   addRow: {
     paddingHorizontal: spacing.sm,
@@ -507,11 +477,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   addBtnDisabled: { borderColor: colors.border, backgroundColor: colors.background },
-  addBtnText: { fontSize: 12, color: colors.primary, fontWeight: '600' },
+  addBtnText: { fontSize: typography.label.fontSize, color: colors.primaryInk, fontWeight: fontWeight.semibold },
   addBtnTextDisabled: { color: colors['text-tertiary'] },
   stateBox: { alignItems: 'center', paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg, gap: spacing.sm },
-  stateTitle: { fontSize: 16, fontWeight: '600', color: colors.text },
-  stateHint: { fontSize: 13, color: colors['text-tertiary'], textAlign: 'center', lineHeight: 19 },
+  stateTitle: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
+  stateHint: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], textAlign: 'center', lineHeight: typography.label.lineHeight },
   stateBtn: {
     marginTop: spacing.sm,
     flexDirection: 'row',
@@ -522,7 +492,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     height: 40,
   },
-  stateBtnText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  stateBtnText: { color: colors.white, fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold },
   stateBtnGhost: {
     marginTop: spacing.sm,
     borderRadius: 20,
@@ -533,7 +503,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
-  stateBtnGhostText: { color: colors['text-secondary'], fontSize: 14 },
+  stateBtnGhostText: { color: colors['text-secondary'], fontSize: typography.body.fontSize },
   skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: spacing.sm },
   skeletonCard: {
     width: '46%',
@@ -545,7 +515,7 @@ const styles = StyleSheet.create({
   },
   skeletonImage: { height: 130, borderRadius: 0 },
   skeletonBody: { padding: spacing.sm, gap: 8 },
-  footerHint: { textAlign: 'center', color: colors['text-tertiary'], fontSize: 12, paddingVertical: spacing.lg },
+  footerHint: { textAlign: 'center', color: colors['text-tertiary'], fontSize: typography.label.fontSize, paddingVertical: spacing.lg },
   toast: {
     position: 'absolute',
     left: spacing.lg,
@@ -557,5 +527,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   toastWarn: { backgroundColor: alpha(palette.brandPinkDark, 0.94) },
-  toastText: { color: colors.white, fontSize: 13, textAlign: 'center' },
+  toastText: { color: colors.white, fontSize: typography.label.fontSize, textAlign: 'center' },
 });

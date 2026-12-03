@@ -3,7 +3,7 @@ import React, { useState, useRef } from 'react';
 import { View, StyleSheet, TextInput, TouchableOpacity, Text, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
-import { colors, spacing } from '../constants/theme';
+import { colors, spacing, borderRadius, typography, fontWeight } from '../constants/theme';
 import { register } from '../services/auth';
 import axios from 'axios';
 import { API_BASE_URL } from '../services/config';
@@ -322,13 +322,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   title: {
-    fontSize: 28,
-    fontWeight: 'bold',
+    ...typography.display,
     color: colors.text,
     marginBottom: spacing.xs,
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors['text-secondary'],
   },
   form: {
@@ -342,7 +341,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
@@ -358,7 +357,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     paddingHorizontal: spacing.md,
-    fontSize: 16,
+    fontSize: typography.bodyLarge.fontSize,
     color: colors.text,
   },
   eyeButton: {
@@ -367,7 +366,7 @@ const styles = StyleSheet.create({
   codeButton: {
     backgroundColor: colors.primary,
     paddingHorizontal: spacing.md,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -376,13 +375,13 @@ const styles = StyleSheet.create({
   },
   codeButtonText: {
     color: colors.white,
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   registerButton: {
     backgroundColor: colors.primary,
     paddingVertical: spacing.md,
-    borderRadius: 14,
+    borderRadius: borderRadius.control,
     alignItems: 'center',
     marginTop: spacing.md,
     shadowColor: colors.primary,
@@ -397,8 +396,8 @@ const styles = StyleSheet.create({
   },
   registerButtonText: {
     color: colors.white,
-    fontSize: 17,
-    fontWeight: '600',
+    fontSize: typography.bodyLarge.fontSize,
+    fontWeight: fontWeight.semibold,
   },
   loginSection: {
     flexDirection: 'row',
@@ -409,11 +408,11 @@ const styles = StyleSheet.create({
   },
   loginText: {
     color: colors['text-secondary'],
-    fontSize: 15,
+    fontSize: typography.body.fontSize,
   },
   loginLink: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '600',
+    color: colors.primaryInk,
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
   },
 });
