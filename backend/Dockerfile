@@ -45,6 +45,9 @@ RUN pip install --index-url "${PIP_INDEX_URL}" --extra-index-url "${TORCH_INDEX_
 RUN pip install --index-url "${PIP_INDEX_URL}" --retries 3 -r requirements.txt
 
 COPY backend/app ./app
+# app/api/endpoints/admin_qr.py 在导入期 from scripts.generate_qr_sheet import render_sheet，
+# 缺这个目录会导致 uvicorn 启动即 ModuleNotFoundError（路由导入是模块级的）。
+COPY backend/scripts ./scripts
 COPY backend/models ./models
 COPY backend/static ./static
 # 旧植物照片接口使用 backend/uploads 相对路径，共用上传卷。

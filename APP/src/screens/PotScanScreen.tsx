@@ -98,6 +98,9 @@ export function PotScanScreen({
           ],
           { cancelable: false, onDismiss: unlockScanner }
         );
+      } else if (status === 401) {
+        unlockScanner();
+        Alert.alert('请重新登录', '登录状态已失效，请重新登录后再认领花盆');
       } else if (status === 400) {
         unlockScanner();
         Alert.alert('设备编号不可用', '请核对编号后重试');

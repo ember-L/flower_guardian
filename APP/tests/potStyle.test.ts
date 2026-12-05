@@ -4,7 +4,7 @@ import test from "node:test";
 // @ts-ignore
 import assert from "node:assert/strict";
 // @ts-ignore
-import { STYLE_KINDS, kindFor, normalizeStyle } from "../src/utils/potStyle.ts";
+import { STYLE_KINDS, kindFor, matchPlantStyle, normalizeStyle } from "../src/utils/potStyle.ts";
 
 test("maps keywords by priority", () => {
   assert.equal(kindFor("月季"), "flower");
@@ -23,4 +23,11 @@ test("normalizes only known styles and falls back deterministically", () => {
   const b = kindFor("未知植物XYZ", 5);
   assert.ok(STYLE_KINDS.includes(a));
   assert.equal(a, b);
+});
+
+
+test("matches plant types without assigning a visual fallback for care rules", () => {
+  assert.equal(matchPlantStyle("石莲花"), "succulent");
+  assert.equal(matchPlantStyle("绿萝"), "pothos");
+  assert.equal(matchPlantStyle("薄荷"), null);
 });

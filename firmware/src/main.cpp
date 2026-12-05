@@ -30,7 +30,7 @@
 #include "wifi_config.h"
 #include "wifi_provision.h"
 
-#define FIRMWARE_VERSION "0.6.0"   // v0.6.0：设备编号存入 NVS，支持串口 setcode 现场写号
+#define FIRMWARE_VERSION "0.6.1"   // 上报空气温湿度，并标记模拟土温
 
 // LED 引脚统一从"硬件地图" board_pins.h 取，不要在各文件里各写各的
 #define LED_PIN PIN_BUILTIN_LED
@@ -541,7 +541,7 @@ void soilShowRaw() {
  * lightLux 返回 -1 表示"没读到"（传感器没接或这一帧出错），
  * 上报时会写成 null，后端和 App 都能正确处理空值。
  */
-void readSensors(float &soilMoisture, float &soilTemp, float &lightLux,float &airtemp,float &airhum) {
+bool readSensors(float &soilMoisture, float &soilTemp, float &lightLux,float &airtemp,float &airhum) {
   // ---- 土壤湿度：真实 ADC 读数，未接线自动回退模拟值 ----
   int mn, mx;
   int raw = readSoilRaw(mn, mx);
@@ -602,10 +602,11 @@ void readSensors(float &soilMoisture, float &soilTemp, float &lightLux,float &ai
       Serial.println("[SHT30] 连续读取失败，转入自动重探");
     }
   }
+  return stable;
 }
 
 /** 把一条传感器数据 POST 给后台；返回 HTTP 状态码（0 表示请求都没发出去） */
-int postReading(float soilMoisture, float soilTemp, float lightLux) {
+int postReading(float soilMoisture, float soilTemp, float lightLux, float airTemp, float airHumidity, bool soilMeasured) {
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("WiFi 未连接，跳过本次上报");
     return 0;
@@ -624,12 +625,21 @@ int postReading(float soilMoisture, float soilTemp, float lightLux) {
     snprintf(lightStr, sizeof(lightStr), "null");
   }
 
+  char airTempStr[24] = "null";
+  char airHumidityStr[24] = "null";
+  if (isfinite(airTemp) && airTemp >= -40.0f && airTemp <= 125.0f) {
+    snprintf(airTempStr, sizeof(airTempStr), "%.1f", airTemp);
+  }
+  if (isfinite(airHumidity) && airHumidity >= 0.0f && airHumidity <= 100.0f) {
+    snprintf(airHumidityStr, sizeof(airHumidityStr), "%.1f", airHumidity);
+  }
+
   // 手工拼 JSON（不引入 ArduinoJson 库，减少依赖；字段少时够用）
   char body[320];
   snprintf(body, sizeof(body),
-           "{\"soil_moisture\":%.1f,\"soil_temp\":%.1f,\"light_lux\":%s,"
-           "\"firmware\":\"%s\",\"ip_address\":\"%s\"}",
-           soilMoisture, soilTemp, lightStr, FIRMWARE_VERSION,
+           "{\"soil_moisture\":%.1f,\"soil_moisture_simulated\":%s,\"soil_temp\":%.1f,\"soil_temp_simulated\":true,"
+           "\"light_lux\":%s,\"air_temp\":%s,\"air_humidity\":%s,\"firmware\":\"%s\",\"ip_address\":\"%s\"}",
+           soilMoisture, soilMeasured ? "false" : "true", soilTemp, lightStr, airTempStr, airHumidityStr, FIRMWARE_VERSION,
            WiFi.localIP().toString().c_str());
 
   http.begin(url);
@@ -1083,9 +1093,10 @@ void loop() {
   if (millis() - lastReportTime >= REPORT_INTERVAL) {
     lastReportTime = millis();
 
-    float soilMoisture, soilTemp, lightLux;
+    static float soilMoisture = 45.0f;
+    float soilTemp, lightLux;
     float airtemp, airhum;   // R8：readSensors 的空气温湿度出参（SHT30）
-    readSensors(soilMoisture, soilTemp, lightLux, airtemp, airhum);
+    const bool soilMeasured = readSensors(soilMoisture, soilTemp, lightLux, airtemp, airhum);
 
     // 串口实时打印一次完整读数（调试/答辩演示时看这个最直观）
     // 注意：这里必须先把结果存进 String 变量再取 c_str()。
@@ -1096,7 +1107,7 @@ void loop() {
     Serial.printf("  读数 → 湿度 %s | 土温 %.1f℃ | 光照 %s\n",
                   soilText.c_str(), soilTemp, lightText.c_str());
 
-    int code = postReading(soilMoisture, soilTemp, lightLux);
+    int code = postReading(soilMoisture, soilTemp, lightLux, airtemp, airhum, soilMeasured);
     if (code != 200 && code != 201) {
       // 上报异常：LED 急促闪三下，方便远距离一眼看出问题
       for (int i = 0; i < 3; i++) {

@@ -176,20 +176,34 @@ describe("authenticated requests", () => {
     expect(JSON.parse(init.body as string)).toMatchObject({ name: "绿萝水培套装", price: 35 });
   });
 
+  it("sends a manual alert with the admin token", async () => {
+    const fetchStub = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({ id: 7 }));
+    vi.stubGlobal("fetch", fetchStub);
+    setToken("token-abc");
+    const payload = { device_code: "FG-ALERT-01", title: "设备检查", message: "请检查接线", level: "warn" } as const;
+
+    await expect(api.sendAlert(payload)).resolves.toMatchObject({ id: 7 });
+    expect(fetchStub).toHaveBeenCalledWith(`${DEFAULT_API_BASE}/api/device-alerts`, expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({ Authorization: "Bearer token-abc" }),
+      body: JSON.stringify(payload),
+    }));
+  });
+
   it("encodes device codes and keeps the legacy endpoints", async () => {
     const fetchStub = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({ items: [] }));
     vi.stubGlobal("fetch", fetchStub);
 
     await api.device("FG-ESP32/001");
-    await api.deviceReadings("FG-ESP32/001", 48);
-    await api.deviceAlerts();
+    await api.deviceReadings("FG-ESP32/001", 48, 20);
+    await api.deviceAlerts({ size: 100 });
     await api.acknowledgeAlert(7);
 
     const urls = fetchStub.mock.calls.map((call) => (call as [string])[0]);
     expect(urls[0]).toBe(`${DEFAULT_API_BASE}/api/admin/devices/FG-ESP32%2F001`);
-    expect(urls[1]).toBe(`${DEFAULT_API_BASE}/api/admin/devices/FG-ESP32%2F001/readings?hours=48`);
-    expect(urls[2]).toBe(`${DEFAULT_API_BASE}/api/admin/device-alerts`);
-    expect(urls[3]).toBe(`${DEFAULT_API_BASE}/api/admin/device-alerts/7/ack`);
+    expect(urls[1]).toBe(`${DEFAULT_API_BASE}/api/admin/devices/FG-ESP32%2F001/readings?hours=48&limit=20`);
+    expect(urls[2]).toBe(`${DEFAULT_API_BASE}/api/device-alerts?page_size=100`);
+    expect(urls[3]).toBe(`${DEFAULT_API_BASE}/api/device-alerts/7/acknowledge`);
   });
 });
 

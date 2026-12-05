@@ -289,27 +289,69 @@ adb connect <手机IP>:5555
 开发模式默认无需修改源码：App 会自动读取运行 Metro 的电脑 IP，拼成
 `http://<电脑IP>:8000`；Android 模拟器会自动把 `localhost` 换成 `10.0.2.2`。
 
-需要指定其他后端时，在 `APP/.env.local` 中覆盖（该文件不提交）：
+需要指定其他后端时，在 `APP/.env.local`（优先级更高）或 `APP/.env` 中覆盖（两者都不提交）：
 
 ```bash
 # 必须是纯 origin，不带 /api，也不要带尾斜杠
-EXPO_PUBLIC_API_BASE_URL=http://192.168.1.100:8000
+EXPO_PUBLIC_API_BASE_URL=http://124.223.106.111
 
 # 可选：自动推导主机时使用的端口，默认 8000
 EXPO_PUBLIC_API_PORT=8000
 ```
 
-优先级：`EXPO_PUBLIC_API_BASE_URL` > 开发机 Metro 地址 > 兜底地址。
-自动推导只适用于 Metro 的 LAN 模式；使用 `--tunnel` 或远程 Metro 时请在 `.env.local` 显式指定。
-修改 `.env.local` 后需重启 Metro（`npx expo start -c`）；release 包在构建时固化该值，
-需在构建环境（如 EAS 环境变量）中配置。
+加载顺序由 `@expo/env` 决定：`.env.production.local` → `.env.local` → `.env.production` → `.env`，
+同名变量先出现的胜出，所以 `.env.local` 会盖掉 `.env`。
+
+优先级：`EXPO_PUBLIC_API_BASE_URL` > 开发机 Metro 地址 > `src/services/config.ts:13` 的兜底地址。
+自动推导只适用于 Metro 的 LAN 模式；使用 `--tunnel` 或远程 Metro 时请显式指定。
+修改后需重启 Metro（`npx expo start -c`）；release 包在构建时固化该值，改完必须重新构建。
 
 | 运行环境 | API 地址 |
 |---------|----------|
-| iOS 模拟器 | 自动取 Mac 的局域网 IP，或用 `.env.local` 指定 |
-| iOS 真机 | 自动取 Mac 的局域网 IP，或后端服务器实际 IP/域名 |
+| 后端部署在云服务器 | 写 web 入口，如 `http://124.223.106.111`（80 端口）。**不要写 `:8000`**：backend 的 8000 不映射到宿主机，只有 web 的端口对外 |
+| iOS 模拟器 | 自动取 Mac 的局域网 IP，或显式指定 |
+| iOS 真机 | 同上，但后端是明文 HTTP 时还需放行 ATS，见下 |
 | Android 模拟器 | 自动映射到 `10.0.2.2`（主机 localhost） |
 | Android 真机 | 自动取电脑局域网 IP，或后端服务器实际 IP/域名 |
+
+#### 明文 HTTP（http:// 而非 https://）放行
+
+开关写在**原生工程**里，不在 `app.json`。`app.json` 的 `ios.infoPlist` 只在 `expo prebuild` 时
+写进原生工程一次，而本项目直接使用已提交的 `ios/`、`android/` 目录，所以改 `app.json` 不生效。
+
+**Android**：`android/app/src/main/AndroidManifest.xml:18` 的 `android:usesCleartextTraffic="true"`，
+debug 和 release 都继承，默认就能连 HTTP，无需改动。
+
+**iOS**：`ios/app/Info.plist` 的 `NSAppTransportSecurity`。这里有三个坑：
+
+1. `NSAllowsLocalNetworking` 只豁免局域网私网地址（`192.168.x`、`10.x`、`172.16-31.x`、`.local`），
+   **公网 IP 不在豁免范围**，光靠它会报 `NSURLErrorDomain -1022`。
+2. 更关键的是：**iOS 10 起，字典里只要出现 `NSAllowsLocalNetworking`，`NSAllowsArbitraryLoads`
+   就会被系统忽略并按 `NO` 处理**（Apple 文档原文：the value of `NSAllowsArbitraryLoads` key is
+   ignored—and the default value of `NO` used instead）。两个键同时写，等于 ATS 仍然全开。
+   所以必须**删掉 `NSAllowsLocalNetworking`**。
+3. 当前配置用 `NSExceptionDomains` 精确放行了后端 IP 和花盆配网热点 `192.168.4.1`：
+
+```xml
+<key>NSAppTransportSecurity</key>
+<dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <true/>
+    <key>NSExceptionDomains</key>
+    <dict>
+        <key>124.223.106.111</key>
+        <dict>
+            <key>NSExceptionAllowsInsecureHTTPLoads</key>
+            <true/>
+            <key>NSIncludesSubdomains</key>
+            <true/>
+        </dict>
+    </dict>
+</dict>
+```
+
+换后端 IP 时记得同步改这里（或改用域名）。`Info.plist` 编译进二进制，改完必须重新编译安装，
+热更新无效。后端上 HTTPS 后把 `NSAllowsArbitraryLoads` 改回 `false` 并删掉例外域。
 
 ### 应用图标配置
 
@@ -398,6 +440,33 @@ cd APP/android
 - APK：`android/app/build/outputs/apk/release/app-release.apk`
 - AAB：`android/app/build/outputs/bundle/release/app-release.aab`
 
+#### 包体积
+
+`android/gradle.properties` 里有几个直接影响 release 包体积的开关：
+
+| 属性 | 值 | 作用 |
+| --- | --- | --- |
+| `reactNativeArchitectures` | `armeabi-v7a,arm64-v8a` | 只打真机架构。x86/x86_64 只服务模拟器，会多占约 50MB |
+| `android.enableMinifyInReleaseBuilds` | `true` | R8 代码压缩 |
+| `android.enableShrinkResourcesInReleaseBuilds` | `true` | 剔除无人引用的资源 |
+| `android.enableBundleCompression` | `true` | JS bundle 压进 APK，而不是原样 Stored |
+| `expo.gif.enabled` | `false` | 项目里没有 GIF 资源，省掉 Fresco 的 `libgifimage.so` |
+
+实测体积（`arm64-v8a` + `armeabi-v7a`）：release APK 48.5MB，AAB 38.3MB。
+AAB 上传 Google Play 后会按架构和屏幕密度再拆，用户实际下载通常在 25–30MB。
+
+**要在模拟器上跑**，用命令行临时覆盖架构，不要改回 gradle.properties：
+
+```bash
+./gradlew assembleDebug -PreactNativeArchitectures=x86_64
+```
+
+> `expo-camera` 的条码扫描（ML Kit `libbarhopper_v3.so`，每架构约 3–5MB）**不能关**：
+> `src/screens/PotScanScreen.tsx` 靠 `barcodeScannerSettings` 扫花盆二维码。
+> 注意：Expo SDK 58 把各 expo 模块聚合成 `:expo` 工程编译，`expo-camera/android/build.gradle`
+> 里那两个 `expo.camera.*-enabled` 开关**不会生效**（实测加 `-P` 也去不掉依赖），别再试了。
+> 真要砍只能改 `node_modules` 或用 patch-package，代价大于收益。
+
 要正式签名时，生成一次密钥（**生成后务必自己备份，丢了就再也无法更新同一个 App**）：
 
 ```bash
@@ -424,13 +493,33 @@ keyPassword=你的密码
 #### release 包连的是哪个后端
 
 `EXPO_PUBLIC_API_BASE_URL` 在**构建时**就被打进 JS bundle，运行期改不了。
-所以打 release 包之前先确认 `APP/.env.local` 里写的是真实服务器地址，然后：
+所以打 release 包之前先确认 `APP/.env`（或优先级更高的 `APP/.env.local`）里写的是真实服务器地址：
 
 ```bash
 cd APP/android
-./gradlew clean                # 换过 .env.local 建议 clean，避免用到旧 bundle
+./gradlew clean                # 换过 env 建议 clean，避免用到旧 bundle
 ./gradlew assembleRelease
 ```
+
+> ⚠️ `APP/.env` 被 `APP/.gitignore:45` 忽略。换一台机器 clone 下来直接打包时，这个文件不存在，
+> 会退回 `APP/src/services/config.ts:13` 的兜底地址（`http://172.20.10.6:8000`，一个局域网 IP），
+> 包能装但一联网就报错。构建机上必须先手动放好 `.env`。
+
+> ⚠️ `versionCode` / `versionName` 写死在 `android/app/build.gradle:95-96`。每次发新包必须把
+> `versionCode` 加一，否则手机上会提示「应用未安装」（同版本号不能覆盖安装）。
+
+#### release 包闪退，debug 正常
+
+`android/gradle.properties:32` 开了 `android.enableMinifyInReleaseBuilds=true`（R8 代码压缩），
+而 `android/app/proguard-rules.pro` 只 keep 了 reanimated 和 turbomodule。若 release 一启动就闪退，
+先排除压缩因素：
+
+```bash
+cd APP/android
+./gradlew assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false
+```
+
+确认是 R8 剥掉了反射调用的类后，再往 `proguard-rules.pro` 补规则，不要直接把开关永久关掉。
 
 #### 安装到手机
 
@@ -449,6 +538,9 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 | `Could not resolve com.android.tools.build:gradle` | 访问不到 `dl.google.com`（公司网络/代理） | 挂代理，或改用国内 Maven 镜像 |
 | `Gradle wrapper ... Operation not permitted` | 沙箱/权限限制写 `~/.gradle` | 指定 `GRADLE_USER_HOME` 到可写目录 |
 | 首次构建极慢 | 要下载 Gradle 发行版 + 全部依赖（数 GB） | 耐心等一次，之后走缓存 |
+| release 一启动就闪退 | R8 压缩剥掉了反射调用的类 | 见上一节「release 包闪退」 |
+| 提示「应用未安装」 | `versionCode` 没加一，与已装版本冲突 | 改 `android/app/build.gradle:95` |
+| 装好后连不上后端 | 构建机上没有 `.env`，打进了兜底局域网地址 | 放好 `.env` 后 `./gradlew clean` 重打 |
 
 ### iOS 打包
 

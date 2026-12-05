@@ -46,6 +46,7 @@ export function DeviceDetail(): JSX.Element {
   const [editName, setEditName] = useState("");
   const [editLocation, setEditLocation] = useState("");
   const [thresholds, setThresholds] = useState<Thresholds | null>(null);
+  const [duration, setDuration] = useState<string | null>(null);
   const [calibration, setCalibration] = useState<{ airRaw: string; waterRaw: string } | null>(null);
 
   /* The list endpoint only returns the latest reading. Pull the detail endpoint
@@ -53,6 +54,11 @@ export function DeviceDetail(): JSX.Element {
   useEffect(() => {
     void loadDevice(code);
   }, [code, loadDevice]);
+
+  useEffect(() => {
+    setThresholds(null);
+    setDuration(null);
+  }, [code]);
 
   /* 每 3 秒自动刷新最新读数（设备每 10 秒上报一次）；编辑弹窗打开时暂停，
      避免刷新重渲染打断输入。 */
@@ -122,7 +128,7 @@ export function DeviceDetail(): JSX.Element {
   const issues = deviceIssues(device, now);
   const readings = device.readings || [];
   const t = device.thresholds;
-  const deviceAlerts = data.alerts.filter((a) => a.device_code === device.code && !a.acknowledged);
+  const deviceAlerts = data.alerts.filter((a) => a.device_code === device.code && !a.acknowledged && !a.resolved_at);
   const window24 = readings.filter((r) => now - new Date(r.created_at).getTime() < 24 * 3600 * 1000);
 
   const form = thresholds ?? {
@@ -169,6 +175,7 @@ export function DeviceDetail(): JSX.Element {
       luxMin: Number(form.luxMin),
       luxMax: Number(form.luxMax),
       alarm: form.alarm,
+      durationSeconds: Number(duration ?? t.durationSeconds ?? 60),
     };
     if (
       next.moistureMin >= next.moistureMax ||
@@ -182,7 +189,8 @@ export function DeviceDetail(): JSX.Element {
     }
     try {
       await saveDevice(device.code, { thresholds: next });
-      toast("阈值已保存");
+      setThresholds(null);
+      setDuration(null);
     } catch (error) {
       toast((error as Error).message, "error");
     }
@@ -740,7 +748,7 @@ Content-Type: application/json
         <div className="card__head">
           <div>
             <h2 id="dd-threshold-title">阈值与告警</h2>
-            <p>越界后在告警页生成记录</p>
+            <p>同一指标持续超过上限或低于下限达到设定时长后，系统生成告警。</p>
           </div>
         </div>
         <div className="card__body">
@@ -886,9 +894,21 @@ Content-Type: application/json
               />
             </div>
             <div className="field__hint">
-              光照阈值只在 06:00–20:00 判定，夜间不因低于下限而告警。
+              光照阈值按北京时间 06:00–20:00 判定。
             </div>
             </div>
+            <Field
+              label="持续异常时长（秒）"
+              name="durationSeconds"
+              type="number"
+              min={0}
+              max={86400}
+              step={1}
+              required
+              value={duration ?? String(t.durationSeconds ?? 60)}
+              onChange={setDuration}
+              hint="默认 60 秒，填 0 则立即触发。读数恢复、越界方向改变或上报间隔超过三个周期时重新计时。"
+            />
             </div>
             <div className="switch-row">
               <span>

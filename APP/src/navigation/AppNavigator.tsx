@@ -1,6 +1,6 @@
 // 导航配置 - 支持子页面跳转
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, Platform, TouchableOpacity, Text, BackHandler } from 'react-native';
+import { View, StyleSheet, Platform, TouchableOpacity, Text, BackHandler, AppState } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { colors, spacing, typography } from '../constants/theme';
@@ -38,6 +38,8 @@ import { NotificationScreen } from '../screens/NotificationScreen';
 import { PotScanScreen } from '../screens/PotScanScreen';
 import { PotSetupScreen } from '../screens/PotSetupScreen';
 import { getCurrentUser, isAuthenticated, logout as authLogout, checkAuthStatus } from '../services/auth';
+import { notificationService } from '../services/notificationService';
+import { startPushChannel, stopPushChannel } from '../services/pushChannel';
 import { SwipeBackWrapper } from '../components/SwipeBackWrapper';
 
 export type TabName = 'Identify' | 'Garden' | 'Encyclopedia' | 'Store' | 'Profile';
@@ -104,6 +106,20 @@ export function AppNavigator() {
     checkAuthStatus().then(setIsLoggedIn).finally(() => setAuthChecked(true));
   }, []);
 
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    // 登录后补齐两件事：注册远程推送 token，并把 WebSocket 推送通道接上。
+    // App 启动时通常还没登录，挂载期的连接会因拿不到 token 而失败，所以这里必须重连一次。
+    void notificationService.syncPushRegistration();
+    void startPushChannel();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      void notificationService.syncPushRegistration();
+      void startPushChannel();
+    });
+    return () => subscription.remove();
+  }, [isLoggedIn]);
+
   const handleLoginSuccess = () => {
     setIsLoggedIn(true);
 
@@ -120,6 +136,8 @@ export function AppNavigator() {
   };
 
   const handleLogout = async () => {
+    stopPushChannel();
+    await notificationService.syncPushRegistration(true);
     await authLogout();
     setIsLoggedIn(false);
     setCurrentTab('Identify');
@@ -257,7 +275,7 @@ export function AppNavigator() {
       return <PotScanScreen onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
     }
     if (currentSubPage === 'PotSetup') {
-      return <PotSetupScreen route={{ params: navParams || {} }} onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
+      return <PotSetupScreen route={{ params: navParams || {} }} onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
     }
     if (currentSubPage === 'Login') {
       return (
@@ -385,7 +403,7 @@ export function AppNavigator() {
         case 'PotScan':
           return <PotScanScreen onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
         case 'PotSetup':
-          return <PotSetupScreen route={{ params: params || {} }} onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} />;
+          return <PotSetupScreen route={{ params: params || {} }} onGoBack={handleGoBack} onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
         case 'Login':
           return <LoginScreen onGoBack={handleGoBack} onLoginSuccess={handleLoginSuccess} onSwitchToRegister={() => setCurrentSubPage('Register')} onSwitchToForgotPassword={() => setCurrentSubPage('ForgotPassword')} />;
         case 'Register':
@@ -411,7 +429,7 @@ export function AppNavigator() {
     // 主 Tab 页面
     switch (tab) {
       case 'Identify':
-        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
+        return <IdentifyScreen isPreview onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
       case 'Garden':
         return <GardenScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} onLogout={handleLogout} />;
       case 'Encyclopedia':
@@ -421,7 +439,7 @@ export function AppNavigator() {
       case 'Profile':
         return <ProfileScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onLogout={handleLogout} onRequireLogin={() => setCurrentSubPage('Login')} />;
       default:
-        return <IdentifyScreen onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
+        return <IdentifyScreen isPreview onNavigate={handleNavigate} currentTab={currentTab} onTabChange={handleTabChange} isLoggedIn={isLoggedIn} onRequireLogin={() => setCurrentSubPage('Login')} />;
     }
   };
 

@@ -66,6 +66,10 @@ export const palette = {
   errorWash: '#ffccc7',
   info: '#007aff',
   infoWash: '#e6f2ff',
+  // 健康状态标签的字色：与各自的浅底配对，均 ≥4.5:1
+  healthGoodInk: '#1f6b3a', // successWash 5.9
+  healthFairInk: '#8a5a00', // warningWash 5.2
+  healthSickInk: '#8f2f28', // alertWash 6.4
 
   // ── 业务语义色 ───────────────────────────────────────────────────────
   // 诊断类型
@@ -80,6 +84,12 @@ export const palette = {
   reminderWater: '#0891B2',
   reminderFertilize: '#059669',
   reminderPrune: '#F59E0B',
+  // 天气读数（首页天气条）：水、风、日三个读数图标。
+  // 这是首页唯一允许出现的非品牌色相——天气是外部世界，不是本产品。
+  // 只给图标上色，不给文字：文字一旦变蓝变黄，这一块就成了第二套 UI。
+  weatherWater: '#3B82F6',
+  weatherWind: '#38BDF8',
+  weatherSun: '#F59E0B',
   // 百科难度（只留「高级」这一个端点；低难度用中性墨色，见 domain.ts 的 difficultyColors）
   difficultyHard: '#ff9800',
   // 拍摄页（深色相机）
@@ -99,6 +109,8 @@ export const palette = {
   // 不再有「花园专用」的一套独立配色——那是植物插画漏进了 UI 骨架。
   gardenGreen: '#275840',
   gardenAlert: '#A33B32',
+  // 越界读数的浅底。赭红 #A33B32 铺满会喧宾夺主，只在需要立刻看见的那一格垫一层
+  alertWash: '#FBF1EF',
   gardenOffline: '#80501F',
 
   // ── 花盆卡片釉色 ─────────────────────────────────────────────────────

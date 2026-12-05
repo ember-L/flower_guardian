@@ -12,16 +12,21 @@ interface ProfileScreenProps extends Partial<NavigationProps> {}
 
 // 菜单图标的色相不承载任何含义 —— 八个入口八种颜色，只是把调色板摊开给人看。
 // 统一收进玫瑰家族；最后两个（设置、反馈）留灰，用来区分「常用」与「偶尔」。
-const menuItems = [
-  { id: '1', icon: Icons.BookOpen, title: '养花日记', subtitle: '记录植物成长', screen: 'Diary', color: palette.rose },
-  { id: '2', icon: Icons.Stethoscope, title: '病症诊断', subtitle: 'AI诊断病虫害', screen: 'Diagnosis', color: palette.rose },
-  { id: '3', icon: Icons.History, title: '诊断历史', subtitle: '查看历史诊断记录', screen: 'DiagnosisHistory', color: palette.rose },
-  { id: '4', icon: Icons.Sparkles, title: '新手推荐', subtitle: '场景问答选植物', screen: 'Recommendation', color: palette.rose },
-  { id: '5', icon: Icons.Bell, title: '提醒管理', subtitle: '智能提醒设置', screen: 'Reminder', color: palette.rose },
-  { id: '6', icon: Icons.MapPin, title: '地址管理', subtitle: '收货地址管理', screen: 'Address', color: palette.rose },
-  // { id: '7', icon: Icons.Bell, title: '通知中心', subtitle: '查看提醒通知', screen: 'Notification', color: colors.warning },
-  { id: '8', icon: Icons.Settings, title: '设置', subtitle: '偏好设置', screen: 'Settings', color: colors['text-secondary'] },
-  { id: '9', icon: Icons.HelpCircle, title: '帮助反馈', subtitle: '联系我们', screen: 'Help', color: colors['text-secondary'] },
+const menuSections = [
+  { title: '养护记录', items: [
+    { id: '1', icon: Icons.BookOpen, title: '养花日记', subtitle: '记录植物成长', screen: 'Diary', color: palette.rose },
+    { id: '5', icon: Icons.Bell, title: '提醒管理', subtitle: '智能提醒设置', screen: 'Reminder', color: palette.rose },
+  ] },
+  { title: '植物工具', items: [
+    { id: '2', icon: Icons.Stethoscope, title: '病症诊断', subtitle: 'AI诊断病虫害', screen: 'Diagnosis', color: palette.rose },
+    { id: '3', icon: Icons.History, title: '诊断历史', subtitle: '查看历史诊断记录', screen: 'DiagnosisHistory', color: palette.rose },
+    { id: '4', icon: Icons.Sparkles, title: '新手推荐', subtitle: '场景问答选植物', screen: 'Recommendation', color: palette.rose },
+  ] },
+  { title: '账户与支持', items: [
+    { id: '6', icon: Icons.MapPin, title: '地址管理', subtitle: '收货地址管理', screen: 'Address', color: palette.rose },
+    { id: '8', icon: Icons.Settings, title: '设置', subtitle: '偏好设置', screen: 'Settings', color: colors['text-secondary'] },
+    { id: '9', icon: Icons.HelpCircle, title: '帮助反馈', subtitle: '联系我们', screen: 'Help', color: colors['text-secondary'] },
+  ] },
 ];
 
 export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn: propIsLoggedIn, onRequireLogin, onLogout }: ProfileScreenProps) {
@@ -138,37 +143,42 @@ export function ProfileScreen({ onNavigate, currentTab, onTabChange, isLoggedIn:
         </View>
 
         {/* 快捷统计 */}
-        <View style={styles.statsCard}>
-          <View style={styles.statItem}>
-            <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.Clock size={18} color={palette.rose} /></View>
-            <Text style={styles.statNumber}>{stats?.this_month_cares || 0}</Text>
-            <Text style={styles.statLabel}>本月养护</Text>
+        {isLoggedIn && stats && (
+          <View style={styles.statsCard}>
+            <View style={styles.statItem}>
+              <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.Clock size={18} color={palette.rose} /></View>
+              <Text style={styles.statNumber}>{stats.this_month_cares}</Text>
+              <Text style={styles.statLabel}>本月养护</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.CheckCircle size={18} color={palette.rose} /></View>
+              <Text style={styles.statNumber}>{stats.health_distribution?.good || 0}</Text>
+              <Text style={styles.statLabel}>健康植物</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.Heart size={18} color={palette.rose} /></View>
+              <Text style={styles.statNumber}>{stats.health_distribution?.fair || 0}</Text>
+              <Text style={styles.statLabel}>正常植物</Text>
+            </View>
           </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.CheckCircle size={18} color={palette.rose} /></View>
-            <Text style={styles.statNumber}>{stats?.health_distribution?.good || 0}</Text>
-            <Text style={styles.statLabel}>健康植物</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <View style={[styles.statIcon, { backgroundColor: palette.roseTint }]}><Icons.Heart size={18} color={palette.rose} /></View>
-            <Text style={styles.statNumber}>{stats?.health_distribution?.fair || 0}</Text>
-            <Text style={styles.statLabel}>正常植物</Text>
-          </View>
-        </View>
+        )}
 
-        {/* 菜单列表 */}
-        <View style={styles.menuSection}>
-          <Text style={styles.menuSectionTitle}>功能入口</Text>
-          {menuItems.map((item, index) => (
-            <TouchableOpacity key={item.id} style={[styles.menuItem, index < menuItems.length - 1 && styles.menuItemBorder]} activeOpacity={0.7} onPress={() => handleMenuPress(item.screen)}>
-              <View style={[styles.menuIcon, { backgroundColor: item.color === palette.rose ? palette.roseTint : colors.divider }]}><item.icon size={20} color={item.color} /></View>
-              <View style={styles.menuContent}><Text style={styles.menuTitle}>{item.title}</Text><Text style={styles.menuSubtitle}>{item.subtitle}</Text></View>
-              <Icons.ChevronRight size={18} color={colors['text-tertiary']} />
-            </TouchableOpacity>
-          ))}
-        </View>
+        {menuSections.map(({ title, items }) => (
+          <View key={title} style={styles.menuSection}>
+            <Text style={styles.menuSectionTitle} accessibilityRole="header">{title}</Text>
+            <View style={styles.menuRows}>
+              {items.map((item, index) => (
+                <TouchableOpacity key={item.id} style={[styles.menuItem, index > 0 && styles.menuItemBorder]} activeOpacity={0.7} onPress={() => handleMenuPress(item.screen)} accessibilityRole="button">
+                  <View style={[styles.menuIcon, { backgroundColor: item.color === palette.rose ? palette.roseTint : colors.divider }]}><item.icon size={20} color={item.color} /></View>
+                  <View style={styles.menuContent}><Text style={styles.menuTitle}>{item.title}</Text><Text style={styles.menuSubtitle}>{item.subtitle}</Text></View>
+                  <Icons.ChevronRight size={18} color={colors['text-tertiary']} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ))}
 
         {/* 退出登录按钮 */}
         {isLoggedIn && (
@@ -230,30 +240,24 @@ const styles = StyleSheet.create({
   statNumber: { ...typography.title, fontWeight: fontWeight.bold, color: colors.text, fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], marginTop: 2 },
   statDivider: { width: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
-  menuSection: {
-    marginTop: spacing.xl,
-    marginHorizontal: spacing.lg,
+  menuSection: { marginTop: spacing.xl, marginHorizontal: spacing.lg, gap: spacing.sm },
+  menuRows: {
     backgroundColor: colors.surface,
-    borderRadius: borderRadius.xxl,
+    borderRadius: borderRadius.xl,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
   },
   menuSectionTitle: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs,
-    color: colors['text-tertiary'],
-    fontSize: typography.label.fontSize,
-    fontWeight: fontWeight.medium,
-    letterSpacing: 0.3,
+    ...typography.subhead,
+    color: colors.text,
   },
-  menuItem: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: spacing.md, paddingVertical: spacing.md },
-  menuItemBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  menuIcon: { width: 36, height: 36, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  menuItem: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.sm },
+  menuItemBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  menuIcon: { width: 36, height: 36, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center' },
   menuContent: { flex: 1 },
-  menuTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.medium, color: colors.text },
-  menuSubtitle: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], marginTop: 2 },
+  menuTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
+  menuSubtitle: { fontSize: typography.label.fontSize, color: colors['text-secondary'], marginTop: 2 },
   footer: { alignItems: 'center', paddingTop: spacing.xl, paddingBottom: spacing.sm, gap: 2 },
   footerText: { fontSize: typography.label.fontSize, color: colors['text-tertiary'] },
   logoutButton: { marginHorizontal: spacing.lg, marginTop: spacing.xl, backgroundColor: colors.error + '10', minHeight: 48, justifyContent: 'center', paddingVertical: spacing.md, borderRadius: borderRadius.control, alignItems: 'center' },

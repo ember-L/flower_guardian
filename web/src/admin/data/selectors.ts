@@ -44,11 +44,8 @@ export function latestReading(device: Device): Reading | null {
 }
 
 export function isOnline(device: Device, now: number = Date.now()): boolean {
-  /* The backend computes `online` from its own clock (90s window); trust it when
-     present, fall back to the local `last_seen` math for older fixtures. */
-  if (device?.online != null) return device.online;
-  if (!device || !device.last_seen) return false;
-  return now - new Date(device.last_seen).getTime() < 90 * 1000;
+  if (!device?.last_seen) return device?.online ?? false;
+  return now - new Date(device.last_seen).getTime() <= 60 * 1000;
 }
 
 /**
@@ -116,7 +113,7 @@ export function sensorSummary(
 }
 
 export function pendingAlerts(data: AdminData): Alert[] {
-  return data.alerts.filter((a) => !a.acknowledged);
+  return data.alerts.filter((a) => !a.acknowledged && !a.resolved_at);
 }
 
 /* ── order windows ──────────────────────────────────────────── */

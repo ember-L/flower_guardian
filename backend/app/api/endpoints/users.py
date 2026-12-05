@@ -288,7 +288,14 @@ def update_push_token(
     current_user: User = Depends(get_current_user)
 ):
     """更新用户的 Expo 推送令牌"""
-    current_user.expo_push_token = token_update.expo_push_token
+    token = token_update.expo_push_token
+    if token_update.remove:
+        if token:
+            db.query(User).filter_by(id=current_user.id, expo_push_token=token).update({User.expo_push_token: None})
+    else:
+        if token:
+            db.query(User).filter(User.expo_push_token == token, User.id != current_user.id).update({User.expo_push_token: None})
+        current_user.expo_push_token = token
     db.commit()
     return {"message": "Push token updated successfully"}
 

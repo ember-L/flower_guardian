@@ -8,6 +8,7 @@ import { Icons } from './Icon';
 import { PotArt, PotArtKind } from './PotArt';
 import { STYLE_KINDS } from '../utils/potStyle';
 import type { PotTone, PotView } from '../utils/potView';
+import { useReducedMotion } from '../utils/resilience';
 
 // 展示数据与样式映射来自纯函数，首页与测试共用同一套规则
 export { kindFor, normalizeStyle } from '../utils/potStyle';
@@ -269,17 +270,32 @@ interface PotCardProps {
 
 export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, onAddPot }: PotCardProps) {
   const isEmpty = pot.kind === 'empty';
+  const reducedMotion = useReducedMotion();
+  // 按压缩放挂在整张卡上：卡片内部有独立的「添加」按钮，按压反馈不能再套一层 Pressable，
+  // 否则 Web 上会出现 <button> 里嵌 <button> 的非法结构（React 会直接抛错）。
+  const pressScale = useRef(new Animated.Value(1)).current;
+  const setPressed = (toValue: number) => {
+    if (reducedMotion) return;
+    Animated.spring(pressScale, {
+      toValue,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 0,
+    }).start();
+  };
   return (
     <View style={styles.wrap}>
-      <Pressable
-        onPress={onOpen}
-        android_ripple={{ color: alpha(palette.brandPinkShadow, 0.06) }}
-        accessibilityRole="button"
-        accessibilityLabel={
-          isEmpty ? '空花盆，点击查看添加方法' : pot.plantName + '，' + pot.status + '，点击进入花园'
-        }
-        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-      >
+      <Animated.View style={[styles.card, { transform: [{ scale: pressScale }] }]}>
+        <Pressable
+          onPress={onOpen}
+          onPressIn={() => setPressed(0.994)}
+          onPressOut={() => setPressed(1)}
+          android_ripple={{ color: alpha(palette.brandPinkShadow, 0.06) }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isEmpty ? '空花盆，点击查看添加方法' : pot.plantName + '，' + pot.status + '，点击进入花园'
+          }
+        >
         <View style={styles.clip}>
           <LinearGradient
             colors={[...potCardGradient]}
@@ -328,41 +344,61 @@ export function PotCard({ pot, index, total, onPrev, onNext, onOpen, metaText, o
             <Sensor label="光照" value={pot.light} alert={pot.lightAlert} />
           </View>
 
-          <View style={styles.foot}>
-            <View style={styles.footLeft}>
-              <View
-                style={[
-                  styles.footDot,
-                  { backgroundColor: pot.online ? colors.success : colors['text-tertiary'] },
-                ]}
-              />
-              <Text style={styles.footText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
-                {pot.updated}
-                {pot.online ? ' · 设备在线' : ''}
-              </Text>
-            </View>
-            <View style={styles.footActions}>
-              {onAddPot ? (
-                <Pressable
-                  onPress={onAddPot}
-                  hitSlop={12}
-                  accessibilityRole="button"
-                  accessibilityLabel="扫码添加花盆"
-                  style={({ pressed }) => [styles.footAdd, pressed && styles.footAddPressed]}
-                >
-                  <Icons.Plus size={11} color={colors.primary} />
-                  <Text style={styles.footAddText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>添加</Text>
-                </Pressable>
-              ) : null}
-              <Text style={styles.footLink} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{isEmpty ? '如何添加 ›' : '进入花园 ›'}</Text>
-            </View>
-          </View>
         </View>
 
         <View style={styles.art} pointerEvents="none">
           <ArtLayer kind={pot.kind} />
         </View>
-      </Pressable>
+        </Pressable>
+
+        {/* 页脚在整卡 Pressable 之外：卡内的「添加」本身是一个按钮，
+            Web 上按钮不能嵌按钮（RNW 把 accessibilityRole="button" 渲染成真 <button>）。
+            整卡点击由上方 Pressable 与页脚左侧的空白区共同承担。 */}
+        <View style={styles.foot}>
+          <Pressable
+            onPress={onOpen}
+            style={styles.footLeft}
+            hitSlop={{ top: 13, bottom: 13 }}
+            accessibilityRole="button"
+            accessibilityLabel={isEmpty ? '空花盆，点击查看添加方法' : pot.plantName + '，点击进入花园'}
+          >
+            <View
+              style={[
+                styles.footDot,
+                { backgroundColor: pot.online ? colors.success : colors['text-tertiary'] },
+              ]}
+            />
+            <Text style={styles.footText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+              {pot.updated}
+              {pot.online ? ' · 设备在线' : ''}
+            </Text>
+          </Pressable>
+          <View style={styles.footActions}>
+            {onAddPot ? (
+              <Pressable
+                onPress={onAddPot}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="扫码添加花盆"
+                style={({ pressed }) => [styles.footAdd, pressed && styles.footAddPressed]}
+              >
+                <Icons.Plus size={11} color={colors.primary} />
+                <Text style={styles.footAddText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>添加</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={onOpen}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={isEmpty ? '查看添加方法' : '进入花园'}
+            >
+              <Text style={styles.footLink} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+                {isEmpty ? '如何添加 ›' : '进入花园 ›'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Animated.View>
 
       {total > 1 && (
         <View style={styles.pager}>
@@ -405,9 +441,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.14,
     shadowRadius: 22,
     elevation: 8,
-  },
-  cardPressed: {
-    transform: [{ scale: 0.994 }],
   },
   clip: {
     borderRadius: 24,
@@ -539,6 +572,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
+    // 页脚已移出 .clip，底角要自己圆，否则卡片下缘会露出直角
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   footLeft: {
     flexDirection: 'row',

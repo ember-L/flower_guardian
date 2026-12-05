@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useBlocker, useSearchParams } from "react-router-dom";
+import { useCopy } from "../../shared/hooks/useCopy";
 import { ApiError, api } from "../data/api";
 import type { AdminDeviceQr, AdminFirmware, Device } from "../data/types";
 import { dateTime } from "../data/util";
@@ -26,7 +27,7 @@ import { Badge } from "../ui/Badge";
 
 type FlashStep = "env" | "firmware" | "code" | "port" | "flashing" | "identity" | "done" | "error";
 
-type EnvStatus = { ready: boolean; reasons: string[]; url: string };
+type EnvStatus = { ready: boolean; reasons: string[]; url: string; secure: boolean; serial: boolean };
 
 type CodeCheck =
   | { state: "idle" }
@@ -37,6 +38,36 @@ type CodeCheck =
 
 type IdentityState = { state: "idle" | "writing" | "failed" | "ok"; attempt: number; message: string };
 
+/** One copyable command/URL: the text stays selectable, the button confirms. */
+function CopyLine({ label, value }: { label: string; value: string }): JSX.Element {
+  const copy = useCopy(value);
+  const [state, setState] = useState<"idle" | "ok" | "fail">("idle");
+
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = window.setTimeout(() => setState("idle"), 1800);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  return (
+    <div className="copyline">
+      <code className="copyline__text">{value}</code>
+      <button
+        className="btn btn--ghost btn--sm"
+        type="button"
+        onClick={() => {
+          copy()
+            .then(() => setState("ok"))
+            .catch(() => setState("fail"));
+        }}
+      >
+        <AdminIcon name={state === "ok" ? "check" : "copy"} size={13} />
+        {state === "ok" ? "已复制" : state === "fail" ? "复制失败" : label}
+      </button>
+    </div>
+  );
+}
+
 const IDENTITY_ATTEMPTS = 3;
 const RETRY_PAUSE_MS = 1_000;
 const POST_FLASH_PAUSE_MS = 2_000;
@@ -44,13 +75,17 @@ const STICKER_REVOKE_MS = 60_000;
 
 function checkEnvironment(): EnvStatus {
   const reasons: string[] = [];
+  let secure = false;
+  let serial = false;
   if (typeof window === "undefined") {
     reasons.push("页面尚未在浏览器中运行");
   } else {
-    if (window.isSecureContext !== true) {
+    secure = window.isSecureContext === true;
+    serial = "serial" in navigator;
+    if (!secure) {
       reasons.push("当前页面不是安全上下文；Web Serial 只在 https 或 http://localhost 下可用");
     }
-    if (!("serial" in navigator)) {
+    if (!serial) {
       reasons.push("当前浏览器没有 Web Serial API；请使用桌面版 Chrome / Edge 89 及以上");
     }
   }
@@ -58,6 +93,8 @@ function checkEnvironment(): EnvStatus {
     ready: reasons.length === 0,
     reasons,
     url: typeof window === "undefined" ? "" : window.location.href,
+    secure,
+    serial,
   };
 }
 
@@ -534,6 +571,20 @@ export function DeviceFlash(): JSX.Element {
   );
 
   if (!environment.ready) {
+    let host = "";
+    let origin = "";
+    try {
+      const parsed = new URL(environment.url);
+      host = parsed.hostname;
+      origin = parsed.origin;
+    } catch {
+      host = "";
+    }
+    const isLocalHost = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+    const tunnelHost = host && !isLocalHost ? host : "<服务器地址>";
+    const tunnel = "ssh -N -L 8000:127.0.0.1:8000 <user>@" + tunnelHost;
+    const localUrl = "http://localhost:8000/admin/#/devices/flash";
+
     return (
       <>
         {header}
@@ -549,22 +600,78 @@ export function DeviceFlash(): JSX.Element {
               <AdminIcon name="alert" size={16} />
               <div>
                 <b>当前环境无法使用 Web Serial，烧录入口已阻断。</b>
-                <ul style={{ margin: "8px 0", paddingLeft: 18 }}>
+                <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
                   {environment.reasons.map((reason) => (
                     <li key={reason}>{reason}</li>
                   ))}
                 </ul>
-                <div style={{ marginTop: 6 }}>
-                  当前地址：<code className="mono">{environment.url}</code>
-                </div>
-                <div style={{ marginTop: 4 }}>
-                  正确地址：<code className="mono">http://localhost:8000/admin/#/devices/flash</code>
-                </div>
-                <div style={{ marginTop: 8 }}>
-                  请使用桌面版 Chrome / Edge（89+）打开上面的 localhost 地址，并用 USB 数据线连接设备。
-                  <code className="mono">http://192.168.x.x</code> 不是安全上下文，Web Serial 会被浏览器禁用。
-                </div>
               </div>
+            </div>
+
+            {!environment.secure ? (
+              <>
+                <p className="envfix__lead">
+                  浏览器只在本机地址（localhost）或 https 页面下开放串口。下面三条任选一条走通，再回到本页。
+                </p>
+                <div className="envfix">
+                  <section className="envfix__option">
+                    <div className="envfix__head">
+                      <h3>在本机开一条 SSH 隧道</h3>
+                      <span className="envfix__tag">推荐</span>
+                    </div>
+                    <p>在自己的电脑上打开终端（Windows 用 PowerShell），执行下面这行并保持窗口开着：</p>
+                    <CopyLine label="复制命令" value={tunnel} />
+                    <p>然后在同一台电脑的 Chrome / Edge 里打开：</p>
+                    <CopyLine label="复制地址" value={localUrl} />
+                    <ul className="envfix__notes">
+                      <li>
+                        把 <code>{"<user>"}</code> 换成服务器的 SSH 账号；本机 8000 端口被占用时，把命令与地址里的 8000 一起换成 8010 之类的空闲端口。
+                      </li>
+                      <li>隧道只借用服务器的 8000 端口，不修改服务器上的任何配置，关掉终端即断开。</li>
+                    </ul>
+                  </section>
+
+                  <section className="envfix__option">
+                    <div className="envfix__head">
+                      <h3>给站点配一个 https 域名</h3>
+                    </div>
+                    <p>
+                      用 Caddy / Nginx 加证书反代到 <code>127.0.0.1:8000</code>，之后直接用 https 域名打开本页，串口即可用。适合长期、多人一起烧录。
+                    </p>
+                  </section>
+
+                  <details className="envfix__option envfix__option--quiet">
+                    <summary>临时办法：让浏览器信任这个 IP（会降低该来源的安全性，不建议长期使用）</summary>
+                    <ol className="steps">
+                      <li>
+                        在 Chrome 地址栏打开 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>
+                      </li>
+                      <li>
+                        把 <code>{origin || host}</code> 填进输入框，右侧状态改为 Enabled
+                      </li>
+                      <li>点右下角 Relaunch 重启浏览器，再回到本页</li>
+                    </ol>
+                  </details>
+                </div>
+              </>
+            ) : null}
+
+            {!environment.serial ? (
+              <div className="envfix">
+                <section className="envfix__option">
+                  <div className="envfix__head">
+                    <h3>换一个带串口能力的浏览器</h3>
+                  </div>
+                  <p>
+                    当前浏览器没有 Web Serial。请用桌面版 Chrome / Edge 89 及以上（Safari、Firefox 和手机浏览器都不支持），并确认页面是通过 https 或 localhost 打开的。
+                  </p>
+                </section>
+              </div>
+            ) : null}
+
+            <div className="envfix__foot">
+              <span>当前地址</span>
+              <code>{environment.url}</code>
             </div>
           </div>
         </div>

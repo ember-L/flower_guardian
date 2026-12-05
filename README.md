@@ -136,6 +136,7 @@ docker compose ps
 
 - 默认入口绑定 `127.0.0.1`，API 和数据库只在 Compose 网络内监听。用 `.env` 中的 `WEB_PORT` 更改入口端口，避免使用 Vite 开发端口 `4177`。公网部署请通过 HTTPS 反向代理访问此入口。
 - 直接用公网 IP 访问：把 `WEB_BIND_ADDRESS` 改成 `0.0.0.0`，`WEB_PORT` 改成 `80`，再放通云厂商安全组和本机防火墙的 80 端口。`docker compose ps` 里 `PORTS` 列应显示 `0.0.0.0:80->80/tcp`；若仍显示 `127.0.0.1:8000->80/tcp`，说明改动没生效，检查 `.env` 是否在运行 `docker compose` 的目录下。
+- **只有 web 端口对外发布，backend 的 8000 不映射到宿主机。** 因此 App/小程序/固件里的接口地址要写 web 入口（如 `http://124.223.106.111`，默认 80 端口），不要写 `http://<IP>:8000` —— 那个端口在宿主机上根本没有监听。nginx 已把 `/api`、`/ws`、`/static`、`/models`、`/docs`、`/health` 转发到 `backend:8000`（见 `web/nginx.conf`）。确实需要直连后端时，给 backend 服务加 `ports: ["8000:8000"]`，但要清楚这会把无鉴权的设备上报接口直接暴露到公网。
 - 数据库、上传照片、植物图片、花盆封面和上传模型使用命名卷。`docker compose down` 保留数据，`docker compose down -v` 会删除这些卷。固件从宿主机 `backend/firmware_images/` 只读挂载。
 - 首次启动会初始化一套 PostgreSQL 数据。已有部署请先备份数据库和上传文件，再将数据迁移到新卷。`ADMIN_INITIAL_PASSWORD` 只在创建 `admin` 时生效。已有数据库中的管理员密码保持原值，数据库密码也需在 PostgreSQL 中更新后才能更换 `.env` 中的值。
 - 第三方服务所需的环境变量可以加到 `.env`。如果后端启动失败，运行 `docker compose logs -f backend db`。代码更新后用 `docker compose up -d --build --wait` 重建服务。
@@ -182,6 +183,7 @@ bash deploy/diagnose.sh
 | 日志有 `password authentication failed` | `.env` 的 `POSTGRES_PASSWORD` 与已有 `pgdata` 卷里初始化的密码不一致 | 改回原密码；确需更换先在 psql 里 `ALTER USER` |
 | 日志卡在建表 / `create_all` | 数据库没就绪 | 先确认 db 容器 healthy，再 `docker compose up -d backend` |
 | 日志停在加载模型，无报错 | CPU 上加载两个 19MB YOLO 权重，属正常冷启动 | 等 3-5 分钟，healthcheck 窗口已放宽到 5 分钟 |
+| `ModuleNotFoundError: No module named 'scripts'` | 旧镜像没有 COPY `backend/scripts`，而 `app/api/endpoints/admin_qr.py` 在导入期就要用 | 重新构建后端镜像：`docker compose build backend` |
 
 backend 的启动顺序是：导入即建表并跑 6 段列迁移 → 导入路由时同步加载 `plant.pt`/`pest.pt` → lifespan 里播种数据 → 最后才监听 8000。所以 `/health` 能返回 200 时，进程已经完整起来了。
 
@@ -269,28 +271,42 @@ cd APP
 # Android 调试 APK（无需签名）
 npx expo run:android
 
-# Android 发布版 APK
-npx expo run:android --variant release
+# Android 发布版 APK / AAB（标准发布流程，产物可直接分发）
+cd android
+./gradlew assembleRelease     # → app/build/outputs/apk/release/app-release.apk
+./gradlew bundleRelease       # → app/build/outputs/bundle/release/app-release.aab
 
-# iOS（需要 Apple 开发者账号）
-open ios/app.xcworkspace
-# 在 Xcode 中配置签名后打包
+# iOS 真机（免费 Apple ID 即可出包，签名由 Xcode 自动管理）
+cd .. && npx expo run:ios --device
 ```
+
+Android release 包不需要 EAS、不需要 Expo 账号、不需要任何云服务。有 `android/keystore.properties` 时用正式密钥签名，没有时自动退回 debug 签名（能装能跑，不能上架）。`versionCode` 写死在 `android/app/build.gradle:95`，每次发版要手动加一，否则手机上装不上。
 
 ### APP 连接后端配置
 
-APP 需要连接后端 API，修改 `APP/src/services/config.ts`：
+API 地址不改源码，在 `APP/.env.local`（优先）或 `APP/.env` 里设置，构建时内联进 JS bundle：
 
-```typescript
-export const API_BASE_URL = 'http://192.168.1.100:8000';
+```bash
+# 纯 origin：不带 /api，也不带尾斜杠
+EXPO_PUBLIC_API_BASE_URL=http://124.223.106.111
+# 仅在自动推导主机时生效，默认 8000
+EXPO_PUBLIC_API_PORT=8000
 ```
+
+优先级：`EXPO_PUBLIC_API_BASE_URL` > 运行 Metro 的电脑 IP > `APP/src/services/config.ts:13` 的兜底地址。改了要重启 Metro（`npx expo start -c`），release 包必须重新构建。
 
 | 运行环境 | API 地址 |
 |---------|----------|
-| iOS 模拟器 | Mac 局域网 IP |
-| iOS 真机 | 后端服务器实际 IP 或域名 |
-| Android 模拟器 | `10.0.2.2` 访问主机 localhost |
-| Android 真机 | 后端服务器实际 IP 或域名 |
+| 部署在云服务器 | 写 web 入口，如 `http://124.223.106.111`（默认 80 端口）。**不要写 `:8000`**，backend 的 8000 不映射到宿主机 |
+| iOS 模拟器 | 自动取 Mac 局域网 IP，或显式指定 |
+| iOS 真机 | 同上；后端是明文 HTTP 时必须放行 ATS，见下 |
+| Android 模拟器 | 自动把 `localhost` 换成 `10.0.2.2` |
+| Android 真机 | 自动取电脑局域网 IP，或后端实际 IP/域名 |
+
+明文 HTTP 开关在两个平台的**原生工程**里，改 `app.json` 不生效（那只在 `expo prebuild` 时写一次，而本项目直接使用已提交的 `ios/`、`android/` 工程）：
+
+- **Android**：`APP/android/app/src/main/AndroidManifest.xml:18` 的 `android:usesCleartextTraffic="true"`，release 包同样继承，默认就能连 HTTP。
+- **iOS**：`APP/ios/app/Info.plist` 的 `NSAppTransportSecurity`。**iOS 10 起，字典里只要出现 `NSAllowsLocalNetworking`，`NSAllowsArbitraryLoads` 就会被系统忽略并按 `NO` 处理**，必须删掉前者、改用 `NSExceptionDomains` 精确放行后端 IP（配网热点 `192.168.4.1` 也要单独列出）。改完要重新编译安装，热更新无效。
 
 ## API 端点
 

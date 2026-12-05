@@ -1,16 +1,17 @@
 // 百科/发现屏幕 - 现代化设计
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text, TextInput, ActivityIndicator, Alert, FlatList, Image } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Text, TextInput, ActivityIndicator, Alert, Image, Animated, useWindowDimensions, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { TabHero } from '../components/TabHero';
-import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, alpha, palette } from '../constants/theme';
+import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, palette, typography, textScale, touchTarget } from '../constants/theme';
 import { difficultyColors } from '../theme/domain';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { getPlants, getPlantCategories, getPopularPlants, Plant, PlantCategory } from '../services/plantService';
 import { API_BASE_URL } from '../services/config';
 import { IdentifyEntry, IdentifyOutcome } from '../components/IdentifyEntry';
 import { findEncyclopediaMatch } from '../utils/encyclopediaMatch';
+import { useReducedMotion } from '../utils/resilience';
 
 interface EncyclopediaScreenProps extends Partial<NavigationProps> {}
 
@@ -46,29 +47,111 @@ const CATEGORY_ICONS: Record<string, any> = {
   'default': Icons.Leaf,
 };
 
+// 筛选结果默认只铺 12 张（三列四行）。观叶植物有 31 种，
+// 一屏全铺开会把「热门植物」「避坑指南」顶到看不见的地方去。
+const RESULTS_PAGE_SIZE = 12;
+
+// 结果卡：图片打底、名称压在图上。按下去整张卡缩到 0.96，
+// 松手回弹——这是唯一需要动效的地方，列表本身不动。
+function ResultCard({
+  plant,
+  width,
+  careLabel,
+  careColor,
+  imageFailed,
+  reducedMotion,
+  onPress,
+  onImageError,
+}: {
+  plant: Plant;
+  width: ViewStyle['width'];
+  careLabel: string;
+  careColor: string;
+  imageFailed: boolean;
+  reducedMotion: boolean;
+  onPress: () => void;
+  onImageError: () => void;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const press = (toValue: number) => {
+    if (reducedMotion) return;
+    Animated.spring(scale, { toValue, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+  };
+  const rawImage = plant?.image_url && typeof plant.image_url === 'string' ? plant.image_url.trim() : '';
+  const imageUrl = rawImage.length > 0 ? getFullImageUrl(rawImage) : undefined;
+
+  return (
+    <Animated.View style={[styles.resultCard, { width }, { transform: [{ scale }] }]}>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={onPress}
+        onPressIn={() => press(0.96)}
+        onPressOut={() => press(1)}
+        accessibilityRole="button"
+        accessibilityLabel={`${plant.name}，${plant.category || '植物'}详情`}
+      >
+        <View style={styles.resultCardMedia}>
+          {imageUrl && !imageFailed ? (
+            <Image source={{ uri: imageUrl }} style={styles.resultCardImage} onError={onImageError} />
+          ) : (
+            <View style={styles.resultCardFallback}>
+              <Icons.Leaf size={26} color={palette.rose} />
+            </View>
+          )}
+        </View>
+        <View style={styles.resultCardBody}>
+          <Text style={styles.resultCardName} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{plant.name}</Text>
+          <View style={styles.resultCardMetaRow}>
+            <View style={[styles.resultCardDot, { backgroundColor: careColor }]} />
+            <Text style={styles.resultCardMeta} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>{careLabel}</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+}
+
 export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: EncyclopediaScreenProps) {
   const [plants, setPlants] = useState<Plant[]>([]);
   const [categories, setCategories] = useState<PlantCategory[]>([]);
   const [popularPlants, setPopularPlants] = useState<Plant[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [browseLoading, setBrowseLoading] = useState(true);
+  const [resultsLoading, setResultsLoading] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedDifficulty, setSelectedDifficulty] = useState<number | null>(null);
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const [resultsError, setResultsError] = useState(false);
+  const requestId = useRef(0);
+  const { width, fontScale } = useWindowDimensions();
+  const resultCardWidth = width < 360 || fontScale > 1.3 ? '48%' : '31%';
+  const hasFilter = Boolean(submittedSearch || selectedDifficulty || selectedCategory);
   const [imageErrors, setImageErrors] = useState<Record<number, boolean>>({});
+  const [resultTotal, setResultTotal] = useState(0);
+  const [showingAll, setShowingAll] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const gridEnter = useRef(new Animated.Value(1)).current;
+
+  // 展开时让新露出的那几行淡进来：内容到达，而不是页面跳了一下
+  useEffect(() => {
+    if (!showingAll || reducedMotion) {
+      gridEnter.setValue(1);
+      return;
+    }
+    gridEnter.setValue(0.55);
+    Animated.timing(gridEnter, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+  }, [showingAll, reducedMotion, gridEnter]);
 
   useEffect(() => {
     loadAllData();
   }, []);
 
   const loadAllData = async () => {
-    setLoading(true);
     try {
-      const [plantsData, categoriesData, popularData] = await Promise.all([
-        getPlants({ limit: 20 }),
+      const [categoriesData, popularData] = await Promise.all([
         getPlantCategories(),
         getPopularPlants(10),
       ]);
-      setPlants(plantsData.items);
       setCategories(categoriesData.categories || []);
       setPopularPlants(popularData.items || []);
     } catch (error: any) {
@@ -76,40 +159,47 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
       const errorMsg = error.response?.data?.detail || error.message || '网络错误';
       Alert.alert('加载失败', `无法获取数据: ${errorMsg}\n\n请检查后端服务是否启动`);
     } finally {
-      setLoading(false);
+      setBrowseLoading(false);
     }
   };
 
-  const loadPlants = async (params?: { category?: string; care_level?: number; search?: string }) => {
-    setLoading(true);
+  const loadPlants = async (params: { category?: string; care_level?: number; search?: string }) => {
+    const id = ++requestId.current;
+    setResultsLoading(true);
+    setResultsError(false);
+    setShowingAll(false);
     try {
-      const data = await getPlants({ limit: 20, ...params });
-      setPlants(data.items);
-    } catch (error: any) {
-      console.error('加载植物数据失败', error);
-      Alert.alert('加载失败', `无法获取植物列表: ${error.message}`);
+      // 一次把整类拉全（后端上限 100），前端只渲染前 12 张，
+      // 「查看全部」就地展开，不用再打一次网络。
+      const data = await getPlants({ limit: 100, ...params });
+      if (id === requestId.current) {
+        setPlants(data.items);
+        setResultTotal(data.total ?? data.items.length);
+      }
+    } catch {
+      if (id === requestId.current) setResultsError(true);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setResultsLoading(false);
     }
   };
 
-  const handleSearch = () => {
-    if (searchText.trim()) {
-      loadPlants({ search: searchText.trim() });
+  const applyFilters = (search: string, category: string | null, difficulty: number | null) => {
+    setSubmittedSearch(search);
+    setSelectedCategory(category);
+    setSelectedDifficulty(difficulty);
+    if (search || category || difficulty) {
+      void loadPlants({ search: search || undefined, category: category ?? undefined, care_level: difficulty ?? undefined });
     } else {
-      loadPlants();
+      requestId.current += 1;
+      setPlants([]);
+      setResultTotal(0);
+      setShowingAll(false);
     }
   };
 
-  const handleCategoryPress = (categoryValue: string) => {
-    setSelectedCategory(categoryValue);
-    loadPlants({ category: categoryValue });
-  };
-
-  const handleAllCategoryPress = () => {
-    setSelectedCategory(null);
-    loadPlants();
-  };
+  const handleSearch = () => applyFilters(searchText.trim(), selectedCategory, selectedDifficulty);
+  const handleCategoryPress = (category: string | null) => applyFilters(submittedSearch, category, selectedDifficulty);
+  const handleDifficultyPress = (level: number | null) => applyFilters(submittedSearch, selectedCategory, level);
 
   const handlePlantPress = (plant: Plant) => {
     if (onNavigate) {
@@ -128,15 +218,6 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
       '百科里还没有这条',
       `暂时没有「${outcome.name}」的百科条目，可以换个角度重拍，或到首页把它加入花园。`,
     );
-  };
-
-  const handleDifficultyPress = (level?: number) => {
-    setSelectedDifficulty(level ?? null);
-    if (level) {
-      loadPlants({ care_level: level });
-    } else {
-      loadPlants();
-    }
   };
 
   const getDifficultyName = (level?: number) => {
@@ -167,24 +248,28 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
         <IdentifyEntry onRecognized={handleRecognized} />
       </TabHero>
 
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollView}>
+      <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollView} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={styles.content}>
-          {/* 搜索栏 - 浮动卡片 */}
+          {/* 搜索与筛选 */}
           <View style={styles.searchContainer}>
             <View style={styles.searchIconWrapper}>
               <Icons.Search size={20} color={colors.primary} />
             </View>
             <TextInput
-              placeholder="搜索植物名称或养护问题..."
+              placeholder="搜索植物名称"
               placeholderTextColor={colors['text-tertiary']}
               style={styles.searchInput}
               value={searchText}
               onChangeText={setSearchText}
               onSubmitEditing={handleSearch}
               returnKeyType="search"
+              accessibilityLabel="搜索植物名称"
             />
             {searchText.length > 0 && (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="清除搜索" onPress={() => setSearchText('')} style={styles.clearButton}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="清除搜索" onPress={() => {
+                setSearchText('');
+                if (submittedSearch) applyFilters('', selectedCategory, selectedDifficulty);
+              }} style={styles.clearButton}>
                 <Icons.X size={18} color={colors['text-tertiary']} />
               </TouchableOpacity>
             )}
@@ -194,7 +279,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
           <View style={styles.section}>
             <View style={styles.sectionHeaderRow}>
               <Icons.Activity size={18} color={colors.primary} />
-              <Text style={styles.sectionTitle}>难度筛选</Text>
+              <Text style={styles.sectionTitle} accessibilityRole="header">难度筛选</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.difficultyContainer}>
               <TouchableOpacity
@@ -203,7 +288,9 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                   selectedDifficulty === null && styles.difficultyChipActive
                 ]}
                 activeOpacity={0.7}
-                onPress={() => handleDifficultyPress()}
+                onPress={() => handleDifficultyPress(null)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: selectedDifficulty === null }}
               >
                 <Text style={[
                   styles.difficultyChipText,
@@ -215,10 +302,12 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                   key={item.id}
                   style={[
                     styles.difficultyChip,
-                    selectedDifficulty === item.value && { backgroundColor: item.color, borderColor: item.color }
+                    selectedDifficulty === item.value && styles.difficultyChipActive
                   ]}
                   activeOpacity={0.7}
                   onPress={() => handleDifficultyPress(item.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: selectedDifficulty === item.value }}
                 >
                   <View style={[styles.difficultyDot, { backgroundColor: item.color }]} />
                   <Text style={[
@@ -230,22 +319,23 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
             </ScrollView>
           </View>
 
-          {/* 分类 - 网格布局 */}
-          <View style={styles.section}>
+          {/* 植物分类 */}
+          <View style={styles.filterSection}>
             <View style={styles.sectionHeaderRow}>
               <Icons.Grid size={18} color={colors.primary} />
-              <Text style={styles.sectionTitle}>植物分类</Text>
+              <Text style={styles.sectionTitle} accessibilityRole="header">植物分类</Text>
             </View>
-            <View style={styles.categoryGrid}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
               <TouchableOpacity
                 style={[
                   styles.categoryCard,
                   selectedCategory === null && styles.categoryCardSelected
                 ]}
                 activeOpacity={0.8}
-                onPress={handleAllCategoryPress}
+                onPress={() => handleCategoryPress(null)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: selectedCategory === null }}
               >
-                {selectedCategory === null && <View style={styles.categoryRing} pointerEvents="none" />}
                 <View style={[
                   styles.categoryIconWrapper,
                   selectedCategory === null && styles.categoryIconWrapperActive
@@ -267,8 +357,9 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                   ]}
                   activeOpacity={0.8}
                   onPress={() => handleCategoryPress(item.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: selectedCategory === item.value }}
                 >
-                  {selectedCategory === item.value && <View style={styles.categoryRing} pointerEvents="none" />}
                   <View style={[
                     styles.categoryIconWrapper,
                     selectedCategory === item.value && styles.categoryIconWrapperActive
@@ -282,38 +373,75 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                   <Text style={styles.categoryCount}>{item.count} 种</Text>
                 </TouchableOpacity>
               ))}
-            </View>
+            </ScrollView>
           </View>
 
-          {/* 分类植物列表 - 选择分类后显示 */}
-          {selectedCategory && plants.length > 0 && (
+          {/* 筛选结果 */}
+          {hasFilter && (
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
                 <Icons.Tag size={18} color={colors.primary} />
-                <Text style={styles.sectionTitle}>
-                  {categories.find(c => c.value === selectedCategory)?.name || selectedCategory}
-                </Text>
-                <Text style={styles.categoryCountText}>（共 {plants.length} 种）</Text>
-              </View>
-              <View style={styles.categoryPlantsGrid}>
-                {plants.slice(0, 12).map((plant) => (
+                <Text style={styles.sectionTitle} accessibilityRole="header">{submittedSearch ? '搜索结果' : '筛选结果'}</Text>
+                {!resultsLoading && !resultsError && (
+                  <Text style={styles.categoryCountText} accessibilityLiveRegion="polite">
+                    {plants.length < resultTotal ? `${plants.length} / 共 ${resultTotal} 种` : `共 ${resultTotal} 种`}
+                  </Text>
+                )}
+                {!resultsLoading && !resultsError && showingAll && (
                   <TouchableOpacity
-                    key={plant.id}
-                    style={styles.categoryPlantCard}
-                    activeOpacity={0.8}
-                    onPress={() => handlePlantPress(plant)}
+                    style={styles.resultToggle}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: true }}
+                    onPress={() => setShowingAll(false)}
                   >
-                    <View style={styles.categoryPlantImageContainer}>
-                      {plant?.image_url && typeof plant.image_url === 'string' && plant.image_url.trim().length > 0 ? (
-                        <Image source={{ uri: getFullImageUrl(plant.image_url) }} style={styles.categoryPlantImage} />
-                      ) : (
-                        <Icons.Leaf size={28} color={palette.rose} />
-                      )}
-                    </View>
-                    <Text style={styles.categoryPlantName} numberOfLines={1}>{plant.name}</Text>
+                    <Text style={styles.resultToggleText}>收起</Text>
+                    <Icons.ChevronUp size={14} color={colors.primaryInk} />
                   </TouchableOpacity>
-                ))}
+                )}
               </View>
+              {resultsLoading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator color={colors.primary} accessibilityLabel="正在加载植物" />
+                </View>
+              ) : resultsError ? (
+                <TouchableOpacity style={styles.resultRetry} accessibilityRole="button" onPress={() => applyFilters(submittedSearch, selectedCategory, selectedDifficulty)}>
+                  <Text style={styles.resultRetryText}>植物列表加载失败，重试</Text>
+                </TouchableOpacity>
+              ) : plants.length === 0 ? (
+                <Text style={styles.resultEmpty}>没有符合条件的植物，请调整搜索词或筛选。</Text>
+              ) : (
+                <>
+                  <Animated.View style={[styles.categoryPlantsGrid, { opacity: gridEnter }]}>
+                    {(showingAll ? plants : plants.slice(0, RESULTS_PAGE_SIZE)).map((plant) => (
+                      <ResultCard
+                        key={plant.id}
+                        plant={plant}
+                        width={resultCardWidth}
+                        careLabel={getDifficultyName(plant.care_level)}
+                        careColor={getDifficultyColor(plant.care_level)}
+                        imageFailed={Boolean(imageErrors[plant.id])}
+                        reducedMotion={reducedMotion}
+                        onPress={() => handlePlantPress(plant)}
+                        onImageError={() => setImageErrors(prev => ({ ...prev, [plant.id]: true }))}
+                      />
+                    ))}
+                  </Animated.View>
+                  {!showingAll && plants.length > RESULTS_PAGE_SIZE && (
+                    <TouchableOpacity
+                      style={styles.resultMore}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: false }}
+                      onPress={() => setShowingAll(true)}
+                    >
+                      <Text style={styles.resultMoreText}>
+                        还有 {plants.length - RESULTS_PAGE_SIZE} 种
+                      </Text>
+                      <Icons.ChevronDown size={15} color={colors.primaryInk} />
+                    </TouchableOpacity>
+                  )}
+                </>
+              )}
             </View>
           )}
 
@@ -327,7 +455,7 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
                 <Text style={styles.hotBadgeText}>TOP 10</Text>
               </View>
             </View>
-            {loading ? (
+            {browseLoading ? (
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="large" color={colors.primary} />
               </View>
@@ -451,50 +579,34 @@ export function EncyclopediaScreen({ onNavigate, currentTab, onTabChange }: Ency
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   scrollView: { flex: 1 },
-  content: { paddingTop: spacing.lg, paddingBottom: spacing.xxl * 2 },
-  // 搜索栏 - 浮动卡片
+  content: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingTop: spacing.md, paddingBottom: spacing.xxl * 3 },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: borderRadius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
     marginHorizontal: spacing.lg,
-    marginTop: 0,
-    ...shadows.md,
+    paddingLeft: spacing.md,
   },
-  searchIconWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.primary + '15',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchInput: {
-    flex: 1,
-    marginLeft: spacing.sm,
-    fontSize: fontSize.md,
-    color: colors.text,
-    paddingVertical: spacing.sm,
-  },
-  clearButton: {
-    padding: spacing.xs,
-  },
+  searchIconWrapper: { alignItems: 'center', justifyContent: 'center' },
+  searchInput: { flex: 1, minWidth: 0, minHeight: touchTarget.comfortable, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, ...typography.body, color: colors.text },
+  clearButton: { width: touchTarget.comfortable, minHeight: touchTarget.comfortable, alignItems: 'center', justifyContent: 'center' },
   // Section
   section: {
     marginTop: spacing.xl,
     paddingHorizontal: spacing.lg,
   },
+  filterSection: { marginTop: spacing.md, paddingHorizontal: spacing.lg },
   sectionHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginBottom: spacing.md,
   },
   sectionTitle: {
-    fontSize: fontSize.lg,
-    fontWeight: fontWeight.semibold,
+    ...typography.subhead,
     color: colors.text,
     marginLeft: spacing.sm,
   },
@@ -507,17 +619,18 @@ const styles = StyleSheet.create({
   difficultyChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: touchTarget.comfortable,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: borderRadius.full,
+    borderRadius: borderRadius.control,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.xs,
   },
   difficultyChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: palette.roseWash,
+    borderColor: colors.primaryInk,
   },
   difficultyChipText: {
     fontSize: fontSize.sm,
@@ -525,44 +638,29 @@ const styles = StyleSheet.create({
     color: colors['text-secondary'],
   },
   difficultyChipTextActive: {
-    color: colors.white,
+    color: colors.primaryInk,
+    fontWeight: fontWeight.semibold,
   },
   difficultyDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
   },
-  // 分类网格 - 一行三列
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-start',
-    gap: spacing.sm,
-  },
+  categoryRow: { flexDirection: 'row', gap: spacing.sm },
   categoryCard: {
-    width: '31%',
-    minWidth: 90,
+    minWidth: 92,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: spacing.sm,
-    paddingVertical: spacing.md,
     alignItems: 'center',
-    ...shadows.sm,
+    justifyContent: 'center',
   },
-  categoryCardSelected: {
-    // 这里别再写 borderWidth：卡片本身带 elevation，安卓会把描边画成直角，
-    // 而且取消选中后还会残留一圈方框。选中框交给内层 categoryRing 画。
-    backgroundColor: colors.primary + '10',
-  },
-  categoryRing: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: borderRadius.lg,
-    borderWidth: 2,
-    borderColor: colors.primary,
-  },
+  categoryCardSelected: { backgroundColor: palette.roseWash, borderColor: colors.primaryInk },
   categoryIconWrapper: {
-    width: 52,
-    height: 52,
+    width: 36,
+    height: 36,
     borderRadius: borderRadius.full,
     backgroundColor: palette.roseTint,
     alignItems: 'center',
@@ -570,7 +668,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   categoryIconWrapperActive: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryInk,
   },
   categoryName: {
     fontSize: fontSize.sm,
@@ -692,43 +790,90 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   // 分类植物列表
+  resultEmpty: { ...typography.body, color: colors['text-secondary'], paddingVertical: spacing.md },
+  resultRetry: { minHeight: touchTarget.comfortable, justifyContent: 'center' },
+  resultRetryText: { ...typography.body, color: colors.primaryInk },
   categoryCountText: {
     fontSize: fontSize.sm,
     color: colors['text-tertiary'],
     marginLeft: spacing.xs,
+  },
+  resultToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginLeft: 'auto',
+    minHeight: touchTarget.minimum,
+    paddingLeft: spacing.sm,
+  },
+  resultToggleText: {
+    ...typography.label,
+    color: colors.primaryInk,
   },
   categoryPlantsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
-  categoryPlantCard: {
-    width: '31%',
+  resultCard: {
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
-    padding: spacing.xs,
+    overflow: 'hidden',
     ...shadows.sm,
-    alignItems: 'center',
   },
-  categoryPlantImageContainer: {
+  resultCardMedia: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: borderRadius.md,
-    overflow: 'hidden',
     backgroundColor: palette.roseTint,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  categoryPlantImage: {
+  resultCardImage: {
     width: '100%',
     height: '100%',
   },
-  categoryPlantName: {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.medium,
+  resultCardFallback: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultCardBody: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: 6,
+    paddingBottom: spacing.sm,
+    gap: 3,
+  },
+  resultCardName: {
+    ...typography.body,
+    fontWeight: fontWeight.semibold,
     color: colors.text,
-    textAlign: 'center',
-    marginTop: spacing.xs,
+  },
+  resultCardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  // 难度点是唯一带色的东西：入门到专家本来就有颜色语义，不用另造一套
+  resultCardDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+  },
+  resultCardMeta: {
+    ...typography.caption,
+    color: colors['text-tertiary'],
+  },
+  // 「还有 N 种」是列表的下沿，不是按钮：一行字加一个箭头，居中
+  resultMore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: touchTarget.comfortable,
+    marginTop: spacing.sm,
+  },
+  resultMoreText: {
+    ...typography.label,
+    color: colors.primaryInk,
   },
   // 图标说明
   legendCard: {

@@ -9,8 +9,7 @@ export const ALL_CATEGORY = '全部';
 
 export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'recommend', label: '推荐' },
-  { key: 'price_asc', label: '价格从低到高' },
-  { key: 'price_desc', label: '价格从高到低' },
+  { key: 'price_asc', label: '价格' },
   { key: 'stock_desc', label: '库存优先' },
 ];
 

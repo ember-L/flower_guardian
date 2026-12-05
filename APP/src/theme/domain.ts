@@ -52,6 +52,7 @@ export const gardenPalette = {
   faint: palette.roseWash,         // 更浅：插画占位底
   plant: palette.gardenGreen,      // 植物本身：花叶图标、在线状态
   alert: palette.gardenAlert,      // 缺水、病害
+  alertWash: palette.alertWash,    // 越界读数的浅底：只给需要立刻看见的那一格
   offline: palette.gardenOffline,  // 设备离线
 };
 

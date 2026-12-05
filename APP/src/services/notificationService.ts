@@ -49,38 +49,38 @@ const isRealDevice = (): boolean => {
 // 这里提前拦截，保留本地通知（浇水提醒）能力，并给出可操作的提示。
 const canUseRemotePush = (): boolean => {
   if (Platform.OS === 'web') return false;
-  if (Platform.OS === 'android' && isRunningInExpoGo()) return false;
+  if (isRunningInExpoGo()) return false;
   return true;
+};
+
+// 免费个人团队（Personal Team）签出来的包没有 aps-environment 授权，
+// getExpoPushTokenAsync 会抛「未找到应用程序的“aps-environment”的授权字符串」。
+// 这不是代码问题，重试也不会成功：记一次提示后彻底关掉远程推送，
+// 免得每次回到前台都刷一条 ERROR。App 在前台时 WebSocket 推送照常弹窗。
+const isMissingPushEntitlement = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  return /aps-environment|Push Notifications capability/i.test(message);
 };
 
 class NotificationService {
   private listeners: ((notification: NotificationItem) => void)[] = [];
   private notificationHistory: NotificationItem[] = [];
-  private initialized = false;
+  private initialization: Promise<boolean> | null = null;
   private expoPushToken: string | null = null;
+  // 当前签名不含推送授权时置位，避免重复请求与重复报错（仅本次运行有效，换包会重试）
+  private remotePushDisabled = false;
 
   // 初始化
-  init = async (): Promise<boolean> => {
-    if (this.initialized) return true;
+  init = (): Promise<boolean> => this.initialization ??= this.initialize().then(ready => {
+    if (!ready) this.initialization = null;
+    return ready;
+  });
+
+  private initialize = async (): Promise<boolean> => {
 
     try {
       if (!isRealDevice()) {
-        this.initialized = true;
         return true;
-      }
-
-      // 请求通知权限
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-
-      if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-
-      if (finalStatus !== 'granted') {
-        this.initialized = true;
-        return false;
       }
 
       // 设置渠道（Android 必需）
@@ -106,54 +106,49 @@ class NotificationService {
         }
       }
 
-      // 获取推送令牌（用于服务器推送）
-      if (canUseRemotePush()) {
-        try {
-          // 获取 Expo Push Token（需要正确的 projectId）
-          const tokenData = await Notifications.getExpoPushTokenAsync({
-            projectId: '8dbd1b78-ab76-426f-86c6-351620ef8769',
-          });
-          this.expoPushToken = tokenData.data;
-          await this.registerPushToken(this.expoPushToken);
-        } catch (e) {
-          console.warn('[NotificationService] 获取 Expo Push Token 失败，本地通知不受影响');
-        }
+      // 请求通知权限
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+
+      if (finalStatus !== 'granted') {
+        return false;
       }
 
       // 设置收到通知的处理
       this.setupNotificationHandlers();
 
-      this.initialized = true;
       return true;
     } catch (error) {
       console.error('[NotificationService] 初始化失败:', error);
-      this.initialized = true;
       return false;
     }
   };
 
-  // 注册推送令牌到后端
-  private registerPushToken = async (token: string) => {
+  syncPushRegistration = async (remove = false): Promise<void> => {
+    if (!canUseRemotePush() || this.remotePushDisabled) return;
     try {
       const authToken = await getToken();
-      if (!authToken) {
-        return;
+      if (!authToken) return;
+      if (!remove) {
+        await this.init();
+        const { status } = await Notifications.getPermissionsAsync();
+        remove = status !== 'granted';
       }
-
-      const response = await axios.post(
+      const token = await this.getPushToken();
+      if (!token || authToken !== await getToken()) return;
+      await axios.post(
         `${API_BASE_URL}/api/users/push-token`,
-        { expo_push_token: token },
-        {
-          headers: {
-            Authorization: `Bearer ${authToken}`,
-          },
-        }
+        { expo_push_token: token, remove },
+        { headers: { Authorization: `Bearer ${authToken}` }, timeout: 5000 },
       );
-    } catch (error: any) {
-      // 401 表示未登录或 token 过期，这是预期行为，静默处理
-      if (error.response?.status === 401) {
-      } else {
-        console.error('[NotificationService] 注册 push token 失败:', error);
+    } catch (error: unknown) {
+      if (!axios.isAxiosError(error) || error.response?.status !== 401) {
+        console.warn('[NotificationService] 无法同步推送注册');
       }
     }
   };
@@ -184,7 +179,7 @@ class NotificationService {
 
   // 获取 Expo Push Token（需要发送到后端）
   getPushToken = async (): Promise<string | null> => {
-    if (!canUseRemotePush()) {
+    if (!canUseRemotePush() || this.remotePushDisabled) {
       return null;
     }
     if (!this.expoPushToken) {
@@ -194,12 +189,23 @@ class NotificationService {
         });
         this.expoPushToken = tokenData.data;
       } catch (error) {
-        console.error('[NotificationService] 获取 Push Token 失败:', error);
+        if (isMissingPushEntitlement(error)) {
+          this.remotePushDisabled = true;
+          console.warn(
+            '[NotificationService] 当前安装包没有推送授权（免费个人团队不支持 Push Notifications），' +
+              '远程推送已关闭；App 打开时仍会通过 WebSocket 实时弹窗。',
+          );
+        } else {
+          console.error('[NotificationService] 获取 Push Token 失败:', error);
+        }
         return null;
       }
     }
     return this.expoPushToken;
   };
+
+  // 远程推送是否可用（供设置/通知页展示真实状态）
+  isRemotePushAvailable = (): boolean => canUseRemotePush() && !this.remotePushDisabled;
 
   // 添加监听器
   addNotificationReceivedListener = (callback: (notification: NotificationItem) => void) => {

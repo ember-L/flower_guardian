@@ -69,7 +69,9 @@ with engine.connect() as conn:
         pass
 
 # 设备管理模块：create_all 不会为已有表补列，这里为 devices 表逐列补齐（PostgreSQL）
-# 阈值/标定/启停列；device_alerts 是新表，由上面 create_all 直接建出
+# 阈值/标定/启停列
+from app.models.device import DEFAULT_ALERT_DURATION_SECONDS
+
 _DEVICE_COLUMNS = [
     ("plant_name", "VARCHAR(100) DEFAULT ''"),
     ("user_id", "INTEGER REFERENCES users(id)"),
@@ -87,6 +89,10 @@ _DEVICE_COLUMNS = [
     ("lux_min", "FLOAT DEFAULT 500.0"),
     ("lux_max", "FLOAT DEFAULT 30000.0"),
     ("alarm_enabled", "BOOLEAN DEFAULT TRUE"),
+    ("alert_duration_seconds", f"INTEGER NOT NULL DEFAULT {DEFAULT_ALERT_DURATION_SECONDS}"),
+    ("alert_pending", "JSON NOT NULL DEFAULT '{}'"),
+    ("dryness_state", "JSON NOT NULL DEFAULT '{}'"),
+    ("environment_state", "JSON NOT NULL DEFAULT '{}'"),
     ("air_raw", "INTEGER DEFAULT 3200"),
     ("water_raw", "INTEGER DEFAULT 1300"),
     ("calibration_source", "VARCHAR(40) DEFAULT '出厂默认'"),
@@ -96,6 +102,17 @@ try:
     with engine.connect() as conn:
         for _col, _def in _DEVICE_COLUMNS:
             conn.execute(text(f"ALTER TABLE devices ADD COLUMN IF NOT EXISTS {_col} {_def}"))
+        for _col, _def in (("metric", "VARCHAR(24)"), ("direction", "VARCHAR(16)"), ("duration_seconds", "INTEGER")):
+            conn.execute(text(f"ALTER TABLE plant_dryness_alerts ADD COLUMN IF NOT EXISTS {_col} {_def}"))
+        conn.execute(text("ALTER TABLE device_alerts ADD COLUMN IF NOT EXISTS started_at TIMESTAMP"))
+        conn.execute(text("""
+            DO $$ BEGIN
+                ALTER TABLE device_alerts ADD COLUMN resolved_at TIMESTAMP;
+                UPDATE device_alerts SET resolved_at = COALESCE(acknowledged_at, created_at)
+                WHERE acknowledged IS TRUE;
+            EXCEPTION WHEN duplicate_column THEN NULL;
+            END $$
+        """))
         conn.commit()
     logger.info("devices 表阈值/标定列已就绪")
 except Exception as e:
@@ -165,6 +182,7 @@ def setup_scheduler():
     try:
         from apscheduler.schedulers.asyncio import AsyncIOScheduler
         from apscheduler.triggers.cron import CronTrigger
+        from app.tasks.dryness_tasks import deliver_dryness_alerts
         from app.tasks.reminder_tasks import (
             check_upcoming_reminders,
             refresh_weather_factors,
@@ -205,6 +223,8 @@ def setup_scheduler():
             id="overdue_reminders",
             replace_existing=True
         )
+
+        scheduler.add_job(deliver_dryness_alerts, "interval", seconds=30, id="plant_dryness_push", replace_existing=True)
 
         scheduler.start()
         logging.info("定时任务调度器已启动")

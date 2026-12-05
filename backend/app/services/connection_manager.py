@@ -1,4 +1,5 @@
 # 连接管理器 - 管理 WebSocket 连接
+import asyncio
 from typing import Dict, Optional, Any
 from fastapi import WebSocket
 from collections import defaultdict
@@ -132,3 +133,19 @@ class ConnectionManager:
 
 # 全局连接管理器实例
 connection_manager = ConnectionManager()
+
+# shortcut: fan-out is process-local, use shared pub/sub for multi-worker deployments.
+device_reading_connections: dict[int, set[WebSocket]] = defaultdict(set)
+
+
+async def notify_device_reading(user_id: int, code: str) -> None:
+    sockets = tuple(device_reading_connections.get(user_id, ()))
+
+    async def send(socket: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(socket.send_json({"type": "device_reading", "code": code}), timeout=1)
+        except Exception:
+            logger.debug("[WS/Device] Could not send reading update", exc_info=True)
+
+    if sockets:
+        await asyncio.gather(*(send(socket) for socket in sockets))

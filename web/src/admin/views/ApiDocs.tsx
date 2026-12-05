@@ -79,7 +79,7 @@ const SECTIONS: DocSection[] = [
       { method: "GET", path: "/api/admin/devices/overview", desc: "总数 / 在线 / 离线 / 未确认告警数" },
       { method: "POST", path: "/api/admin/devices", desc: "创建设备档案（code/name/location，可带阈值）" },
       { method: "GET", path: "/api/admin/devices/{code}", desc: "设备详情" },
-      { method: "PUT", path: "/api/admin/devices/{code}", desc: "更新名称/位置/启停/阈值/标定" },
+      { method: "PUT", path: "/api/admin/devices/{code}", desc: "更新设备配置，thresholds.durationSeconds 为持续异常时长（秒）" },
       { method: "DELETE", path: "/api/admin/devices/{code}", desc: "删除设备（级联清理读数与告警）" },
       { method: "GET", path: "/api/admin/devices/{code}/readings?hours=24&limit=500", desc: "历史读数（倒序数组）" },
       { method: "POST", path: "/api/devices/{code}/readings", desc: "固件上报读数（首次上报自动注册）" },
@@ -89,7 +89,8 @@ const SECTIONS: DocSection[] = [
   {
     title: "设备告警",
     items: [
-      { method: "GET", path: "/api/device-alerts", desc: "告警列表（分页信封 {total, page, page_size, items}）" },
+      { method: "GET", path: "/api/device-alerts", desc: "告警列表，包含异常开始、触发、确认和结束时间" },
+      { method: "POST", path: "/api/device-alerts", desc: "管理员发送设备警告（device_code / title / message / level），写入告警记录" },
       { method: "POST", path: "/api/device-alerts/{id}/acknowledge", desc: "确认告警" },
     ],
   },

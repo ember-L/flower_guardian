@@ -168,7 +168,7 @@ export const CARE_LEVEL: Record<number, { label: string; tone: string }> = {
 export const DEVICE_STATE: Record<string, { label: string; tone: string }> = {
   online: { label: "在线", tone: "ok" },
   offline: { label: "离线", tone: "plain" },
-  alarm: { label: "告警", tone: "danger" },
+  alarm: { label: "读数异常", tone: "danger" },
 };
 
 /* CSV 正文：单元格按 legacy 规则转义，行之间用 CRLF。

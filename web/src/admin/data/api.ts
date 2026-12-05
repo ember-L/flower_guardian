@@ -17,6 +17,7 @@ import type {
   Device,
   EmailLog,
   LogList,
+  ManualAlertInput,
   Order,
   OrderPatch,
   Plant,
@@ -266,11 +267,13 @@ export const api = {
   > => {
     const search = new URLSearchParams();
     if (params.page) search.set("page", String(params.page));
-    if (params.size) search.set("size", String(params.size));
+    if (params.size) search.set("page_size", String(params.size));
     if (params.acknowledged != null) search.set("acknowledged", String(params.acknowledged));
     const qs = search.toString();
     return request(`/api/device-alerts${qs ? `?${qs}` : ""}`);
   },
+  sendAlert: (body: ManualAlertInput): Promise<Alert> =>
+    request<Alert>("/api/device-alerts", { method: "POST", body }),
   acknowledgeAlert: (id: number): Promise<Alert> =>
     request<Alert>(`/api/device-alerts/${id}/acknowledge`, { method: "POST" }),
   sensorsOverview: (): Promise<unknown> => request<unknown>("/api/admin/devices/overview"),

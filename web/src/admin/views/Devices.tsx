@@ -121,17 +121,17 @@ export function Devices(): JSX.Element {
 
       <div className="kpis" style={{ marginTop: "16px" }}>
         <Kpi label="设备总数" value={String(summary.total)} meta="台" icon="cpu" tone="rose" count={summary.total} />
-        <Kpi label="在线" value={String(summary.online)} meta="90 秒内有上报" icon="wifi" tone="ok" count={summary.online} />
+        <Kpi label="在线" value={String(summary.online)} meta="60 秒内有上报" icon="wifi" tone="ok" count={summary.online} />
         <Kpi
           label="离线"
           value={String(summary.offline)}
-          meta="超过 90 秒无上报"
+          meta="超过 60 秒无上报"
           icon="wifiOff"
           tone={summary.offline ? "pink" : ""}
           count={summary.offline}
         />
         <Kpi
-          label="阈值告警"
+          label="读数异常"
           value={String(summary.alarm)}
           meta="在线且读数越界"
           icon="alert"
@@ -175,7 +175,7 @@ export function Devices(): JSX.Element {
               [
                 ["all", "全部", counts.all],
                 ["online", "在线", counts.online],
-                ["alarm", "告警", counts.alarm],
+                ["alarm", "读数异常", counts.alarm],
                 ["offline", "离线", counts.offline],
               ] as const
             ).map(([key, label, count]) => (

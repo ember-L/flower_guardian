@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field, ConfigDict, AliasChoices
 from typing import Optional, List, Literal
 from datetime import datetime
 
+from app.models.device import DEFAULT_ALERT_DURATION_SECONDS
 from app.schemas.plant import UserPlantResponse
 
 PlantStyle = Literal["fig", "pothos", "snake", "succulent", "flower", "fern"]
@@ -19,7 +20,9 @@ class ReadingCreate(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     soil_moisture: Optional[float] = None
+    soil_moisture_simulated: bool = False
     soil_temp: Optional[float] = None
+    soil_temp_simulated: bool = True
     air_temp: Optional[float] = None
     # 兼容 0.5.0 固件的拼写错误 "air_humidty"
     air_humidity: Optional[float] = Field(
@@ -84,6 +87,7 @@ class ThresholdPayload(BaseModel):
     luxMin: float = Field(500, ge=0)
     luxMax: float = Field(30000, ge=0)
     alarm: bool = True
+    durationSeconds: int = Field(DEFAULT_ALERT_DURATION_SECONDS, ge=0, le=86400, strict=True)
 
 
 class CalibrationPayload(BaseModel):
@@ -202,6 +206,15 @@ class DeviceOverviewResponse(BaseModel):
     unacknowledged_alerts: int
 
 
+class ManualDeviceAlertCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    device_code: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00]+$")
+    title: str = Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")
+    message: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00]+$")
+    level: Literal["warn", "danger"] = "warn"
+
+
 class DeviceAlertResponse(BaseModel):
     id: int
     device_id: int
@@ -216,6 +229,8 @@ class DeviceAlertResponse(BaseModel):
     hint: Optional[str] = None
     acknowledged: bool = False
     acknowledged_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
 
     class Config:

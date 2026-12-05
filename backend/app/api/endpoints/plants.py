@@ -14,6 +14,7 @@ from app.core.security import get_current_user, get_current_user_optional
 from app.models.user import User
 from app.models.plant import Plant, UserPlant, CareRecord, GrowthRecord, HealthRecord, PlantPhoto
 from app.models.device import Device
+from app.services.plant_dryness import reset_plant_alerts
 from app.models.reminder import Reminder
 from app.schemas.plant import (
     PlantResponse, UserPlantCreate, UserPlantResponse, PlantListResponse,
@@ -449,15 +450,21 @@ def update_user_plant(
     # plant_style 不是 UserPlant 的列，它存在设备表上（花盆外观跟着硬件走），
     # 所以单独摘出来同步给 device，其余字段照旧 setattr。
     plant_style = update_data.pop("plant_style", None)
-    if plant_style is not None:
-        if plant_style not in PLANT_STYLE_KINDS:
-            raise HTTPException(status_code=400, detail="花盆样式不支持")
-        if not user_plant.device_code:
-            raise HTTPException(status_code=400, detail="这株植物还没有绑定花盆设备")
-        device = db.query(Device).filter(Device.code == user_plant.device_code).first()
-        if not device:
+    if plant_style is not None and plant_style not in PLANT_STYLE_KINDS:
+        raise HTTPException(status_code=400, detail="花盆样式不支持")
+    if plant_style is not None and not user_plant.device_code:
+        raise HTTPException(status_code=400, detail="这株植物还没有绑定花盆设备")
+    if user_plant.device_code and (plant_style is not None or "plant_name" in update_data):
+        device = db.query(Device).filter_by(code=user_plant.device_code, user_id=current_user.id).with_for_update().first()
+        if not device and plant_style is not None:
             raise HTTPException(status_code=404, detail="设备不存在")
-        device.plant_style = plant_style
+        if device:
+            next_style = plant_style if plant_style is not None else device.plant_style
+            next_name = update_data.get("plant_name") or device.plant_name
+            if (next_style, next_name) != (device.plant_style, device.plant_name):
+                reset_plant_alerts(db, device, datetime.utcnow())
+                device.plant_style = next_style
+                device.plant_name = next_name
 
     # image_url 传空串表示「清掉照片」，落库用 NULL 更干净
     if update_data.get("image_url") == "":

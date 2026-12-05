@@ -129,8 +129,12 @@ describe("live normalisers", () => {
       acknowledged: false,
       hint: "",
       created_at: "2026-11-18T09:00:00",
+      started_at: "2026-11-18T08:59:00",
+      resolved_at: "2026-11-18T09:10:00",
     } as never);
     expect(row.at).toBe("2026-11-18T09:00:00Z");
+    expect(row.started_at).toBe("2026-11-18T08:59:00Z");
+    expect(row.resolved_at).toBe("2026-11-18T09:10:00Z");
     expect(row.acknowledged).toBe(false);
   });
 });

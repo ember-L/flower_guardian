@@ -267,7 +267,7 @@ export function Overview(): JSX.Element {
                   color={summary.offline ? "var(--coral-ink)" : "var(--ink)"}
                 />
                 <MiniStat
-                  label="告警"
+                  label="读数异常"
                   value={num(summary.alarm)}
                   unit="台"
                   color={summary.alarm ? "var(--danger)" : "var(--ink)"}
@@ -311,7 +311,7 @@ export function Overview(): JSX.Element {
                   </div>
                 )}
               </div>
-              <p className="card-note">在线判定为 90 秒内有上报；越界读数与离线会同时写入告警记录。</p>
+              <p className="card-note">60 秒内有上报视为在线。持续越界达到设定时长后写入告警记录。</p>
             </div>
           </div>
         </section>

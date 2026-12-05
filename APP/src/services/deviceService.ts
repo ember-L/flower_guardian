@@ -1,7 +1,8 @@
 // 花盆设备 API 服务（首页花盆卡片使用）
 import axios from 'axios';
 import { API_BASE_URL } from './config';
-import { getToken } from './auth';
+import { getToken, refreshAccessToken } from './auth';
+import { installAuthRetry } from '../utils/deviceAuth';
 import type { PlantStyle } from '../utils/potStyle';
 import type { UserPlant } from './plantService';
 
@@ -18,6 +19,8 @@ api.interceptors.request.use(async (config) => {
   }
   return config;
 });
+
+installAuthRetry(api, refreshAccessToken, getToken);
 
 // 最新一次读数，字段全为可选，设备未上报时为空
 export interface SensorReading {
@@ -64,8 +67,8 @@ export interface Device {
 }
 
 // 获取当前账号下的所有花盆
-export async function getDevices(): Promise<Device[]> {
-  const { data } = await api.get<Device[]>('/api/devices');
+export async function getDevices(signal?: AbortSignal): Promise<Device[]> {
+  const { data } = await api.get<Device[]>('/api/devices', { params: { mine: true }, signal });
   return Array.isArray(data) ? data : [];
 }
 
@@ -128,4 +131,52 @@ export async function setupPot(
 // 解绑花盆，响应体忽略
 export async function unbindDevice(code: string): Promise<void> {
   await api.delete(`/api/devices/${code}/bind`);
+}
+
+type PlantAlertStatus = 'normal' | 'observing' | 'alert' | 'unavailable' | 'disabled';
+
+interface PlantAlertEvent {
+  id: number;
+  plant_name: string;
+  threshold: number;
+  started_at: string;
+  triggered_at: string;
+  resolved_at: string | null;
+}
+
+export interface PlantAlertReport {
+  pots: {
+    device_code: string;
+    plant_name: string;
+    rule_name: string;
+    threshold: number;
+    duration_days: number;
+    status: PlantAlertStatus;
+    elapsed_seconds: number;
+    environment?: {
+      metric: string;
+      label: string;
+      unit: string;
+      minimum: number | null;
+      maximum: number;
+      low_seconds: number;
+      high_seconds: number;
+      status: PlantAlertStatus;
+      direction: 'below' | 'above' | null;
+      elapsed_seconds: number;
+    }[];
+  }[];
+  events: (PlantAlertEvent & { duration_days: number })[];
+  environment_events?: (PlantAlertEvent & {
+    metric: string;
+    label: string;
+    unit: string;
+    direction: 'below' | 'above';
+    duration_seconds: number;
+  })[];
+}
+
+export async function getPlantAlertReport(): Promise<PlantAlertReport> {
+  const { data } = await api.get<PlantAlertReport>('/api/devices/dryness-report');
+  return data;
 }

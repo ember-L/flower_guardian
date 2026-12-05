@@ -209,7 +209,7 @@ components:
 - **严重度（severity-high #e94b52 / severity-medium #f5a623 / severity-low #7ed321）**：诊断结果与病虫害记录。
 - **提醒（reminder-water #0891B2 / reminder-fertilize #059669 / reminder-prune #F59E0B）**：浇水、施肥、修剪三种任务色，是列表里唯一的彩色元素。
 - **难度（difficulty: beginner 幽灵墨 / elementary 中墨 / intermediate 警示黄 / advanced 深橙 / expert 错误红）**：难度是**顺序**不是**状态**，所以是一条约等于灰阶的单调阶梯，只在两端（中/高级）着色；早期用绿→橙会被读成「健康→危险」。
-- **天气（weather-water #3B82F6 / weather-wind #8B5CF6 / weather-sun #F59E0B）**：天气详情里的三个读数图标，是首页唯一允许出现的非品牌色相（它是外部世界，不是本产品）。
+- **天气（weather-water #3B82F6 / weather-wind #38BDF8 / weather-sun #F59E0B）**：天气详情里的三个读数图标，是首页唯一允许出现的非品牌色相（它是外部世界，不是本产品）。只给图标上色，读数文字仍用墨色与玫瑰深色；紫罗兰不属于这套色板。
 - **植物类别（category-indoor / -succulent / -flowering / -herb）**：只在**植物插画与照片占位**里做底，不再给「室内 / 多肉」这类标签上色——标签上色等于在首页摆第二套色卡。
 - **陶盆双色（pot-porcelain #F6F8F3 到 pot-porcelain-edge #E7ECE1）**：花盆卡插画背后的极浅渐变，只做背光，不做装饰。
 

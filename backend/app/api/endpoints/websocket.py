@@ -1,12 +1,16 @@
 # WebSocket 端点
+import asyncio
 import json
+from time import time
 from typing import Optional
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from jose import JWTError, jwt
 from datetime import datetime
 import logging
 
-from app.services.connection_manager import connection_manager
+from app.core.database import SessionLocal
+from app.models.user import User
+from app.services.connection_manager import connection_manager, device_reading_connections
 from app.services.ai_service import chat_stream
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
@@ -16,6 +20,41 @@ logger = logging.getLogger(__name__)
 from app.core.config import settings
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = "HS256"
+
+
+@router.websocket("/device-readings")
+async def websocket_device_readings(websocket: WebSocket):
+    await websocket.accept()
+    try:
+        token = await asyncio.wait_for(websocket.receive_text(), timeout=5)
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[settings.ALGORITHM], options={"require_exp": True})
+        username = payload.get("sub")
+        if not username or payload.get("type") == "refresh":
+            raise JWTError("Access token required")
+        with SessionLocal() as db:
+            user_id = db.query(User.id).filter(User.username == username).scalar()
+        if user_id is None:
+            raise JWTError("Unknown account")
+    except WebSocketDisconnect:
+        return
+    except (JWTError, KeyError, TimeoutError):
+        await websocket.close(code=1008)
+        return
+
+    connections = device_reading_connections[user_id]
+    connections.add(websocket)
+    try:
+        await websocket.send_json({"type": "ready"})
+        while True:
+            await asyncio.wait_for(websocket.receive_text(), timeout=payload["exp"] - time())
+    except (WebSocketDisconnect, KeyError):
+        pass
+    except TimeoutError:
+        await websocket.close(code=1008)
+    finally:
+        connections.discard(websocket)
+        if not connections:
+            device_reading_connections.pop(user_id, None)
 
 
 def verify_token(token: str) -> Optional[dict]:

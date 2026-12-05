@@ -36,6 +36,7 @@ docs/
 ### 核心文档
 
 - 📖 **README.md** - 项目主文档
+- 🏗️ **[ARCHITECTURE_STYLE.md](./ARCHITECTURE_STYLE.md)** - 架构与代码风格文档（四端分层、约定、优劣与演进路径）
 - 🎨 **design.md** - 设计文档
 - 🤖 **cv-model-usage-guide.md** - CV模型使用指南
 - 🐳 **docker-compose.yml** - Docker 部署配置

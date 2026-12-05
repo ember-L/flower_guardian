@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
 from datetime import datetime
 
@@ -49,4 +49,5 @@ class PasswordChange(BaseModel):
 
 
 class PushTokenUpdate(BaseModel):
-    expo_push_token: Optional[str] = None
+    expo_push_token: Optional[str] = Field(default=None, max_length=500, pattern=r"^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$")
+    remove: bool = False

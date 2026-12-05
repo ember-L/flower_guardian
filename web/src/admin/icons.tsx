@@ -47,6 +47,7 @@ export const ADMIN_ICONS: Record<string, string> = {
   download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/>',
   link: '<path d="M9.5 14.5 14.5 9.5"/><path d="M7 17H5.5a3.5 3.5 0 0 1 0-7H8"/><path d="M17 7h1.5a3.5 3.5 0 0 1 0 7H16"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2.2"/><path d="M16 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2.5"/>',
 };
 
 export type AdminIconProps = {

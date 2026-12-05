@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.models.address import Address
 from app.models.cart import CartItem
 from app.models.chat import Conversation
-from app.models.device import Device
+from app.models.device import Device, PlantDrynessAlert
 from app.models.diagnosis import DiagnosisRecord
 from app.models.diary import Diary
 from app.models.order import Order
@@ -55,7 +55,7 @@ def merge_users(db: Session, survivor: User, absorbed: User) -> dict:
     moved["cart_items"] = cart_merged
 
     for model in (Order, Address, UserPlant, Reminder, Diary,
-                  Conversation, DiagnosisRecord, Device, WeatherQuery):
+                  Conversation, DiagnosisRecord, Device, PlantDrynessAlert, WeatherQuery):
         moved[model.__tablename__] = _reassign(db, model, absorbed.id, survivor.id)
 
     if getattr(absorbed, "role", "user") == "admin" and survivor.role != "admin":

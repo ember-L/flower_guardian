@@ -23,9 +23,11 @@ import { API_BASE_URL } from '../services/config';
 import { claimDevice, getDevice, getDeviceQr, setupPot } from '../services/deviceService';
 import type { Device } from '../services/deviceService';
 import { selectFromGallery, takePhoto, recognizePlant } from '../services/recognitionService';
-import { STYLE_KINDS, STYLE_LABELS, kindFor, normalizeStyle } from '../utils/potStyle';
+import { STYLE_KINDS, STYLE_LABELS, kindFor, matchPlantStyle, normalizeStyle } from '../utils/potStyle';
 import type { PlantStyle } from '../utils/potStyle';
 import { provisionTargetFromApiBase } from '../utils/provision';
+import { deviceLoadErrorFromStatus } from '../utils/deviceLoadError';
+import type { DeviceLoadError } from '../utils/deviceLoadError';
 
 interface PotSetupScreenProps {
   route?: { params?: { code?: string; claimed?: boolean; step?: number } };
@@ -33,9 +35,11 @@ interface PotSetupScreenProps {
   onNavigate?: (page: any, params?: any) => void;
   currentTab?: any;
   onTabChange?: (tab: any) => void;
+  isLoggedIn?: boolean;
+  onRequireLogin?: () => void;
 }
 
-type LoadError = 'forbidden' | 'notFound' | 'network' | null;
+type LoadError = DeviceLoadError | null;
 
 const PROVISION_URL = 'http://192.168.4.1/api/provision';
 const PROVISION_TIMEOUT_MS = 8000;
@@ -69,7 +73,7 @@ const parseServerTime = (value?: string | null): number => {
   return Date.parse(hasZone ? value : `${value}Z`);
 };
 
-export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: PotSetupScreenProps) {
+export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange, isLoggedIn, onRequireLogin }: PotSetupScreenProps) {
   const code = route?.params?.code;
   const apSsid = (code || '').slice(0, 32);
   const provisionTarget = provisionTargetFromApiBase(API_BASE_URL);
@@ -164,7 +168,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
       const initialPlantName = (initial?.plant_name ?? '').trim();
       const explicitStyle = normalizeStyle(initial?.plant_style);
       setPlantName(initialPlantName);
-      setStyle(explicitStyle ?? (initialPlantName ? kindFor(initialPlantName) : null));
+      setStyle(explicitStyle ?? matchPlantStyle(initialPlantName));
       // 后端有显式样式说明用户选过：改名不覆盖；仅由名称推导的样式保持自动跟随
       manualRef.current = explicitStyle !== null;
       setStyleManuallyPicked(explicitStyle !== null);
@@ -294,7 +298,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
       const status = statusOf(loadFailure);
       if (status !== 403) {
-        setLoadError(status === 404 ? 'notFound' : 'network');
+        setLoadError(deviceLoadErrorFromStatus(status));
         return;
       }
       // 未认领设备：先幂等认领再继续正常流程；认领仍失败才进错误态，避免自动重试死循环
@@ -309,9 +313,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
       } catch (claimFailure) {
         if (!mountedRef.current || seq !== loadSeqRef.current) return;
         const claimStatus = statusOf(claimFailure);
-        if (claimStatus === 403) setLoadError('forbidden');
-        else if (claimStatus === 404) setLoadError('notFound');
-        else setLoadError('network');
+        setLoadError(deviceLoadErrorFromStatus(claimStatus));
       }
     } finally {
       if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
@@ -348,7 +350,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
     jumpToStep3Ref.current = route?.params?.step === 3;
     void loadDevice();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
+  }, [code, isLoggedIn]);
 
   // 离开配网步骤时停止轮询，避免后台继续打接口
   useEffect(() => {
@@ -506,8 +508,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
   const handlePlantNameChange = (value: string) => {
     setPlantName(value);
     if (manualRef.current) return;
-    const trimmed = value.trim();
-    setStyle(trimmed ? kindFor(trimmed) : null);
+    setStyle(matchPlantStyle(value));
   };
 
   const handleStep2Next = () => {
@@ -542,7 +543,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
       });
       setPlantName(result.name);
       // 用户手动选过样式就不覆盖
-      if (!manualRef.current) setStyle(kindFor(result.name));
+      if (!manualRef.current) setStyle(matchPlantStyle(result.name));
     } catch (failure) {
       if (!mountedRef.current || savedRef.current) return;
       const message = failure instanceof Error ? failure.message : '';
@@ -571,13 +572,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
       setNameError('请给花盆起个名字');
       return;
     }
-    // 提交前归一：名称与样式互相兜底；两者都空就是空盆
-    const trimmedPlantName = plantName.trim();
-    let nextStyle: PlantStyle | null = style;
-    let nextPlantName = trimmedPlantName;
-    if (trimmedPlantName && !nextStyle) nextStyle = kindFor(trimmedPlantName);
-    else if (!trimmedPlantName && nextStyle) nextPlantName = STYLE_LABELS[nextStyle];
-    else if (!trimmedPlantName && !nextStyle) nextPlantName = '';
+    const nextPlantName = plantName.trim() || (style ? STYLE_LABELS[style] : '');
 
     savingRef.current = true;
     setSaving(true);
@@ -587,7 +582,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
         name: trimmedPotName,
         location,
         plant_name: nextPlantName,
-        plant_style: nextStyle,
+        plant_style: style,
         image_url: recognition?.imageUrl || undefined,
       });
       if (!mountedRef.current) return;
@@ -643,6 +638,24 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
   );
 
   const renderErrorBranch = () => {
+    if (loadError === 'unauthorized') {
+      return (
+        <View style={styles.stateWrap}>
+          <View style={styles.iconWrapMuted}>
+            <Icons.Lock size={38} color={colors['text-tertiary']} />
+          </View>
+          <Text style={styles.stateTitle}>登录状态已失效</Text>
+          <Text style={styles.stateNote}>请重新登录后继续配网，花盆和已填写的信息不会丢失。</Text>
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={onRequireLogin}
+            accessibilityLabel="重新登录"
+          >
+            <Text style={styles.primaryBtnText}>重新登录</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
     if (loadError === 'forbidden') {
       return (
         <View style={styles.stateWrap}>
@@ -1105,7 +1118,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>植物类型</Text>
-        <Text style={styles.muted}>选一个最接近的样式；也可以选择空盆，之后在花园里再添加。</Text>
+        <Text style={styles.muted}>植物类型决定缺水预警规则。无法识别且未选择类型时，使用通用规则。</Text>
         <View style={styles.styleGrid}>
           {STYLE_KINDS.map((kind) => {
             const active = style === kind;
@@ -1151,7 +1164,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
   const renderStep4 = () => {
     const online = device?.online === true;
     const trimmedPlantName = plantName.trim();
-    // 保存时可能已按名称兜底出样式，完成页跟着保存结果展示
+    // 未分类时仅为完成页选择展示样式。
     const doneStyle = style ?? (trimmedPlantName ? kindFor(trimmedPlantName) : null);
     const donePlantName = trimmedPlantName || (style ? STYLE_LABELS[style] : '') || '空花盆';
     const qrBusy = qrLoading || (!qrPayload && !qrError);
@@ -1270,7 +1283,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange }: Pot
         )}
       </ScrollView>
 
-      {code && step === 1 && loadError !== 'forbidden' && loadError !== 'notFound' && !(loading && !device) ? (
+      {code && step === 1 && loadError !== 'unauthorized' && loadError !== 'forbidden' && loadError !== 'notFound' && !(loading && !device) ? (
         <View style={styles.footer}>
           <TouchableOpacity
             style={styles.footerLink}

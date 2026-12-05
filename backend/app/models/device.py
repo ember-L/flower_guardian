@@ -12,13 +12,14 @@
      这样"先接土壤湿度、后接温度"的分阶段开发不会打断，
      缺哪个传感器就留空，App 端按字段是否存在来显示。
 """
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, JSON
 from datetime import datetime
 from app.db.base import Base
 
 # 土壤湿度低于此值就认为"该浇水了"（百分比）
 # ⚠️ 真实阈值要等传感器到货后，按"干土/湿土标定"实测确定，这里先给经验值
 DRY_THRESHOLD = 30.0
+DEFAULT_ALERT_DURATION_SECONDS = 60
 
 
 class Device(Base):
@@ -53,6 +54,10 @@ class Device(Base):
     lux_min = Column(Float, default=500.0)
     lux_max = Column(Float, default=30000.0)
     alarm_enabled = Column(Boolean, default=True)
+    alert_duration_seconds = Column(Integer, default=DEFAULT_ALERT_DURATION_SECONDS, nullable=False)
+    alert_pending = Column(JSON, default=dict, nullable=False)
+    dryness_state = Column(JSON, default=dict, nullable=False)
+    environment_state = Column(JSON, default=dict, nullable=False)
 
     # 土壤湿度两点标定（仅记录，不下发到设备）
     air_raw = Column(Integer, default=3200)
@@ -63,7 +68,7 @@ class Device(Base):
 
 
 class DeviceAlert(Base):
-    """设备告警：读数越界或离线时生成；同一设备同一指标只保留一条未确认记录。"""
+    """已触发的告警。人工确认和事件结束各有独立时间。"""
     __tablename__ = "device_alerts"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -79,6 +84,8 @@ class DeviceAlert(Base):
 
     acknowledged = Column(Boolean, default=False)
     acknowledged_at = Column(DateTime, nullable=True)
+    started_at = Column(DateTime, nullable=True)
+    resolved_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
@@ -94,3 +101,24 @@ class SensorReading(Base):
     air_humidity = Column(Float, nullable=True)    # 空气湿度 %
     light_lux = Column(Float, nullable=True)       # 光照 lux
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class PlantDrynessAlert(Base):
+    """植物持续预警的历史快照，归属触发时的花盆主人。"""
+    __tablename__ = "plant_dryness_alerts"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_id = Column(Integer, ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    plant_name = Column(String(100), nullable=False)
+    threshold = Column(Float, nullable=False)
+    duration_days = Column(Integer, nullable=False)
+    # 旧缺水事件保留原字段，环境事件额外保存指标、方向和时长。
+    metric = Column(String(24), nullable=True)
+    direction = Column(String(16), nullable=True)
+    duration_seconds = Column(Integer, nullable=True)
+    started_at = Column(DateTime, nullable=False)
+    triggered_at = Column(DateTime, nullable=False)
+    resolved_at = Column(DateTime, nullable=True)
+    push_attempted_at = Column(DateTime, nullable=True, index=True)
+    push_sent_at = Column(DateTime, nullable=True)

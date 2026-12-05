@@ -12,6 +12,7 @@ import { colors } from './src/constants/theme';
 import { notificationService } from './src/services/notificationService';
 import { reminderNotificationService } from './src/services/reminderNotificationService';
 import { webSocketService } from './src/services/websocketService';
+import { startPushChannel } from './src/services/pushChannel';
 import { getToken } from './src/services/auth';
 
 function App() {
@@ -77,28 +78,8 @@ function App() {
       if (token) {
         setIsLoggedIn(true);
         console.log('[App] 用户已登录，连接 WebSocket 推送通道...');
-        // 连接 WebSocket 推送服务
-        webSocketService.connectPush({
-          onPush: (data) => {
-            console.log('[App] 收到推送:', data);
-            // 显示本地通知
-            if (data.title && data.body) {
-              notificationService.triggerNotification(data.title, data.body, {
-                type: data.reminder_type || 'push',
-                reminder_id: data.id
-              });
-            }
-          },
-          onConnected: () => {
-            console.log('[App] WebSocket 推送已连接');
-          },
-          onDisconnected: () => {
-            console.log('[App] WebSocket 推送已断开');
-          },
-          onError: () => {
-            // 静默处理错误，不显示日志
-          }
-        });
+        // 连接 WebSocket 推送服务：收到推送时落成本地通知（前台也能弹横幅）
+        await startPushChannel();
       } else {
         console.log('[App] 用户未登录，断开 WebSocket');
         webSocketService.disconnectPush();

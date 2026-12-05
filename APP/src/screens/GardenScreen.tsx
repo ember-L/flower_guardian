@@ -11,31 +11,46 @@ import {
   Alert,
   RefreshControl,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
 import { TabHero } from '../components/TabHero';
-import { colors, spacing, palette, alpha, borderRadius, typography, fontWeight, textScale } from '../constants/theme';
+import { colors, spacing, palette, alpha, borderRadius, typography, fontWeight, textScale, touchTarget } from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
 import { UserPlant, getMyPlants, addToMyGarden, updateUserPlant, uploadPotCover, GardenStats, CalendarData, getGardenStats, getCareCalendar, getCareRecords, addCareRecord, CareRecord } from '../services/plantService';
-import { getDevices } from '../services/deviceService';
+import { getDevices, getPlantAlertReport, type PlantAlertReport } from '../services/deviceService';
 import { takePhoto, selectFromGallery } from '../services/recognitionService';
 import { API_BASE_URL } from '../services/config';
 import { toAbsoluteUrl } from '../utils/media';
-import { GardenPotHero, GardenPotSensors, gardenLocations as environmentLabels } from '../components/GardenPotOverview';
+import { GardenPotHero, GardenPotSensors, gardenPotPanel, gardenLocations as environmentLabels } from '../components/GardenPotOverview';
 import { gardenPalette } from '../theme/domain';
 import { PotArt } from '../components/PotArt';
 import { STYLE_KINDS, STYLE_LABELS, normalizeStyle, kindFor, PlantStyle } from '../utils/potStyle';
 import { potViewFromDevice, PotView } from '../utils/potView';
-import { getApiErrorMessage, safeDaysSince, safeFormatDate, safeText } from '../utils/resilience';
+import { getApiErrorMessage, safeDaysSince, safeFormatDate, safeFormatDateTime, safeText } from '../utils/resilience';
+
+function formatAlertDuration(seconds: number) {
+  if (seconds < 60) return '不足 1 分钟';
+  if (seconds % 86400 === 0) return `${seconds / 86400} 天`;
+  if (seconds % 3600 === 0) return `${seconds / 3600} 小时`;
+  return `${Math.floor(seconds / 60)} 分钟`;
+}
 
 interface GardenScreenProps extends Partial<NavigationProps> {}
 
 export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, onRequireLogin, onLogout }: GardenScreenProps) {
+  // 平板/横屏（≥700）走两列：640 版心里单列会把一张卡拉成 640 宽，插画与文字之间空出半屏
+  const { width: windowWidth } = useWindowDimensions();
+  const twoColumns = windowWidth >= 700;
   const [plants, setPlants] = useState<UserPlant[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
+  const [showAlertReport, setShowAlertReport] = useState(false);
+  const [alertReport, setAlertReport] = useState<PlantAlertReport | null>(null);
+  const [reportError, setReportError] = useState('');
+  const [reportLoading, setReportLoading] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [plantCareRecords, setPlantCareRecords] = useState<Record<number, CareRecord[]>>({});
@@ -65,6 +80,18 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
     loadPlants();
     loadStats();
   }, [isLoggedIn]);
+
+  const loadAlertReport = async () => {
+    setReportError('');
+    setReportLoading(true);
+    try {
+      setAlertReport(await getPlantAlertReport());
+    } catch (error) {
+      setReportError(getApiErrorMessage(error, '无法加载预警报告，请重试'));
+    } finally {
+      setReportLoading(false);
+    }
+  };
 
   const loadStats = async () => {
     try {
@@ -173,7 +200,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
     setNewPlantName(plant.plant_name || '');
     setNewPlantNickname(plant.nickname || '');
     setNewPlantLocation(plant.location || 'other');
-    setEditStyle(styleForPlant(plant));
+    setEditStyle(plant.device_code ? normalizeStyle(deviceStyles[plant.device_code]) : kindFor(plant.plant_name || '', 0));
     setEditImageUrl(plant.image_url || null);
     setEditInitialImageUrl(plant.image_url || null);
     setShowEditModal(true);
@@ -302,12 +329,6 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
     }
   };
 
-  // 卡片上的花盆外观：设备表里有就用它，没有就按植物名推断
-  const styleForPlant = (plant: UserPlant): PlantStyle => {
-    const known = plant.device_code ? normalizeStyle(deviceStyles[plant.device_code]) : null;
-    return known || kindFor(plant.plant_name || '', 0);
-  };
-
   const handlePlantPress = (plant: UserPlant) => {
     if (onNavigate) {
       onNavigate('PlantDetail', { plantId: plant.id });
@@ -333,73 +354,84 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
     ]);
   };
 
+  /**
+   * 一张花盆卡：身份 + 读数 + 页脚。
+   * 两列模式（平板/横屏）下会被分到左右两栏，单列时就是普通的一行。
+   */
+  const renderPlantCard = (plant: UserPlant) => {
+    const records = plantCareRecords[plant.id] || [];
+    const wateredDays = safeDaysSince(records.find(record => record.care_type === 'watering')?.created_at);
+    const view = plant.device_code ? deviceViews[plant.device_code] : undefined;
+    const waterLabel = wateredDays === null ? '暂无浇水记录'
+      : wateredDays === 0 ? '今天已浇水'
+      : wateredDays === 1 ? '昨天已浇水'
+      : wateredDays >= 7 && view?.online !== false ? `建议浇水 · ${wateredDays} 天前浇过`
+      : `上次浇水 · ${wateredDays} 天前`;
+    // 设备离线时不催浇水：离线读数是过期的，拿它下「该浇水了」的结论会让人白浇一盆
+    const needsWater = view?.online !== false && (view?.tone === 'warn' || (wateredDays !== null && wateredDays >= 7));
+    const plantLabel = safeText(plant.nickname, 40) || safeText(plant.plant_name, 60) || '花盆';
+    return (
+      <View key={plant.id} style={styles.plantCard}>
+        <TouchableOpacity
+          onPress={() => handlePlantPress(plant)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={plantLabel + '，查看花盆详情'}
+          accessibilityHint="打开环境监测和养护档案"
+        >
+          <GardenPotHero plant={plant} view={view} onReprovision={(code) => onNavigate?.('PotSetup', { code })} />
+          {plant.device_code ? <GardenPotSensors view={view} connected /> : null}
+        </TouchableOpacity>
+        <View style={styles.cardFooter}>
+          <View style={styles.footerInfo}>
+            <View style={styles.footerStatus}>
+              <Icons.History size={13} color={needsWater ? gardenPalette.alert : gardenPalette.muted} />
+              <Text style={[styles.footerText, needsWater && styles.footerTextAlert]}>{waterLabel}</Text>
+            </View>
+            <Text style={styles.footerMeta} numberOfLines={1}>
+              {safeFormatDate(plant.created_at, { year: 'numeric', month: '2-digit' })} 入盆
+            </Text>
+          </View>
+          <View style={styles.footerActions}>
+            <TouchableOpacity
+              onPress={() => handleWaterPlant(plant.id)}
+              disabled={isSubmitting}
+              style={[styles.waterBtn, needsWater && styles.waterBtnActive, isSubmitting && styles.actionDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel={'为' + plantLabel + '记录浇水'}
+            >
+              <Icons.Droplets size={16} color={needsWater ? colors.white : gardenPalette.accentInk} />
+              <Text style={[styles.waterBtnText, needsWater && styles.waterBtnTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+                记录浇水
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleEditPlant(plant)}
+              style={[styles.editBtn, styles.cardEditBtn]}
+              accessibilityRole="button"
+              accessibilityLabel={'编辑' + plantLabel}
+              accessibilityHint="修改名称、位置和照片"
+            >
+              <Icons.Edit2 size={17} color={gardenPalette.muted} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <TabHero
         title="我的花园"
         subtitle={plants.length > 0 ? `已养护 ${plants.length} 株植物` : '添加花盆，记录植物养护'}
         icon={Icons.Flower2}
-        actions={[{ label: '添加花盆', icon: Icons.Plus, onPress: handleAddPlantPress }]}
+        actions={[...(isLoggedIn ? [{ label: '预警报告', icon: Icons.Bell, onPress: () => {
+          setAlertReport(null);
+          setShowAlertReport(true);
+          void loadAlertReport();
+        } }] : []), { label: '添加花盆', icon: Icons.Plus, onPress: handleAddPlantPress }]}
       />
-
-      {plants.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.locationFilter} contentContainerStyle={styles.locationFilterContent}>
-          <TouchableOpacity
-            onPress={() => setSelectedLocation(null)}
-            style={[styles.filterChip, !selectedLocation && styles.filterChipActive]}
-          >
-            <Text style={[styles.filterChipText, !selectedLocation && styles.filterChipTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
-              全部
-            </Text>
-          </TouchableOpacity>
-          {uniqueLocations.map(loc => (
-            <TouchableOpacity
-              key={loc}
-              onPress={() => setSelectedLocation(loc)}
-              style={[styles.filterChip, selectedLocation === loc && styles.filterChipActive]}
-            >
-              <Text style={[styles.filterChipText, selectedLocation === loc && styles.filterChipTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
-                {environmentLabels[loc] || loc} ({locationStats[loc] || 0})
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      )}
-
-      {/* 统计卡片 */}
-      {isLoggedIn && stats && (
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{stats.total_plants}</Text>
-            <Text style={styles.statLabel}>植物总数</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{stats.this_month_cares}</Text>
-            <Text style={styles.statLabel}>本月养护</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={[styles.statValue, { color: gardenPalette.accentInk }]}>
-              {stats.health_distribution.good}
-            </Text>
-            <Text style={styles.statLabel}>健康</Text>
-          </View>
-        </View>
-      )}
-
-      {/* 日历条 */}
-      {isLoggedIn && calendarData && calendarData.days && Object.keys(calendarData.days).length > 0 && (
-        <View style={styles.calendarContainer}>
-          <Text style={styles.calendarTitle}>养护日历</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {Object.entries(calendarData.days).map(([day, records]) => (
-              <TouchableOpacity key={day} style={styles.calendarDay}>
-                <Text style={styles.calendarDayText}>{day}</Text>
-                <View style={styles.calendarDot} />
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      )}
 
       <ScrollView
         style={styles.list}
@@ -409,10 +441,73 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
         }
       >
+        {/* 养护概况：一句话读完，不再用三张卡片把页头挤成仪表盘 */}
+        {isLoggedIn && stats && plants.length > 0 && (
+          <View style={styles.summaryLine}>
+            <Icons.Sprout size={14} color={gardenPalette.muted} />
+            <Text style={styles.summaryText} numberOfLines={2}>
+              {stats.total_plants ?? plants.length} 株植物 · 本月养护 {stats.this_month_cares ?? 0} 次
+              {/* 后端没返回 health_distribution 时不能让整页白屏：缺字段就当 0 */}
+              {(stats.health_distribution?.good ?? 0) > 0 ? ` · ${stats.health_distribution.good} 株状态良好` : ''}
+            </Text>
+          </View>
+        )}
+
+        {/* 日历条 */}
+        {isLoggedIn && calendarData && calendarData.days && Object.keys(calendarData.days).length > 0 && (
+          <View style={styles.calendarContainer}>
+            {/* 只写「3」读不出是几月几号：每颗胶囊自带月/日，单条记录也站得住 */}
+            <View style={styles.calendarHeader}>
+              <Text accessibilityRole="header" style={styles.calendarTitle}>养护日历</Text>
+              <Text style={styles.calendarMonth}>{calendarData.year} 年</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.calendarTrack}>
+              {Object.entries(calendarData.days).map(([day, entries]) => (
+                <View
+                  key={day}
+                  style={styles.calendarDay}
+                  accessibilityLabel={`${calendarData.month} 月 ${day} 日，${entries?.length ?? 0} 次养护`}
+                >
+                  <Text style={styles.calendarDayText}>{calendarData.month}/{day}</Text>
+                  <View style={styles.calendarDot} />
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {plants.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.locationFilter} contentContainerStyle={styles.locationFilterContent}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ selected: !selectedLocation }}
+              onPress={() => setSelectedLocation(null)}
+              style={[styles.filterChip, !selectedLocation && styles.filterChipActive]}
+            >
+              <Text style={[styles.filterChipText, !selectedLocation && styles.filterChipTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+                全部
+              </Text>
+            </TouchableOpacity>
+            {uniqueLocations.map(loc => (
+              <TouchableOpacity
+                key={loc}
+                accessibilityRole="button"
+                accessibilityState={{ selected: selectedLocation === loc }}
+                onPress={() => setSelectedLocation(loc)}
+                style={[styles.filterChip, selectedLocation === loc && styles.filterChipActive]}
+              >
+                <Text style={[styles.filterChipText, selectedLocation === loc && styles.filterChipTextActive]} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+                  {environmentLabels[loc] || loc} ({locationStats[loc] || 0})
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
+
         {!isLoggedIn ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIcon}>
-              <Icons.Flower2 size={40} color={gardenPalette.plant} />
+              <Icons.Flower2 size={40} color={gardenPalette.accentInk} />
             </View>
             <Text style={styles.emptyTitle}>登录后使用</Text>
             <Text style={styles.emptySubtitle}>登录后可管理你的花园</Text>
@@ -424,8 +519,24 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
             </TouchableOpacity>
           </View>
         ) : loading ? (
-          <View style={styles.loadingContainer}>
-            <Text style={styles.loadingText}>加载中...</Text>
+          // 骨架屏按真实卡片的形状铺：一屏两盆，加载完不会跳版
+          <View accessibilityLabel="正在加载花园">
+            {[0, 1].map(index => (
+              <View key={index} style={styles.plantCard}>
+                <View style={styles.skeletonHero}>
+                  <View style={styles.skeletonCopy}>
+                    <View style={[styles.skeletonBar, { width: 84, height: 11 }]} />
+                    <View style={[styles.skeletonBar, { width: 120, height: 20, marginTop: 8 }]} />
+                    <View style={[styles.skeletonBar, { width: 64, height: 12, marginTop: 6 }]} />
+                  </View>
+                  <View style={styles.skeletonArt} />
+                </View>
+                <View style={styles.skeletonFooter}>
+                  <View style={[styles.skeletonBar, { width: 96, height: 12 }]} />
+                  <View style={[styles.skeletonBar, { width: 76, height: 32, borderRadius: borderRadius.full }]} />
+                </View>
+              </View>
+            ))}
           </View>
         ) : loadError ? (
           <View style={styles.emptyContainer}>
@@ -447,7 +558,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
         ) : filteredPlants.length === 0 ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIcon}>
-              <Icons.Flower2 size={40} color={gardenPalette.plant} />
+              <Icons.Flower2 size={40} color={gardenPalette.accentInk} />
             </View>
             <Text style={styles.emptyTitle}>花园空空如也</Text>
             <Text style={styles.emptySubtitle}>添加你的第一株植物，开始养护之旅</Text>
@@ -459,59 +570,98 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
             </TouchableOpacity>
           </View>
         ) : (
-          filteredPlants.map((plant: UserPlant) => {
-            const records = plantCareRecords[plant.id] || [];
-            const wateredDays = safeDaysSince(records.find(record => record.care_type === 'watering')?.created_at);
-            const view = plant.device_code ? deviceViews[plant.device_code] : undefined;
-            const waterLabel = wateredDays === null ? '暂无浇水记录'
-              : wateredDays === 0 ? '今天已浇水'
-              : wateredDays === 1 ? '昨天已浇水'
-              : wateredDays >= 7 && view?.online !== false ? `建议浇水 · ${wateredDays} 天前浇过`
-              : `上次浇水 · ${wateredDays} 天前`;
-            return (
-              <View key={plant.id} style={styles.plantCard}>
-                <TouchableOpacity
-                  onPress={() => handlePlantPress(plant)}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityHint="打开环境监测和养护档案"
-                >
-                  <GardenPotHero plant={plant} kind={styleForPlant(plant)} view={view} />
-                  <GardenPotSensors view={view} />
-                  <View style={styles.detailLink}>
-                    <Text style={styles.detailLinkText}>查看花盆详情</Text>
-                    <Icons.ChevronRight size={16} color={gardenPalette.accentInk} />
-                  </View>
-                </TouchableOpacity>
-                <View style={styles.plantInfo}>
-                  <View style={styles.infoRow}>
-                    <View style={styles.infoItem}>
-                      <Icons.History size={14} color={gardenPalette.muted} />
-                      <Text style={styles.infoText}>{waterLabel}</Text>
-                    </View>
-                    <Text style={styles.infoText}>{safeFormatDate(plant.created_at, { year: 'numeric', month: '2-digit' })} 入盆</Text>
-                  </View>
-                  <View style={styles.actionRow}>
-                    <TouchableOpacity
-                      onPress={() => handleWaterPlant(plant.id)}
-                      disabled={isSubmitting}
-                      style={[styles.actionBtn, styles.actionBtnWater, isSubmitting && styles.actionDisabled]}
-                      accessibilityRole="button"
-                    >
-                      <Icons.Droplets size={16} color={colors.white} />
-                      <Text style={[styles.actionBtnText, styles.actionWaterText]}>记录浇水</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleEditPlant(plant)} style={[styles.actionBtn, styles.actionBtnEdit]} accessibilityRole="button" accessibilityLabel="编辑花盆">
-                      <Icons.Edit2 size={16} color={gardenPalette.accentInk} />
-                      <Text style={styles.actionBtnText}>编辑</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+          twoColumns ? (
+            // 两列用「分栏」而不是「同行等高」：有读数的卡更高，硬拉齐会在矮卡里留一块白
+            <View style={styles.cardColumns}>
+              <View style={styles.cardColumn}>
+                {filteredPlants.filter((_, index) => index % 2 === 0).map(renderPlantCard)}
               </View>
-            );
-          })
+              <View style={styles.cardColumn}>
+                {filteredPlants.filter((_, index) => index % 2 === 1).map(renderPlantCard)}
+              </View>
+            </View>
+          ) : (
+            filteredPlants.map(renderPlantCard)
+          )
         )}
       </ScrollView>
+
+      <Modal visible={showAlertReport} animationType="slide" transparent onRequestClose={() => setShowAlertReport(false)}>
+        <View style={styles.modalOverlay}>
+          <SafeAreaView edges={['bottom']} style={[styles.modalContent, styles.modalScroll]} accessibilityViewIsModal>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle} accessibilityRole="header">植物预警报告</Text>
+              <TouchableOpacity style={styles.editBtn} onPress={() => setShowAlertReport(false)} accessibilityRole="button" accessibilityLabel="关闭预警报告">
+                <Icons.X size={24} color={gardenPalette.muted} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={styles.reportList} refreshControl={
+              <RefreshControl refreshing={reportLoading} onRefresh={loadAlertReport} colors={[colors.primary]} />
+            }>
+              {reportLoading && !alertReport ? <Text style={styles.reportCaption}>正在加载预警报告…</Text> : null}
+              {reportError ? <TouchableOpacity accessibilityRole="button" onPress={loadAlertReport}>
+                <Text style={styles.reportWarning}>{reportError} · 点此重试</Text>
+              </TouchableOpacity> : null}
+              {alertReport && <>
+                <Text style={styles.reportCaption}>读数持续越界达到设定时长后发送通知。恢复正常或读数中断会结束本轮监测。</Text>
+                {alertReport.pots.length === 0 && <Text style={styles.reportCaption}>绑定花盆并设置植物后，将在这里开始监测。</Text>}
+                {alertReport.pots.map(pot => {
+                  const hours = Math.floor(pot.elapsed_seconds / 3600);
+                  const status = {
+                    normal: '湿度达标',
+                    observing: `持续低湿 · ${Math.floor(hours / 24)} 天 ${hours % 24} 小时`,
+                    alert: `已触发预警 · 持续低湿 ${Math.floor(hours / 24)} 天 ${hours % 24} 小时`,
+                    unavailable: '暂无有效读数或设备离线',
+                    disabled: '预警已关闭',
+                  }[pot.status];
+                  return <View key={pot.device_code} style={styles.reportRow}>
+                    <Text style={styles.reportName}>{pot.plant_name}</Text>
+                    <Text style={styles.reportCaption}>{pot.rule_name} · 低于 {pot.threshold}% 持续 {pot.duration_days} 天</Text>
+                    <Text style={pot.status === 'alert' ? styles.reportWarning : styles.reportCaption}>{status}</Text>
+                    {pot.environment?.map(sensor => {
+                      const lowRule = sensor.minimum === null ? ''
+                        : `${sensor.metric === 'light_lux' ? '白天' : ''}低于 ${sensor.minimum}${sensor.unit} 持续 ${formatAlertDuration(sensor.low_seconds)} / `;
+                      const direction = sensor.direction === 'below' ? '偏低' : '偏高';
+                      const elapsed = formatAlertDuration(sensor.elapsed_seconds);
+                      const sensorStatus = {
+                        normal: '未越界',
+                        observing: `${direction} · 已持续 ${elapsed}`,
+                        alert: `已触发预警 · ${direction} ${elapsed}`,
+                        unavailable: '暂无有效读数',
+                        disabled: '预警已关闭',
+                      }[sensor.status];
+                      return <View key={sensor.metric} style={styles.reportMetric}>
+                        <Text style={styles.reportName}>{sensor.label}</Text>
+                        <Text style={styles.reportCaption}>{lowRule}高于 {sensor.maximum}{sensor.unit} 持续 {formatAlertDuration(sensor.high_seconds)}</Text>
+                        <Text style={sensor.status === 'alert' ? styles.reportWarning : styles.reportCaption}>{sensorStatus}</Text>
+                      </View>;
+                    })}
+                  </View>;
+                })}
+                <Text style={styles.modalTitle} accessibilityRole="header">最近预警</Text>
+                {alertReport.events.length === 0 && !alertReport.environment_events?.length && (
+                  <Text style={styles.reportCaption}>暂无历史预警</Text>
+                )}
+                {[...alertReport.events, ...(alertReport.environment_events ?? [])]
+                  .sort((a, b) => b.triggered_at.localeCompare(a.triggered_at) || b.id - a.id)
+                  .slice(0, 30)
+                  .map(event => {
+                    const label = 'label' in event ? event.label : '持续缺水';
+                    const condition = 'label' in event
+                      ? `${event.direction === 'below' ? '低于' : '高于'} ${event.threshold}${event.unit} 持续 ${formatAlertDuration(event.duration_seconds)}`
+                      : `低于 ${event.threshold}% 持续 ${event.duration_days} 天`;
+                    return <View key={event.id} style={styles.reportRow}>
+                      <Text style={styles.reportName}>{event.plant_name} · {label}</Text>
+                      <Text style={styles.reportCaption}>{condition}</Text>
+                      <Text style={styles.reportCaption}>触发于 {safeFormatDateTime(event.triggered_at)}</Text>
+                      {event.resolved_at && <Text style={styles.reportCaption}>结束于 {safeFormatDateTime(event.resolved_at)}</Text>}
+                    </View>;
+                  })}
+              </>}
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
 
       <Modal visible={showAddModal} animationType="slide" transparent onRequestClose={() => setShowAddModal(false)}>
         <View style={styles.modalOverlay}>
@@ -666,7 +816,7 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
               </View>
             </View>
 
-            <Text style={styles.inputLabel}>花盆样式</Text>
+            <Text style={styles.inputLabel}>植物类型</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.styleScroll}>
               <View style={styles.styleRow}>
                 {STYLE_KINDS.map(kind => {
@@ -723,46 +873,57 @@ export function GardenScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, 
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: gardenPalette.background },
-  locationFilter: { flexGrow: 0, marginTop: spacing.lg },
-  locationFilterContent: { paddingHorizontal: spacing.lg },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: gardenPalette.surface, marginRight: spacing.sm },
-  filterChipActive: { backgroundColor: gardenPalette.accent },
-  filterChipText: { fontSize: typography.label.fontSize, color: gardenPalette.accentInk },
-  filterChipTextActive: { color: colors.white, fontWeight: fontWeight.bold },
-  statsContainer: { flexDirection: 'row', paddingHorizontal: spacing.lg, marginTop: spacing.md, gap: spacing.sm },
-  statCard: { flex: 1, backgroundColor: gardenPalette.surface, borderRadius: 12, padding: spacing.md, alignItems: 'center' },
-  statValue: { ...typography.headline, color: colors.text, fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: typography.label.fontSize, color: colors['text-secondary'], marginTop: 2 },
-  calendarContainer: { paddingHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: spacing.sm },
-  calendarTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text, marginBottom: spacing.sm },
-  calendarDay: { width: 40, height: 50, alignItems: 'center', justifyContent: 'center', marginRight: spacing.xs, backgroundColor: colors.surface, borderRadius: 8 },
-  calendarDayText: { fontSize: typography.body.fontSize, color: colors.text },
-  calendarDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: gardenPalette.accent, marginTop: 2 },
+  locationFilter: { flexGrow: 0, marginBottom: spacing.md },
+  locationFilterContent: { gap: spacing.sm, alignItems: 'center' },
+  filterChip: { minHeight: touchTarget.comfortable, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.control, backgroundColor: gardenPalette.surface, borderWidth: 1, borderColor: gardenPalette.line },
+  filterChipActive: { backgroundColor: gardenPalette.wash, borderColor: gardenPalette.accentInk },
+  // 未选中的位置是「可选项」，不该也穿粉色：粉色只留给当前这一个
+  filterChipText: { fontSize: typography.body.fontSize, color: gardenPalette.ink },
+  filterChipTextActive: { color: gardenPalette.accentInk, fontWeight: fontWeight.bold },
+  summaryLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm },
+  summaryText: { flex: 1, fontSize: typography.label.fontSize, color: gardenPalette.muted, lineHeight: typography.label.lineHeight },
+  calendarContainer: { marginBottom: spacing.md },
+  calendarHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.sm },
+  calendarTitle: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
+  calendarMonth: { fontSize: typography.label.fontSize, color: gardenPalette.muted, fontVariant: ['tabular-nums'] },
+  calendarTrack: { gap: spacing.sm, paddingRight: spacing.lg },
+  // 日历只是「哪几天动过手」的索引，不该占掉半屏：矮胶囊 + 一个点就够了
+  calendarDay: { minWidth: 40, minHeight: 36, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: colors.surface, borderWidth: 1, borderColor: gardenPalette.line, borderRadius: borderRadius.full },
+  calendarDayText: { fontSize: typography.body.fontSize, fontWeight: fontWeight.bold, color: colors.text, fontVariant: ['tabular-nums'] },
+  calendarDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: gardenPalette.accent },
   list: { flex: 1 },
-  listContent: { padding: spacing.lg, paddingBottom: spacing.xxl * 3, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  loadingContainer: { alignItems: 'center', paddingVertical: spacing.xxl * 2 },
-  loadingText: { fontSize: typography.bodyLarge.fontSize, color: colors['text-secondary'] },
-  emptyContainer: { alignItems: 'center', paddingVertical: spacing.xxl * 2 },
-  emptyIcon: { width: 88, height: 88, borderRadius: 44, backgroundColor: gardenPalette.wash, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
-  emptyTitle: { ...typography.subhead, color: colors.text, marginBottom: spacing.xs },
-  emptySubtitle: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginBottom: spacing.lg },
+  listContent: { padding: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl * 3, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  skeletonHero: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
+  skeletonCopy: { flex: 1, minWidth: 0 },
+  skeletonBar: { borderRadius: 6, backgroundColor: gardenPalette.faint },
+  skeletonArt: { width: 96, height: 108, borderRadius: borderRadius.xl, backgroundColor: gardenPalette.faint },
+  skeletonFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: gardenPalette.line },
+  emptyContainer: { alignItems: 'center', padding: spacing.xl, backgroundColor: gardenPalette.surface, borderRadius: borderRadius.xl, borderWidth: 1, borderColor: gardenPalette.line },
+  emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: gardenPalette.wash, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
+  emptyTitle: { ...typography.subhead, fontWeight: fontWeight.bold, color: gardenPalette.ink, marginBottom: spacing.xs },
+  emptySubtitle: { ...typography.body, textAlign: 'center', color: gardenPalette.muted, marginBottom: spacing.lg },
   // 花园的动作色和全 App 是同一个粉：这一页没有「自己的绿」，
   // 绿色只出现在花叶图标和花盆插画里，不参与按钮与面板
-  emptyAddButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: gardenPalette.accent, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: 12 },
-  emptyAddButtonText: { color: colors.white, fontSize: typography.body.fontSize, fontWeight: fontWeight.medium },
-  plantCard: { marginBottom: spacing.md, borderRadius: 22, borderWidth: 1, borderColor: gardenPalette.line, backgroundColor: gardenPalette.surface, overflow: 'hidden' },
-  detailLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 },
-  detailLinkText: { color: gardenPalette.accentInk, fontSize: typography.label.fontSize, fontWeight: fontWeight.bold },
-  plantInfo: { borderTopWidth: 1, borderTopColor: gardenPalette.line, padding: 12, gap: 10 },
-  infoRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  infoItem: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
-  infoText: { fontSize: typography.label.fontSize, color: gardenPalette.muted, flexShrink: 1 },
-  actionRow: { flexDirection: 'row', gap: spacing.sm },
-  actionBtn: { minHeight: 44, padding: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 11 },
-  actionBtnWater: { flex: 1, backgroundColor: gardenPalette.accent },
-  actionBtnEdit: { flex: 0.65, backgroundColor: gardenPalette.wash },
-  actionBtnText: { fontSize: typography.label.fontSize, fontWeight: fontWeight.bold, color: gardenPalette.accentInk, flexShrink: 1 },
-  actionWaterText: { color: colors.white },
+  emptyAddButton: { minHeight: touchTarget.comfortable, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: gardenPalette.accent, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: borderRadius.full },
+  emptyAddButtonText: { color: colors.white, fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold },
+  // 两列只在平板/横屏生效：列宽各占一半，卡片高度由内容决定，允许同行不齐
+  // 两列分栏：每栏各自堆叠，卡与卡之间只隔 16，行与行不必对齐
+  cardColumns: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 },
+  cardColumn: { flex: 1, minWidth: 0 },
+  plantCard: { ...gardenPotPanel, marginBottom: spacing.lg },
+  cardFooter: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: gardenPalette.line },
+  footerInfo: { flex: 1, minWidth: 96, gap: 2 },
+  footerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  footerStatus: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  footerText: { fontSize: typography.label.fontSize, color: gardenPalette.ink, flexShrink: 1 },
+  footerTextAlert: { color: gardenPalette.alert, fontWeight: fontWeight.semibold },
+  footerMeta: { fontSize: typography.caption.fontSize, color: gardenPalette.muted },
+  waterBtn: { minHeight: touchTarget.comfortable, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: spacing.md, borderRadius: borderRadius.full, borderWidth: 1, borderColor: gardenPalette.wash, backgroundColor: gardenPalette.wash },
+  waterBtnActive: { backgroundColor: gardenPalette.accentInk, borderColor: gardenPalette.accentInk },
+  waterBtnText: { fontSize: typography.label.fontSize, fontWeight: fontWeight.bold, color: gardenPalette.accentInk },
+  waterBtnTextActive: { color: colors.white },
+  editBtn: { width: touchTarget.minimum, height: touchTarget.minimum, alignItems: 'center', justifyContent: 'center', borderRadius: borderRadius.full },
+  cardEditBtn: { width: touchTarget.comfortable, height: touchTarget.comfortable, backgroundColor: gardenPalette.background },
   actionDisabled: { opacity: 0.7 },
   modalOverlay: { flex: 1, backgroundColor: alpha(palette.black, 0.5), justifyContent: 'flex-end' },
   modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg },
@@ -771,13 +932,20 @@ const styles = StyleSheet.create({
   inputLabel: { fontSize: typography.body.fontSize, color: colors['text-secondary'], marginBottom: spacing.xs },
   input: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: spacing.md, paddingVertical: spacing.md, color: colors.text, marginBottom: spacing.md },
   locationChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
-  locationChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: 16, backgroundColor: colors.background },
-  locationChipActive: { backgroundColor: gardenPalette.accent },
-  locationChipText: { fontSize: typography.label.fontSize, color: colors['text-secondary'] },
-  locationChipTextActive: { color: colors.white },
-  submitButton: { backgroundColor: gardenPalette.accent, paddingVertical: spacing.md, borderRadius: 12, alignItems: 'center', marginTop: spacing.sm },
+  // 位置选择与详情页同一套胶囊：描边 + 选中变玫瑰浅底粉墨字，不用粉底白字抢主行动
+  locationChip: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', borderRadius: borderRadius.full, borderWidth: 1, borderColor: gardenPalette.line, backgroundColor: gardenPalette.surface },
+  locationChipActive: { backgroundColor: gardenPalette.wash, borderColor: gardenPalette.accentInk },
+  locationChipText: { fontSize: typography.label.fontSize, color: gardenPalette.muted, fontWeight: fontWeight.semibold },
+  locationChipTextActive: { color: gardenPalette.accentInk, fontWeight: fontWeight.bold },
+  submitButton: { minHeight: touchTarget.comfortable, justifyContent: 'center', backgroundColor: gardenPalette.accent, paddingVertical: spacing.md, borderRadius: borderRadius.full, alignItems: 'center', marginTop: spacing.sm },
   submitButtonText: { color: colors.white, fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold },
   // 编辑弹窗：可滚动内容 + 照片与样式选择
+  reportList: { gap: spacing.md, paddingBottom: spacing.md },
+  reportMetric: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: gardenPalette.line, paddingTop: spacing.xs, gap: spacing.xs },
+  reportRow: { padding: spacing.md, gap: spacing.xs, borderWidth: 1, borderColor: gardenPalette.line, borderRadius: borderRadius.lg },
+  reportName: { ...typography.body, fontWeight: fontWeight.semibold, color: gardenPalette.ink },
+  reportCaption: { ...typography.label, color: gardenPalette.muted },
+  reportWarning: { ...typography.label, color: gardenPalette.alert },
   modalScroll: { maxHeight: '88%' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
   coverPreview: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
@@ -790,9 +958,9 @@ const styles = StyleSheet.create({
   styleScroll: { marginBottom: spacing.md },
   styleRow: { flexDirection: 'row', gap: spacing.sm, paddingRight: spacing.md },
   styleCard: { width: 76, alignItems: 'center', paddingVertical: spacing.sm, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: 'transparent' },
-  styleCardActive: { borderColor: colors.primary, backgroundColor: palette.roseVeil },
+  styleCardActive: { borderColor: gardenPalette.accentInk, backgroundColor: palette.roseVeil },
   styleName: { fontSize: typography.caption.fontSize, color: colors['text-secondary'], marginTop: 2 },
-  styleNameActive: { color: colors.primaryInk, fontWeight: fontWeight.semibold },
+  styleNameActive: { color: gardenPalette.accentInk, fontWeight: fontWeight.semibold },
   reprovisionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderRadius: 12, backgroundColor: colors.infoLight, marginBottom: spacing.md },
   reprovisionText: { fontSize: typography.body.fontSize, color: colors.info, fontWeight: fontWeight.medium },
   reprovisionHint: { flex: 1, fontSize: typography.label.fontSize, color: colors['text-tertiary'], textAlign: 'right' },

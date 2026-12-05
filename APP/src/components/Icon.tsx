@@ -23,6 +23,8 @@ import {
   X,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
+  ChevronUp,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -78,6 +80,7 @@ import {
   MapPin,
   Globe,
   Wifi,
+  WifiOff,
   Bluetooth,
   Volume2,
   VolumeX,
@@ -149,7 +152,8 @@ const iconMap: Record<string, React.FC<LucideProps>> = {
   chevron: ChevronRight,
   'chevron-right': ChevronRight,
   'chevron-left': ChevronLeft,
-  'chevron-down': ChevronLeft,
+  'chevron-down': ChevronDown,
+  'chevron-up': ChevronUp,
   loader: Loader2,
   'loader-2': Loader2,
   'refresh-ccw': RefreshCw,
@@ -204,6 +208,7 @@ const iconMap: Record<string, React.FC<LucideProps>> = {
   'map-pin': MapPin,
   globe: Globe,
   wifi: Wifi,
+  'wifi-off': WifiOff,
   bluetooth: Bluetooth,
   'volume-2': Volume2,
   'volume-x': VolumeX,
@@ -233,9 +238,10 @@ interface IconProps {
   size?: number | string;
   color?: LucideProps['color'];
   fill?: LucideProps['fill'];
+  strokeWidth?: LucideProps['strokeWidth'];
 }
 
-export function Icon({ name, size = 24, color = palette.black, fill }: IconProps) {
+export function Icon({ name, size = 24, color = palette.black, fill, strokeWidth = 2 }: IconProps) {
   const iconSize = typeof size === 'number' ? size : Number.parseFloat(size) || 24;
   const IconComponent = iconMap[name];
 
@@ -247,7 +253,7 @@ export function Icon({ name, size = 24, color = palette.black, fill }: IconProps
           size={iconSize}
           color={color}
           fill={fill}
-          strokeWidth={2}
+          strokeWidth={strokeWidth}
         />
       );
     }
@@ -255,7 +261,7 @@ export function Icon({ name, size = 24, color = palette.black, fill }: IconProps
       <IconComponent
         size={iconSize}
         color={color}
-        strokeWidth={2}
+        strokeWidth={strokeWidth}
       />
     );
   }
@@ -282,6 +288,7 @@ export const Icons = {
   Camera: (props: Omit<LucideProps, 'name'>) => <Icon name="camera" {...props} />,
   Image: (props: Omit<LucideProps, 'name'>) => <Icon name="image" {...props} />,
   Wifi: (props: Omit<LucideProps, 'name'>) => <Icon name="wifi" {...props} />,
+  WifiOff: (props: Omit<LucideProps, 'name'>) => <Icon name="wifi-off" {...props} />,
   Bug: (props: Omit<LucideProps, 'name'>) => <Icon name="bug" {...props} />,
   CheckCircle: (props: Omit<LucideProps, 'name'>) => <Icon name="check-circle" {...props} />,
   Flower2: (props: Omit<LucideProps, 'name'>) => <Icon name="flower2" {...props} />,
@@ -307,6 +314,8 @@ export const Icons = {
   ArrowRight: (props: Omit<LucideProps, 'name'>) => <Icon name="arrow-right" {...props} />,
   ChevronRight: (props: Omit<LucideProps, 'name'>) => <Icon name="chevron-right" {...props} />,
   ChevronLeft: (props: Omit<LucideProps, 'name'>) => <Icon name="chevron-left" {...props} />,
+  ChevronDown: (props: Omit<LucideProps, 'name'>) => <Icon name="chevron-down" {...props} />,
+  ChevronUp: (props: Omit<LucideProps, 'name'>) => <Icon name="chevron-up" {...props} />,
   Loader2: (props: Omit<LucideProps, 'name'>) => <Icon name="loader" {...props} />,
   RefreshCw: (props: Omit<LucideProps, 'name'>) => <Icon name="refresh-cw" {...props} />,
   Calendar: (props: Omit<LucideProps, 'name'>) => <Icon name="calendar" {...props} />,

@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Animated,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -20,9 +21,20 @@ import {
   Product,
 } from '../services/storeService';
 import { API_BASE_URL } from '../services/config';
-import { colors, spacing, shadows, alpha, palette, fontSize, typography, fontWeight } from '../constants/theme';
+import {
+  colors,
+  spacing,
+  shadows,
+  alpha,
+  palette,
+  borderRadius,
+  fontSize,
+  typography,
+  fontWeight,
+  touchTarget,
+} from '../constants/theme';
 import { NavigationProps } from '../navigation/AppNavigator';
-import { Icons } from '../components/Icon';
+import { Icon, Icons } from '../components/Icon';
 import { TabHero } from '../components/TabHero';
 import { SkeletonBlock } from '../components/Skeleton';
 import { toAbsoluteUrl } from '../utils/media';
@@ -43,6 +55,14 @@ interface StoreScreenProps extends Partial<NavigationProps> {}
 
 type LoadState = 'loading' | 'ready' | 'error';
 
+/** 商品流的版心与列数：640 上限居中（The 640 Rule），列宽固定两列，靠卡宽而不是列数适配宽度。 */
+const MAX_CONTENT_WIDTH = 640;
+const GRID_GAP = 12;
+const COLUMNS = 2;
+/** 图片右下角的加购圆钮：视觉 34，命中区靠 hitSlop 补到 50。 */
+const FAB_SIZE = 34;
+const FAB_INSET = 10;
+
 export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScreenProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<string[]>([ALL_CATEGORY]);
@@ -54,8 +74,16 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
   const [sort, setSort] = useState<SortKey>('recommend');
   const [addingId, setAddingId] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
+  const latestProductRequest = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastOpacity = useRef(new Animated.Value(0)).current;
+
+  const { width: windowWidth } = useWindowDimensions();
+  const viewport = Math.max(windowWidth || 375, 320);
+  const frameWidth = Math.min(viewport, MAX_CONTENT_WIDTH);
+  const gridWidth = frameWidth - spacing.lg * 2;
+  const cardWidth = (gridWidth - GRID_GAP) / 2;
+  const imageHeight = Math.min(Math.round(cardWidth * 0.82), 200);
 
   const showToast = useCallback((text: string, tone: 'ok' | 'warn' = 'ok') => {
     setToast({ text, tone });
@@ -71,21 +99,24 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
   }, []);
 
   const loadProducts = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
+    const request = ++latestProductRequest.current;
     if (mode === 'initial') setState('loading');
     try {
       const [list, cats] = await Promise.all([
         getProducts({ sort }),
         getProductCategories().catch(() => [] as string[]),
       ]);
+      if (request !== latestProductRequest.current) return;
       setProducts(list);
       setCategories(buildCategoryOptions(cats));
       setErrorText('');
       setState('ready');
     } catch (error) {
+      if (request !== latestProductRequest.current) return;
       setErrorText(getApiErrorMessage(error, '商品加载失败，请检查网络后重试'));
       setState('error');
     } finally {
-      setRefreshing(false);
+      if (request === latestProductRequest.current) setRefreshing(false);
     }
   }, [sort]);
 
@@ -143,13 +174,16 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
     setRefreshing(true);
     loadProducts('refresh');
   }, [loadProducts]);
+
   const renderProduct = ({ item }: { item: Product }) => {
     const stock = stockInfo(item.stock);
     const tags = parseTags(item.tags).slice(0, 2);
     const soldOut = stock.tone === 'out';
+    const adding = addingId === item.id;
     return (
-      <View style={styles.productCard}>
+      <View style={[styles.productCard, { width: cardWidth }]}>
         <TouchableOpacity
+          style={styles.cardBody}
           onPress={() => navigateToDetail(item.id)}
           activeOpacity={0.85}
           accessibilityRole="button"
@@ -158,7 +192,7 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
           <View style={styles.imageWrap}>
             <Image
               source={{ uri: toAbsoluteUrl(API_BASE_URL, item.image_url) || undefined }}
-              style={styles.productImage}
+              style={[styles.productImage, { height: imageHeight }]}
               resizeMode="cover"
             />
             {soldOut && (
@@ -168,47 +202,48 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
             )}
           </View>
           <View style={styles.productInfo}>
-            <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
-            {tags.length > 0 && (
-              <View style={styles.tagRow}>
-                {tags.map((tag) => (
-                  <Text key={tag} style={styles.tag} numberOfLines={1}>{tag}</Text>
-                ))}
-              </View>
-            )}
+            <Text style={styles.productName} numberOfLines={2}>
+              {item.name}
+            </Text>
+            <View style={styles.tagRow}>
+              {tags.map((tag) => (
+                <Text key={tag} style={styles.tag} numberOfLines={1}>{tag}</Text>
+              ))}
+            </View>
             <View style={styles.priceRow}>
               <Text style={styles.productPrice}>¥{formatPrice(item.price)}</Text>
-              <Text style={[styles.productStock, stock.tone === 'low' && styles.productStockLow]}>{stock.text}</Text>
+              <Text
+                style={[styles.productStock, stock.tone === 'low' && styles.productStockLow]}
+                numberOfLines={1}
+              >
+                {stock.text}
+              </Text>
             </View>
           </View>
         </TouchableOpacity>
-        <View style={styles.addRow}>
-          <TouchableOpacity
-            style={[styles.addBtn, soldOut && styles.addBtnDisabled]}
-            onPress={() => handleAddToCart(item)}
-            disabled={soldOut || addingId === item.id}
-            accessibilityRole="button"
-            accessibilityLabel={`把 ${item.name} 加入购物车`}
-            accessibilityState={{ disabled: soldOut || addingId === item.id }}
-          >
-            {addingId === item.id ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <>
-                <Icons.Plus size={14} color={soldOut ? colors['text-tertiary'] : colors.primary} />
-                <Text style={[styles.addBtnText, soldOut && styles.addBtnTextDisabled]}>
-                  {soldOut ? '暂时缺货' : '加入购物车'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
+
+        {/* 加购从整宽胶囊收成图片角上的圆钮：一屏不再有十几个粉色长条，卡片也矮了一行。 */}
+        <TouchableOpacity
+          style={[styles.addFab, { top: imageHeight - FAB_SIZE - FAB_INSET }, soldOut && styles.addFabDisabled]}
+          onPress={() => handleAddToCart(item)}
+          disabled={soldOut || adding}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={soldOut ? `${item.name} 暂时缺货` : `把 ${item.name} 加入购物车`}
+          accessibilityState={{ disabled: soldOut || adding }}
+        >
+          {adding ? (
+            <ActivityIndicator size="small" color={colors.primaryInk} />
+          ) : (
+            <Icons.Plus size={16} color={soldOut ? colors['text-tertiary'] : colors.text} />
+          )}
+        </TouchableOpacity>
       </View>
     );
   };
 
   const renderEmpty = () => {
-    if (state === 'loading') return <SkeletonGrid />;
+    if (state === 'loading') return <SkeletonGrid imageHeight={imageHeight} />;
     if (state === 'error') {
       return (
         <View style={styles.stateBox}>
@@ -252,97 +287,115 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
 
   return (
     <SafeAreaView style={styles.container}>
-      <TabHero
-        title="植物商城"
-        subtitle="植物与养护用品"
-        icon={Icons.Leaf}
-        actions={[
-          { label: '我的订单', icon: Icons.FileText, onPress: navigateToOrders },
-          { label: '购物车', icon: Icons.ShoppingCart, onPress: navigateToCart },
-        ]}
-      />
-
-      <View style={styles.searchContainer}>
-        <View style={styles.searchIcon}>
-          <Icons.Search size={18} color={colors.primary} />
+      {/* 宽屏上粉色底通栏、内容仍收在版心：全宽只给背景色（The 640 Rule）。 */}
+      <View style={styles.heroBleed}>
+        <View style={styles.heroInner}>
+          <TabHero
+            title="植物商城"
+            subtitle="植物与养护用品"
+            icon={Icons.Leaf}
+            actions={[
+              { label: '我的订单', icon: Icons.FileText, onPress: navigateToOrders },
+              { label: '购物车', icon: Icons.ShoppingCart, onPress: navigateToCart },
+            ]}
+          />
         </View>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="搜索商品或卖点"
-          value={search}
-          onChangeText={setSearch}
-          placeholderTextColor={colors['text-tertiary']}
-          returnKeyType="search"
-          accessibilityLabel="搜索商品"
-        />
-        {search.length > 0 && (
-          <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn} accessibilityRole="button" accessibilityLabel="清空搜索" hitSlop={10}>
-            <Icons.X size={16} color={colors['text-tertiary']} />
-          </TouchableOpacity>
-        )}
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipScroll}
-        contentContainerStyle={styles.chipRow}
-      >
-        {categories.map((item) => {
-          const active = item === category;
-          return (
-            <TouchableOpacity
-              key={item}
-              style={[styles.chip, active && styles.chipActive]}
-              onPress={() => setCategory(item)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`分类 ${item}`}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{item}</Text>
+      <View style={styles.frame}>
+        <View style={styles.searchContainer}>
+          <View style={styles.searchIcon}>
+            <Icons.Search size={16} color={colors.primaryInk} />
+          </View>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="搜索商品或卖点"
+            value={search}
+            onChangeText={setSearch}
+            placeholderTextColor={colors['text-tertiary']}
+            returnKeyType="search"
+            accessibilityLabel="搜索商品"
+          />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn} accessibilityRole="button" accessibilityLabel="清空搜索">
+              <Icons.X size={16} color={colors['text-tertiary']} />
             </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+          )}
+        </View>
 
-      <View style={styles.sortRow}>
-        <Text style={styles.resultCount}>
-          {state === 'ready' ? `${visibleProducts.length} 件商品` : ' '}
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortOptions}>
-          {SORT_OPTIONS.map((option) => {
-            const active = option.key === sort;
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipScroll}
+          contentContainerStyle={styles.chipRow}
+        >
+          {categories.map((item) => {
+            const active = item === category;
             return (
               <TouchableOpacity
-                key={option.key}
-                onPress={() => setSort(option.key)}
-                style={styles.sortItem}
+                key={item}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setCategory(item)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
+                accessibilityLabel={`分类 ${item}`}
               >
-                <Text style={[styles.sortText, active && styles.sortTextActive]}>{option.label}</Text>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{item}</Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
-      </View>
 
-      <FlatList
-        data={visibleProducts}
-        renderItem={renderProduct}
-        keyExtractor={(item) => item.id.toString()}
-        numColumns={2}
-        columnWrapperStyle={styles.columnWrapper}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={renderEmpty}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
-        ListFooterComponent={
-          state === 'ready' && visibleProducts.length > 0 ? (
-            <Text style={styles.footerHint}>下拉可以刷新商品</Text>
-          ) : null
-        }
-      />
+        <View style={styles.sortRow}>
+          <Text style={styles.resultCount} accessibilityLiveRegion="polite">
+            {state === 'ready' ? `${visibleProducts.length} 件商品` : ' '}
+          </Text>
+          <View style={styles.sortOptions}>
+            {SORT_OPTIONS.map((option) => {
+              const isPrice = option.key === 'price_asc';
+              const active = option.key === sort || (isPrice && sort === 'price_desc');
+              return (
+                <TouchableOpacity
+                  key={option.key}
+                  onPress={() => setSort(current => isPrice && current === 'price_asc' ? 'price_desc' : option.key)}
+                  style={styles.sortItem}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={isPrice && active ? (sort === 'price_asc' ? '价格升序' : '价格降序') : option.label}
+                  accessibilityHint={isPrice ? '切换价格排序方向' : undefined}
+                >
+                  <Text style={[styles.sortText, active && styles.sortTextActive]}>{option.label}</Text>
+                  {isPrice && (
+                    <View style={styles.sortArrows}>
+                      <Icon name="arrow-up" size={12} color={sort === 'price_asc' ? colors.primaryInk : colors['text-tertiary']} />
+                      <Icon name="arrow-down" size={12} color={sort === 'price_desc' ? colors.primaryInk : colors['text-tertiary']} />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <FlatList
+          data={visibleProducts}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          renderItem={renderProduct}
+          keyExtractor={(item) => item.id.toString()}
+          numColumns={COLUMNS}
+          columnWrapperStyle={styles.columnWrapper}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={renderEmpty}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
+          ListFooterComponent={
+            state === 'ready' && visibleProducts.length > 0 ? (
+              <Text style={styles.footerHint}>下拉可以刷新商品</Text>
+            ) : null
+          }
+        />
+      </View>
 
       {toast && (
         <Animated.View style={[styles.toast, toast.tone === 'warn' && styles.toastWarn, { opacity: toastOpacity }]}>
@@ -353,12 +406,12 @@ export function StoreScreen({ onNavigate, isLoggedIn, onRequireLogin }: StoreScr
   );
 }
 
-function SkeletonGrid() {
+function SkeletonGrid({ imageHeight }: { imageHeight: number }) {
   return (
     <View style={styles.skeletonGrid}>
       {[0, 1, 2, 3].map((key) => (
         <View key={key} style={styles.skeletonCard}>
-          <SkeletonBlock style={styles.skeletonImage} />
+          <SkeletonBlock style={[styles.skeletonImage, { height: imageHeight }]} />
           <View style={styles.skeletonBody}>
             <SkeletonBlock style={{ height: 14, width: '86%' }} />
             <SkeletonBlock style={{ height: 12, width: '56%' }} />
@@ -372,113 +425,144 @@ function SkeletonGrid() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  heroBleed: {
+    backgroundColor: palette.roseWash,
+    borderBottomLeftRadius: borderRadius.xxl,
+    borderBottomRightRadius: borderRadius.xxl,
+    overflow: 'hidden',
+  },
+  heroInner: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+  // The 640 Rule：内容在宽屏上不铺满，居中成一条竖排的版心。
+  frame: { flex: 1, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+
+  // ── 工具条：搜索、分类、排序 ──────────────────────────────
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: alpha(palette.white, 0.9),
-    borderRadius: 24,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingLeft: spacing.md,
     marginHorizontal: spacing.lg,
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
     marginBottom: spacing.sm,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
   },
-  searchIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.primary + '15',
-    alignItems: 'center',
-    justifyContent: 'center',
+  searchIcon: { alignItems: 'center', justifyContent: 'center' },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: touchTarget.comfortable,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    ...typography.body,
+    color: colors.text,
   },
-  searchInput: { flex: 1, marginLeft: spacing.sm, fontSize: typography.body.fontSize, color: colors.text },
-  clearBtn: { padding: 6 },
-  chipScroll: { flexGrow: 0, maxHeight: 40 },
+  clearBtn: { minHeight: touchTarget.comfortable, width: touchTarget.comfortable, alignItems: 'center', justifyContent: 'center' },
+  chipScroll: { flexGrow: 0, flexShrink: 0 },
   chipRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: 'center' },
   chip: {
-    paddingHorizontal: 14,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.white,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    minHeight: touchTarget.comfortable,
+    borderRadius: borderRadius.control,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     justifyContent: 'center',
   },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: typography.label.fontSize, color: colors['text-secondary'] },
-  chipTextActive: { color: colors.white, fontWeight: fontWeight.semibold },
+  chipActive: { backgroundColor: palette.roseWash, borderColor: colors.primaryInk },
+  chipText: { ...typography.label, color: colors['text-secondary'] },
+  chipTextActive: { color: colors.primaryInk, fontWeight: fontWeight.semibold },
   sortRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
+    justifyContent: 'space-between',
+    columnGap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.xs,
   },
-  resultCount: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], minWidth: 56 },
-  sortOptions: { gap: spacing.md, alignItems: 'center' },
-  sortItem: { paddingVertical: 4 },
-  sortText: { fontSize: typography.label.fontSize, color: colors['text-secondary'] },
+  resultCount: { ...typography.caption, color: colors['text-secondary'] },
+  sortOptions: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.sm },
+  sortItem: { minHeight: touchTarget.comfortable, minWidth: touchTarget.comfortable, paddingHorizontal: spacing.xs, paddingVertical: spacing.sm, flexDirection: 'row', gap: spacing.xs, alignItems: 'center', justifyContent: 'center' },
+  sortArrows: { flexDirection: 'row' },
+  sortText: { ...typography.label, color: colors['text-secondary'] },
   sortTextActive: { color: colors.primaryInk, fontWeight: fontWeight.semibold },
-  listContent: { paddingHorizontal: spacing.xs + 4, paddingBottom: 100 },
-  columnWrapper: { gap: spacing.sm },
+
+  // ── 商品流 ──────────────────────────────────────────────
+  listContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: 100 },
+  // alignItems: stretch 让同一排的卡片等高，价格才会落在同一条基线上。
+  columnWrapper: { gap: GRID_GAP, marginBottom: GRID_GAP, alignItems: 'stretch' },
   productCard: {
-    flex: 1,
-    margin: spacing.xs,
-    backgroundColor: colors.white,
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xl,
     overflow: 'hidden',
-    ...shadows.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   imageWrap: { position: 'relative' },
-  productImage: { width: '100%', height: 130, backgroundColor: colors.background },
+  productImage: { width: '100%', backgroundColor: colors.background },
   soldOutBadge: {
     position: 'absolute',
-    left: 8,
-    top: 8,
+    left: spacing.sm,
+    top: spacing.sm,
     backgroundColor: alpha(palette.black, 0.55),
-    borderRadius: 10,
+    borderRadius: borderRadius.full,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
   soldOutText: { color: colors.white, fontSize: typography.caption.fontSize },
-  productInfo: { padding: spacing.sm, gap: 4 },
-  productName: { fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold, color: colors.text, lineHeight: typography.body.lineHeight, minHeight: 44 },
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+
+  cardBody: { flexGrow: 1 },
+  productInfo: { flexGrow: 1, paddingHorizontal: spacing.md, paddingTop: spacing.sm + 2, paddingBottom: spacing.md, gap: spacing.xs },
+  productName: {
+    fontSize: typography.body.fontSize,
+    fontWeight: fontWeight.semibold,
+    color: colors.text,
+    lineHeight: typography.body.lineHeight,
+  },
+
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, alignItems: 'center' },
   tag: {
     fontSize: fontSize.xs,
     color: colors.primaryInk,
-    backgroundColor: colors.primary + '12',
-    borderRadius: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    backgroundColor: alpha(colors.primary, 0.08),
+    borderRadius: borderRadius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
     overflow: 'hidden',
   },
-  priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  productPrice: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.bold, color: colors.primaryInk },
-  productStock: { fontSize: typography.caption.fontSize, color: colors['text-tertiary'] },
-  productStockLow: { color: colors.warning },
-  addRow: {
-    paddingHorizontal: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  addBtn: {
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.primary,
+
+  // 价格贴卡片底部：同一排两张卡名字行数不同，价格仍然齐平。
+  priceRow: {
     flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginTop: 'auto',
+    paddingTop: spacing.xs,
+  },
+  productPrice: { fontSize: typography.subhead.fontSize, fontWeight: fontWeight.bold, color: colors.primaryInk },
+  productStock: { flexShrink: 1, fontSize: typography.caption.fontSize, color: colors['text-tertiary'] },
+  productStockLow: { color: colors.warning },
+
+  // 加购圆钮浮在图片右下角：命中区由 hitSlop 补到 50，视觉上不抢价格的粉。
+  addFab: {
+    position: 'absolute',
+    right: FAB_INSET,
+    width: FAB_SIZE,
+    height: FAB_SIZE,
+    borderRadius: FAB_SIZE / 2,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    ...shadows.sm,
   },
-  addBtnDisabled: { borderColor: colors.border, backgroundColor: colors.background },
-  addBtnText: { fontSize: typography.label.fontSize, color: colors.primaryInk, fontWeight: fontWeight.semibold },
-  addBtnTextDisabled: { color: colors['text-tertiary'] },
+  addFabDisabled: { backgroundColor: colors.background, borderColor: colors.border },
+
   stateBox: { alignItems: 'center', paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg, gap: spacing.sm },
   stateTitle: { fontSize: typography.bodyLarge.fontSize, fontWeight: fontWeight.semibold, color: colors.text },
   stateHint: { fontSize: typography.label.fontSize, color: colors['text-tertiary'], textAlign: 'center', lineHeight: typography.label.lineHeight },
@@ -488,41 +572,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: colors.primary,
-    borderRadius: 20,
+    borderRadius: borderRadius.full,
     paddingHorizontal: spacing.lg,
-    height: 40,
+    height: touchTarget.minimum,
   },
   stateBtnText: { color: colors.white, fontSize: typography.body.fontSize, fontWeight: fontWeight.semibold },
   stateBtnGhost: {
     marginTop: spacing.sm,
-    borderRadius: 20,
+    borderRadius: borderRadius.full,
     paddingHorizontal: spacing.lg,
-    height: 40,
+    height: touchTarget.minimum,
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
   stateBtnGhostText: { color: colors['text-secondary'], fontSize: typography.body.fontSize },
-  skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: spacing.sm },
+
+  skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingTop: spacing.sm, rowGap: GRID_GAP },
   skeletonCard: {
-    width: '46%',
-    margin: '2%',
-    backgroundColor: colors.white,
-    borderRadius: 12,
+    width: '48%',
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xl,
     overflow: 'hidden',
-    ...shadows.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  skeletonImage: { height: 130, borderRadius: 0 },
-  skeletonBody: { padding: spacing.sm, gap: 8 },
+  skeletonImage: { borderRadius: 0 },
+  skeletonBody: { padding: spacing.md, gap: spacing.sm },
+
   footerHint: { textAlign: 'center', color: colors['text-tertiary'], fontSize: typography.label.fontSize, paddingVertical: spacing.lg },
+
   toast: {
     position: 'absolute',
     left: spacing.lg,
     right: spacing.lg,
     bottom: 96,
+    maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2,
+    alignSelf: 'center',
     backgroundColor: alpha(palette.ink, 0.92),
-    borderRadius: 12,
+    borderRadius: borderRadius.lg,
     paddingVertical: 10,
     paddingHorizontal: spacing.md,
   },

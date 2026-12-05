@@ -16,11 +16,14 @@ import {
   AppState,
   RefreshControl,
   Platform,
+  Easing,
 } from 'react-native';
 import { Image as RNImage } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icons } from '../components/Icon';
+import { SkeletonBlock } from '../components/Skeleton';
 import { BboxOverlay, BboxItem } from '../components/BboxOverlay';
 import { PotCard, potViewsFromDevices } from '../components/PotCard';
 import { EmptyArt } from '../components/PotArt';
@@ -28,7 +31,8 @@ import type { PotView } from '../components/PotCard';
 import { PotAddGuide } from '../components/PotAddGuide';
 import { PhotoCaptureModal } from '../components/PhotoCaptureModal';
 import { getDevices } from '../services/deviceService';
-import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, touchTarget, palette, alpha, typography } from '../constants/theme';
+import { getToken } from '../services/auth';
+import { colors, spacing, borderRadius, shadows, fontSize, fontWeight, touchTarget, palette, alpha, typography, textScale, duration } from '../constants/theme';
 import { diagnosisColor, identifyShortcuts } from '../theme/domain';
 import { recognizePlant, RecognitionResult } from '../services/recognitionService';
 import { getPopularPlants, Plant } from '../services/plantService';
@@ -37,6 +41,46 @@ import { API_BASE_URL } from '../services/config';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationProps } from '../navigation/AppNavigator';
+
+/**
+ * 添加花盆插画身后的玫瑰色晕。
+ * 用 svg 径向渐变而不是 LinearGradient：只有径向才能做到「从花盆身后化开、四边没有边」，
+ * 线性渐变会在圆形裁切边缘留下一圈硬边，看起来像贴了一张粉色贴纸。
+ */
+function AddPotHalo({ size }: { size: number }) {
+  const half = size / 2;
+  // 渐变 id 必须每次渲染唯一，否则同屏两个空盆会共用第一个的填充
+  const haloId = `addPotHalo-${React.useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <Defs>
+        <RadialGradient id={haloId} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor={palette.roseTint} stopOpacity="0.95" />
+          <Stop offset="0.55" stopColor={palette.roseTint} stopOpacity="0.5" />
+          <Stop offset="1" stopColor={palette.roseTint} stopOpacity="0" />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={half} cy={half} r={half} fill={`url(#${haloId})`} />
+    </Svg>
+  );
+}
+
+/**
+ * 天气 glyph：后端只回中文 condition，这里映射到 lucide 里真实存在的四个天气图标。
+ * 颜色取自 palette 的天气三色——它是首页唯一允许出现的非品牌色相。
+ */
+function WeatherGlyph({ condition, size = 34 }: { condition: string; size?: number }) {
+  if (condition.includes('雪')) {
+    return <Icons.Snowflake size={size} color={palette.weatherWind} strokeWidth={1.6} />;
+  }
+  if (condition.includes('雨')) {
+    return <Icons.CloudRain size={size} color={palette.weatherWater} strokeWidth={1.6} />;
+  }
+  if (condition.includes('晴')) {
+    return <Icons.Sun size={size} color={palette.weatherSun} strokeWidth={1.6} />;
+  }
+  return <Icons.Cloud size={size} color={palette.weatherWind} strokeWidth={1.6} />;
+}
 
 // 缓存键名
 const WEATHER_CACHE_KEY = 'weather_cache';
@@ -65,9 +109,11 @@ const getFullImageUrl = (url: string | undefined): string | undefined => {
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-interface IdentifyScreenProps extends Partial<NavigationProps> {}
+interface IdentifyScreenProps extends Partial<NavigationProps> {
+  isPreview?: boolean;
+}
 
-export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, onRequireLogin }: IdentifyScreenProps) {
+export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn, onRequireLogin, isPreview }: IdentifyScreenProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [showPlantCard, setShowPlantCard] = useState(false);
@@ -83,63 +129,113 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
   const [weatherError, setWeatherError] = useState(false);
   const [detectionBboxes, setDetectionBboxes] = useState<BboxItem[]>([]);
   const [detectionTags, setDetectionTags] = useState<DetectionTag[]>([]);
-  // 首页花盆卡片：优先展示真实设备，没连设备时用演示数据
-  const [pots, setPots] = useState<PotView[]>([]);
-  const [potIndex, setPotIndex] = useState(0);
+  const [{ pots, potIndex }, setPotSelection] = useState<{ pots: PotView[]; potIndex: number }>({ pots: [], potIndex: 0 });
   const [potsRefreshing, setPotsRefreshing] = useState(false);
   // 没有设备时卡片显示空盆，点开是添加引导
   const [showPotGuide, setShowPotGuide] = useState(false);
-  // 轮询回填时用来定位"用户正看着哪一盆"，避免刷新后跳回第一盆
-  const potsRef = useRef<PotView[]>([]);
-  const potIndexRef = useRef(0);
+  const refreshPots = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
-    potsRef.current = pots;
-  }, [pots]);
-
-  useEffect(() => {
-    potIndexRef.current = potIndex;
-  }, [potIndex]);
-
-  // 拉取花盆设备；未登录不请求（后端未登录会返回全部未认领设备），列表为空时卡片显示添加入口
-  const loadPots = async () => {
     if (!isLoggedIn) {
-      setPots([]);
-      setPotIndex(0);
+      setPotSelection({ pots: [], potIndex: 0 });
       return;
     }
-    try {
-      const devices = await getDevices();
-      // 设备被解绑或还没上电时返回空列表，卡片要跟着回到空盆状态
-      // 只把已经种下植物的设备当花盆；认领了还没设置植物的（含联调遗留的 FG-SIM-*）
-      // 不再渲染成一个个“待添加”空盆，添加/继续设置统一走标题行那个“添加”按钮
-      const nextPots = potViewsFromDevices(devices);
-      const keepKey = potsRef.current[potIndexRef.current]?.key;
-      const keepIndex = keepKey ? nextPots.findIndex((item) => item.key === keepKey) : -1;
-      setPots(nextPots);
-      setPotIndex(keepIndex >= 0 ? keepIndex : 0);
-    } catch (error) {
-    }
-  };
+    const controller = new AbortController();
+    let active = !AppState.currentState || AppState.currentState === 'active';
+    let pending: Promise<void> | undefined;
+    let needsRefresh = false;
+    let socket: WebSocket | undefined;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
 
-  // 首屏加载一次；此后每 30 秒静默刷新，只在 App 前台时请求
-  useEffect(() => {
-    loadPots();
+    // 串行拉取，读数在请求期间有更新时再补拉一次，避免旧请求覆盖新读数。
+    const loadPots = () => {
+      if (!active) return Promise.resolve();
+      needsRefresh = true;
+      return pending ??= (async () => {
+        while (active && needsRefresh) {
+          needsRefresh = false;
+          try {
+            const devices = await getDevices(controller.signal);
+            if (!active) return;
+            const nextPots = potViewsFromDevices(devices);
+            setPotSelection(previous => ({
+              pots: nextPots,
+              potIndex: Math.max(0, nextPots.findIndex(pot => pot.key === previous.pots[previous.potIndex]?.key)),
+            }));
+          } catch {
+            // 短暂断网时保留最近一次读数。
+          }
+        }
+      })().finally(() => { pending = undefined; });
+    };
+    refreshPots.current = loadPots;
+    void loadPots();
+
+    const closeSocket = () => {
+      clearTimeout(reconnect);
+      const previous = socket;
+      socket = undefined;
+      previous?.close();
+    };
+
+    const connect = async () => {
+      const token = await getToken();
+      if (!active || socket || !token) return;
+      try {
+        const connection = new WebSocket(`${API_BASE_URL.replace(/^http/, 'ws')}/ws/device-readings`);
+        socket = connection;
+        connection.onopen = () => { if (socket === connection) connection.send(token); };
+        connection.onmessage = (event) => {
+          if (socket !== connection) return;
+          try {
+            const { type } = JSON.parse(event.data);
+            if (type === 'ready' || type === 'device_reading') void loadPots();
+          } catch {
+            // Ignore malformed messages.
+          }
+        };
+        connection.onclose = (event) => {
+          if (socket !== connection) return;
+          socket = undefined;
+          reconnect = setTimeout(connect, event.code === 1008 ? 30000 : 5000);
+        };
+      } catch {
+        reconnect = setTimeout(connect, 5000);
+      }
+    };
+
+    const stop = () => {
+      active = false;
+      controller.abort();
+      closeSocket();
+    };
+    if (isPreview) return stop;
+
+    if (active) void connect();
+    // 断线时补拉读数，正常连接时也用它刷新设备离线状态。
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active') loadPots();
+      void loadPots();
     }, 30000);
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') loadPots();
+      active = state === 'active';
+      if (!active) {
+        closeSocket();
+        return;
+      }
+      clearTimeout(reconnect);
+      void loadPots();
+      void connect();
     });
     return () => {
+      stop();
       clearInterval(timer);
       subscription.remove();
     };
-  }, [isLoggedIn]);
+  }, [isLoggedIn, isPreview]);
 
   const handlePotsRefresh = async () => {
     setPotsRefreshing(true);
-    await loadPots();
+    await refreshPots.current();
     setPotsRefreshing(false);
   };
 
@@ -306,6 +402,9 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const floatAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
+  // 天气卡只在首次出现时升一次；刷新钮只在按下时缩一下。
+  const cardEnter = useRef(new Animated.Value(0)).current;
+  const refreshScale = useRef(new Animated.Value(1)).current;
 
   const reducedMotion = useReducedMotion();
   const busyRef = useRef(false);
@@ -315,6 +414,8 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
       pulseAnim.setValue(1);
       floatAnim.setValue(0);
       slideAnim.setValue(0);
+      cardEnter.setValue(1);
+      refreshScale.setValue(1);
       return;
     }
     const pulseLoop = Animated.loop(
@@ -335,15 +436,41 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
       friction: 8,
       useNativeDriver: true,
     });
+    const enter = Animated.timing(cardEnter, {
+      toValue: 1,
+      duration: duration.normal,
+      delay: 80,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
     pulseLoop.start();
     floatLoop.start();
     spring.start();
+    enter.start();
     return () => {
       pulseLoop.stop();
       floatLoop.stop();
       spring.stop();
+      enter.stop();
     };
-  }, [reducedMotion, pulseAnim, floatAnim, slideAnim]);
+  }, [reducedMotion, pulseAnim, floatAnim, slideAnim, cardEnter, refreshScale]);
+
+  // 添加花盆按钮的按压回弹：只缩 3%，够被手指感觉到，不至于晃
+  const addBtnScale = useRef(new Animated.Value(1)).current;
+  const pressAddBtn = (toValue: number) => {
+    if (reducedMotion) return;
+    Animated.spring(addBtnScale, { toValue, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+  };
+
+  const pressRefresh = (toValue: number) => {
+    if (reducedMotion) return;
+    Animated.spring(refreshScale, {
+      toValue,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 6,
+    }).start();
+  };
 
   const handleIdentify = async (imageUri: string) => {
     if (busyRef.current || !imageUri) return;
@@ -581,12 +708,14 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                 metaText={pots.length === 1 ? '共 1 盆' : undefined}
                 onAddPot={handleAddPotPress}
                 onPrev={() => {
-                  if (pots.length < 2) return;
-                  setPotIndex((potIndex - 1 + pots.length) % pots.length);
+                  setPotSelection(previous => previous.pots.length < 2 ? previous : {
+                    ...previous, potIndex: (previous.potIndex - 1 + previous.pots.length) % previous.pots.length,
+                  });
                 }}
                 onNext={() => {
-                  if (pots.length < 2) return;
-                  setPotIndex((potIndex + 1) % pots.length);
+                  setPotSelection(previous => previous.pots.length < 2 ? previous : {
+                    ...previous, potIndex: (previous.potIndex + 1) % previous.pots.length,
+                  });
                 }}
                 onOpen={() => {
                   const pot = pots[potIndex] || pots[0];
@@ -604,31 +733,52 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               />
             ) : (
               <View style={styles.addCard}>
-                <EmptyArt width={104} />
-                <Text style={styles.addTitle} accessibilityRole="header">
+                <View style={styles.addArtStage}>
+                  <View style={styles.addArtHalo} pointerEvents="none">
+                    <AddPotHalo size={170} />
+                  </View>
+                  <View style={styles.addArtLayer}>
+                    <EmptyArt width={108} />
+                  </View>
+                </View>
+                <Text
+                  style={styles.addTitle}
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={textScale.chrome}
+                >
                   {isLoggedIn ? '还没有添加花盆' : '我的花盆'}
                 </Text>
-                <Text style={styles.addDesc}>
+                <Text style={styles.addDesc} maxFontSizeMultiplier={textScale.chrome}>
                   {isLoggedIn
                     ? '扫花盆上的二维码即可认领，认领后这里会显示这盆花的实时数据'
-                    : '登录后可扫码添加花盆，查看实时数据。'}
+                    : '登录后扫码添加花盆，查看实时数据。'}
                 </Text>
-                <TouchableOpacity
-                  style={[styles.addPotButton, !isLoggedIn && styles.homeActionFill]}
-                  activeOpacity={0.85}
-                  onPress={handleAddPotPress}
-                  accessibilityRole="button"
-                >
-                  {isLoggedIn ? (
-                    <Icons.Plus size={16} color={palette.roseDeep} />
-                  ) : (
-                    <Icons.User size={16} color={colors.white} />
-                  )}
-                  <Text style={[styles.addPotButtonText, !isLoggedIn && styles.homeActionText]}>
-                    {isLoggedIn ? '扫码添加花盆' : '去登录'}
-                  </Text>
-                  <Icons.ChevronRight size={16} color={isLoggedIn ? palette.roseDeep : colors.white} />
-                </TouchableOpacity>
+                <Animated.View style={{ transform: [{ scale: addBtnScale }] }}>
+                  <TouchableOpacity
+                    style={[styles.addPotButton, !isLoggedIn && styles.homeActionFill]}
+                    activeOpacity={0.9}
+                    onPress={handleAddPotPress}
+                    onPressIn={() => pressAddBtn(0.97)}
+                    onPressOut={() => pressAddBtn(1)}
+                    accessibilityRole="button"
+                    accessibilityLabel={isLoggedIn ? '扫码添加花盆' : '去登录'}
+                  >
+                    {isLoggedIn ? (
+                      <Icons.Plus size={16} color={palette.roseDeep} />
+                    ) : (
+                      <Icons.User size={16} color={colors.white} />
+                    )}
+                    <Text
+                      style={[styles.addPotButtonText, !isLoggedIn && styles.homeActionText]}
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={textScale.chrome}
+                    >
+                      {isLoggedIn ? '扫码添加花盆' : '去登录'}
+                    </Text>
+                    <Icons.ChevronRight size={16} color={isLoggedIn ? palette.roseDeep : colors.white} />
+                  </TouchableOpacity>
+                </Animated.View>
                 <TouchableOpacity
                   style={styles.addGuideLink}
                   onPress={() => setShowPotGuide(true)}
@@ -639,34 +789,6 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                 </TouchableOpacity>
               </View>
             )}
-            {pots.length > 1 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.potJumpScroll}
-                contentContainerStyle={styles.potJumpRow}
-              >
-                {pots.map((p, i) => {
-                  const active = i === potIndex;
-                  return (
-                    <TouchableOpacity
-                      key={p.key}
-                      onPress={() => setPotIndex(i)}
-                      style={[styles.potJumpChip, active && styles.potJumpChipActive]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`切换到第 ${i + 1} 盆`}
-                    >
-                      <Text
-                        style={[styles.potJumpChipText, active && styles.potJumpChipTextActive]}
-                        numberOfLines={1}
-                      >
-                        {`${i + 1}. ${p.nickname || p.plantName || '空盆'}`}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            ) : null}
           </View>
 
           <Animated.View
@@ -679,7 +801,7 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
               <>
                 <View style={styles.identifyHeader}>
                   <View style={styles.identifyFlower}>
-                    <Icons.Flower2 size={24} color={palette.rose} />
+                    <Icons.Flower2 size={24} color={palette.roseDeep} />
                   </View>
                   <View style={styles.identifyHeading}>
                     <Text style={styles.identifyTitle} accessibilityRole="header">AI 植物识别</Text>
@@ -697,11 +819,11 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                     onPress={() => { if (!busyRef.current) setCameraOpen(true); }}
                     accessibilityRole="button"
                     activeOpacity={0.85}
-                    style={[styles.identifyButton, styles.homeActionFill]}
+                    style={[styles.identifyButton, styles.identifyButtonSoft]}
                   >
-                    <Icons.Camera size={20} color={colors.white} />
-                    <Text style={[styles.identifyButtonText, styles.homeActionText]}>拍照识别</Text>
-                    <Icons.ChevronRight size={18} color={colors.white} />
+                    <Icons.Camera size={20} color={palette.roseDeep} />
+                    <Text style={[styles.identifyButtonText, styles.identifyButtonSoftText]}>拍照识别</Text>
+                    <Icons.ChevronRight size={18} color={palette.roseDeep} />
                   </TouchableOpacity>
                 )}
               </>
@@ -787,87 +909,212 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
 
           {/* 天气与养护建议 */}
           <View style={styles.section}>
-            <View style={styles.weatherCard}>
+            <Animated.View
+              style={{
+                opacity: cardEnter,
+                transform: [
+                  { translateY: cardEnter.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+                ],
+              }}
+            >
+            <LinearGradient
+              colors={[palette.roseMist, palette.roseWash, colors.surface]}
+              locations={[0, 0.5, 1]}
+              start={{ x: 0.12, y: 0 }}
+              end={{ x: 0.88, y: 1 }}
+              style={styles.weatherCard}
+            >
               <View style={styles.weatherHeader}>
                 <View style={styles.weatherBadge}>
-                  <Icons.Cloud size={20} color={palette.roseDeep} />
+                  <Icons.Cloud size={17} color={palette.roseDeep} />
                 </View>
-                <Text style={styles.weatherTitle} accessibilityRole="header">天气小助手</Text>
+                <Text
+                  style={styles.weatherTitle}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={textScale.chrome}
+                  accessibilityRole="header"
+                >
+                  天气小助手
+                </Text>
                 {weatherData && (
-                  <TouchableOpacity
-                    style={styles.refreshButton}
-                    onPress={fetchWeatherTip}
-                    disabled={weatherLoading}
-                    activeOpacity={0.65}
-                    accessibilityRole="button"
-                    accessibilityLabel="刷新天气和养护建议"
-                    accessibilityState={{ disabled: weatherLoading, busy: weatherLoading }}
-                  >
-                    {weatherLoading ? (
-                      <ActivityIndicator size="small" color={palette.roseDeep} />
-                    ) : (
-                      <Icons.RefreshCw size={16} color={palette.roseDeep} />
-                    )}
-                  </TouchableOpacity>
+                  <Animated.View style={{ transform: [{ scale: refreshScale }] }}>
+                    <TouchableOpacity
+                      style={styles.refreshButton}
+                      onPress={fetchWeatherTip}
+                      onPressIn={() => pressRefresh(0.92)}
+                      onPressOut={() => pressRefresh(1)}
+                      disabled={weatherLoading}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel="刷新天气和养护建议"
+                      accessibilityState={{ disabled: weatherLoading, busy: weatherLoading }}
+                    >
+                      {weatherLoading ? (
+                        <ActivityIndicator size="small" color={palette.roseDeep} />
+                      ) : (
+                        <Icons.RefreshCw size={18} color={palette.roseDeep} />
+                      )}
+                    </TouchableOpacity>
+                  </Animated.View>
                 )}
               </View>
               {weatherData ? (
                 <>
-                  <LinearGradient colors={[palette.roseMist, palette.roseWash]} style={styles.weatherSummary}>
-                    <View style={styles.weatherLocationRow}>
-                      <Icons.MapPin size={14} color={palette.roseDeep} />
-                      <Text style={styles.weatherLocation}>{weatherData.location}</Text>
-                    </View>
-                    <View style={styles.weatherMainInfo}>
-                      <Text style={styles.weatherTemp}>{weatherData.temp}°</Text>
-                      <View style={styles.weatherDetails}>
-                        <Text style={styles.weatherCondition}>{weatherData.condition}</Text>
-                        <Text style={styles.weatherTempRange}>
-                          最高 {weatherData.tempMax}° · 最低 {weatherData.tempMin}°
+                  <View style={styles.weatherHero}>
+                    <View style={styles.weatherHeroText}>
+                      <View style={styles.weatherLocationRow}>
+                        <Icons.MapPin size={12} color={palette.roseDeep} />
+                        <Text
+                          style={styles.weatherLocation}
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={textScale.label}
+                        >
+                          {weatherData.location}
                         </Text>
                       </View>
-                    </View>
-                    <View style={styles.weatherMetrics}>
-                      <View style={styles.weatherMetricItem}>
-                        <View style={styles.weatherMetricHeading}>
-                          <Icons.Droplets size={14} color={palette.roseDeep} />
-                          <Text style={styles.weatherMetricLabel}>湿度</Text>
-                        </View>
-                        <Text style={styles.weatherMetricValue}>{weatherData.humidity}%</Text>
+                      <View style={styles.weatherTempRow}>
+                        <Text style={styles.weatherTemp} maxFontSizeMultiplier={textScale.chrome}>
+                          {weatherData.temp}
+                        </Text>
+                        <Text style={styles.weatherDegree} maxFontSizeMultiplier={textScale.chrome}>
+                          °
+                        </Text>
                       </View>
-                      <View style={styles.weatherMetricItem}>
-                        <View style={styles.weatherMetricHeading}>
-                          <Icons.Wind size={14} color={palette.roseDeep} />
-                          <Text style={styles.weatherMetricLabel}>风速</Text>
-                        </View>
-                        <Text style={styles.weatherMetricValue}>{weatherData.windSpeed}</Text>
-                      </View>
-                      <View style={styles.weatherMetricItem}>
-                        <View style={styles.weatherMetricHeading}>
-                          <Icons.Sun size={14} color={palette.roseDeep} />
-                          <Text style={styles.weatherMetricLabel}>紫外线</Text>
-                        </View>
-                        <Text style={styles.weatherMetricValue}>UV {weatherData.uvIndex}</Text>
-                      </View>
-                    </View>
-                  </LinearGradient>
-                  <View style={styles.weatherTipSection}>
-                    <View style={styles.weatherTipHeader}>
-                      <Icons.Leaf size={17} color={palette.roseDeep} />
-                      <Text style={styles.weatherTipTitle} accessibilityRole="header">今日养护建议</Text>
-                    </View>
-                    <Text style={styles.weatherTipText}>{weatherTip}</Text>
-                    {weatherError && (
-                      <Text accessibilityLiveRegion="polite" style={styles.weatherErrorText}>
-                        刷新失败，请重试
+                      <Text
+                        style={styles.weatherRange}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={textScale.label}
+                      >
+                        最高 {weatherData.tempMax}° · 最低 {weatherData.tempMin}°
                       </Text>
-                    )}
+                    </View>
+                    <View style={styles.weatherHeroGlyph}>
+                      <View style={styles.weatherGlyphDisc}>
+                        <WeatherGlyph condition={weatherData.condition} />
+                      </View>
+                      <Text
+                        style={styles.weatherCondition}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={textScale.chrome}
+                      >
+                        {weatherData.condition}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.weatherMetrics}>
+                    <View style={styles.weatherMetric}>
+                      <View style={styles.weatherMetricHead}>
+                        <Icons.Droplets size={13} color={palette.weatherWater} strokeWidth={2} />
+                        <Text
+                          style={styles.weatherMetricLabel}
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={textScale.chrome}
+                        >
+                          湿度
+                        </Text>
+                      </View>
+                      <Text
+                        style={styles.weatherMetricValue}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={textScale.chrome}
+                      >
+                        {weatherData.humidity}%
+                      </Text>
+                    </View>
+                    <View style={styles.weatherMetricDivider} />
+                    <View style={styles.weatherMetric}>
+                      <View style={styles.weatherMetricHead}>
+                        <Icons.Wind size={13} color={palette.weatherWind} strokeWidth={2} />
+                        <Text
+                          style={styles.weatherMetricLabel}
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={textScale.chrome}
+                        >
+                          风速
+                        </Text>
+                      </View>
+                      <Text
+                        style={styles.weatherMetricValue}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={textScale.chrome}
+                      >
+                        {weatherData.windSpeed}
+                      </Text>
+                    </View>
+                    <View style={styles.weatherMetricDivider} />
+                    <View style={styles.weatherMetric}>
+                      <View style={styles.weatherMetricHead}>
+                        <Icons.Sun size={13} color={palette.weatherSun} strokeWidth={2} />
+                        <Text
+                          style={styles.weatherMetricLabel}
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={textScale.chrome}
+                        >
+                          紫外线
+                        </Text>
+                      </View>
+                      <Text
+                        style={styles.weatherMetricValue}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={textScale.chrome}
+                      >
+                        UV {weatherData.uvIndex}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.weatherTipSection}>
+                    <View style={styles.weatherTipRule} />
+                    <View style={styles.weatherTipBody}>
+                      <View style={styles.weatherTipHeader}>
+                        <Icons.Leaf size={13} color={palette.roseDeep} />
+                        <Text
+                          style={styles.weatherTipTitle}
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={textScale.chrome}
+                          accessibilityRole="header"
+                        >
+                          今日养护建议
+                        </Text>
+                      </View>
+                      <Text style={styles.weatherTipText}>{weatherTip}</Text>
+                      {weatherError && (
+                        <Text accessibilityLiveRegion="polite" style={styles.weatherErrorText}>
+                          刷新失败，请重试
+                        </Text>
+                      )}
+                    </View>
                   </View>
                 </>
               ) : weatherLoading ? (
                 <View style={styles.weatherLoading}>
-                  <ActivityIndicator size="small" color={palette.roseDeep} />
-                  <Text accessibilityLiveRegion="polite" style={styles.weatherLoadingText}>正在获取天气…</Text>
+                  <View style={styles.weatherSkeletonHero}>
+                    <View style={styles.weatherSkeletonText}>
+                      <SkeletonBlock style={styles.weatherSkeletonLine} />
+                      <SkeletonBlock style={styles.weatherSkeletonTemp} />
+                      <SkeletonBlock style={styles.weatherSkeletonRange} />
+                    </View>
+                    <SkeletonBlock style={styles.weatherSkeletonGlyph} />
+                  </View>
+                  <View style={styles.weatherMetrics}>
+                    <SkeletonBlock style={styles.weatherSkeletonMetric} />
+                    <View style={styles.weatherMetricDivider} />
+                    <SkeletonBlock style={styles.weatherSkeletonMetric} />
+                    <View style={styles.weatherMetricDivider} />
+                    <SkeletonBlock style={styles.weatherSkeletonMetric} />
+                  </View>
+                  <View style={styles.weatherSkeletonTip}>
+                    <SkeletonBlock style={styles.weatherSkeletonTipRule} />
+                    <View style={styles.weatherSkeletonTipBody}>
+                      <SkeletonBlock style={styles.weatherSkeletonTipTitle} />
+                      <SkeletonBlock style={styles.weatherSkeletonTipLine} />
+                      <SkeletonBlock style={styles.weatherSkeletonTipLineShort} />
+                    </View>
+                  </View>
+                  <Text accessibilityLiveRegion="polite" style={styles.weatherLoadingText}>
+                    正在获取天气…
+                  </Text>
                 </View>
               ) : weatherError ? (
                 // 失败态必须和空态分开：用户要知道是「取不到」而不是「还没取」
@@ -891,12 +1138,19 @@ export function IdentifyScreen({ onNavigate, currentTab, onTabChange, isLoggedIn
                   style={styles.weatherEmpty}
                   onPress={fetchWeatherTip}
                   accessibilityRole="button"
+                  accessibilityLabel="获取今日天气和养护建议"
                 >
-                  <Text style={styles.weatherEmptyText}>获取今日天气和养护建议</Text>
+                  <View style={styles.weatherEmptyIcon}>
+                    <Icons.Cloud size={18} color={palette.roseDeep} />
+                  </View>
+                  <Text style={styles.weatherEmptyText} numberOfLines={1} maxFontSizeMultiplier={textScale.chrome}>
+                    获取今日天气和养护建议
+                  </Text>
                   <Icons.ChevronRight size={16} color={palette.roseDeep} />
                 </TouchableOpacity>
               )}
-            </View>
+            </LinearGradient>
+            </Animated.View>
           </View>
 
           {/* 今日推荐植物 - 横向滚动。
@@ -1128,22 +1382,39 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.xxl,
     borderWidth: 1,
     borderColor: colors.border,
+    overflow: 'hidden',
     paddingHorizontal: spacing.md,
     // 上下留白刻意不等：底部还要容纳「怎么添加花盆?」的可点区（44pt 内居中），
     // 视觉留白才与顶部对齐
     paddingTop: spacing.xxl,
     paddingBottom: spacing.lg,
   },
+  // 卡片顶部一层极淡的玫瑰水彩，让空盆落在空气里而不是白纸上
+  // 插画舞台：一圈水彩淡粉从花盆身后化开，边缘因圆形裁切与零透明度而不可见
+  addArtStage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -spacing.sm,
+  },
+  addArtHalo: {
+    position: 'absolute',
+    top: 2,
+  },
+  // 插画本身是静态定位的 svg，必须抬到绝对定位的色晕之上
+  addArtLayer: {
+    zIndex: 1,
+  },
   addTitle: {
-    marginTop: spacing.md,
-    fontSize: typography.bodyLarge.fontSize,
-    fontWeight: fontWeight.bold,
+    marginTop: spacing.sm,
+    ...typography.title,
     color: colors.text,
   },
   addDesc: {
-    marginTop: spacing.sm,
-    fontSize: fontSize.sm,
-    lineHeight: typography.label.lineHeight,
+    marginTop: spacing.xs,
+    maxWidth: 300,
+    ...typography.body,
+    lineHeight: 20,
+    letterSpacing: -0.2,
     color: colors['text-secondary'],
     textAlign: 'center',
   },
@@ -1153,8 +1424,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
     minHeight: touchTarget.comfortable,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.control,
     backgroundColor: palette.roseWash,
@@ -1165,48 +1436,19 @@ const styles = StyleSheet.create({
     ...typography.body,
     flexShrink: 1,
     fontWeight: fontWeight.semibold,
+    letterSpacing: 0.2,
     color: palette.roseDeep,
   },
   addGuideLink: {
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
   },
   addGuideLinkText: {
     fontSize: fontSize.sm,
+    letterSpacing: 0.2,
     color: colors['text-tertiary'],
-  },
-  potJumpScroll: {
-    marginTop: spacing.md,
-    // 花盆多时横向滑动，负边距让首尾卡片贴齐内容区边缘
-    marginHorizontal: -spacing.lg,
-  },
-  potJumpRow: {
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
-  potJumpChip: {
-    minHeight: 36,
-    maxWidth: 136,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  potJumpChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  potJumpChipText: {
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.semibold,
-    color: colors['text-secondary'],
-  },
-  potJumpChipTextActive: {
-    color: colors.white,
   },
   identifyCard: {
     backgroundColor: colors.surface,
@@ -1267,6 +1509,15 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     gap: spacing.sm,
     borderRadius: borderRadius.control,
+  },
+  // 与「扫码添加花盆」同一套配色：玫瑰浅底 + 1px 玫瑰描边 + 粉墨字与图标。
+  identifyButtonSoft: {
+    backgroundColor: palette.roseWash,
+    borderWidth: 1,
+    borderColor: palette.roseLine,
+  },
+  identifyButtonSoftText: {
+    color: palette.roseDeep,
   },
   homeActionFill: {
     backgroundColor: colors.primaryInk,
@@ -1509,12 +1760,12 @@ const styles = StyleSheet.create({
 
   // 天气与养护建议
   weatherCard: {
-    backgroundColor: colors.surface,
     borderRadius: borderRadius.xxl,
     borderWidth: 1,
     borderColor: palette.roseLine,
     padding: spacing.md,
     gap: spacing.md,
+    overflow: 'hidden',
   },
   weatherHeader: {
     flexDirection: 'row',
@@ -1522,10 +1773,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   weatherBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: borderRadius.md,
-    backgroundColor: palette.roseMist,
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.full,
+    backgroundColor: palette.roseTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1534,65 +1785,92 @@ const styles = StyleSheet.create({
     color: colors.text,
     flex: 1,
   },
-  weatherSummary: {
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
+
+  // 主读数：左边是温度，右边是天气本身。一个焦点，不并列两个。
+  weatherHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.sm,
+    paddingTop: spacing.xs,
+  },
+  weatherHeroText: {
+    flexShrink: 1,
+    gap: spacing.xs,
   },
   weatherLocationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 3,
   },
   weatherLocation: {
     ...typography.label,
     color: palette.roseDeep,
     flexShrink: 1,
   },
-  weatherMainInfo: {
+  weatherTempRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.md,
-    rowGap: spacing.xs,
-    marginBottom: spacing.xs,
+    alignItems: 'flex-start',
   },
   weatherTemp: {
     ...typography.display,
     fontVariant: ['tabular-nums'],
+    letterSpacing: -0.6,
     color: palette.roseDeep,
+    includeFontPadding: false,
   },
-  weatherDetails: {
-    flexShrink: 1,
-    gap: spacing.xs,
-  },
-  weatherCondition: {
-    ...typography.bodyLarge,
+  weatherDegree: {
+    ...typography.title,
     fontWeight: fontWeight.semibold,
-    color: colors.text,
+    color: palette.roseDeep,
+    marginTop: 2,
+    marginLeft: 1,
   },
-  weatherTempRange: {
+  weatherRange: {
     ...typography.label,
     color: colors['text-secondary'],
     fontVariant: ['tabular-nums'],
   },
-  weatherMetrics: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
-  weatherMetricItem: {
-    flexGrow: 1,
-    flexBasis: 68,
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    padding: spacing.sm,
-    gap: spacing.xs,
-  },
-  weatherMetricHeading: {
-    flexDirection: 'row',
+  weatherHeroGlyph: {
     alignItems: 'center',
     gap: spacing.xs,
+  },
+  weatherGlyphDisc: {
+    width: 68,
+    height: 68,
+    borderRadius: borderRadius.full,
+    backgroundColor: alpha(palette.roseTint, 0.7),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weatherCondition: {
+    ...typography.label,
+    fontWeight: fontWeight.medium,
+    color: colors.text,
+  },
+
+  // 三个读数共用一行，靠分隔线断开，不再各自成卡。
+  weatherMetrics: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: palette.roseLine,
+  },
+  weatherMetric: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  weatherMetricHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  weatherMetricLabel: {
+    ...typography.label,
+    color: colors['text-secondary'],
+    flexShrink: 1,
   },
   weatherMetricValue: {
     ...typography.bodyLarge,
@@ -1600,19 +1878,33 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     color: colors.text,
   },
-  weatherMetricLabel: {
-    ...typography.label,
-    color: colors['text-secondary'],
-    flexShrink: 1,
+  weatherMetricDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 28,
+    backgroundColor: palette.roseLine,
   },
+
+  // 养护建议：一条粉线把「天气」和「该怎么办」分开。
   weatherTipSection: {
-    paddingTop: spacing.sm,
+    flexDirection: 'row',
     gap: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: palette.roseLine,
+  },
+  weatherTipRule: {
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: palette.rose,
+  },
+  weatherTipBody: {
+    flex: 1,
+    gap: spacing.xs,
   },
   weatherTipHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 5,
   },
   weatherTipTitle: {
     ...typography.body,
@@ -1624,50 +1916,116 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.text,
   },
+  // 刷新钮压在粉色渐变上：底色要比卡片亮一档，否则只剩一个孤零零的图标。
   refreshButton: {
     width: touchTarget.minimum,
     height: touchTarget.minimum,
-    borderRadius: borderRadius.control,
-    backgroundColor: palette.roseWash,
+    borderRadius: borderRadius.full,
+    backgroundColor: alpha(palette.white, 0.72),
+    borderWidth: 1,
+    borderColor: palette.roseLine,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  // 加载态：骨架按真实布局铺，卡片不跳高度。
   weatherLoading: {
+    gap: spacing.md,
+  },
+  weatherSkeletonHero: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.sm,
-    backgroundColor: palette.roseWash,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
+  },
+  weatherSkeletonText: {
+    flex: 1,
+    gap: spacing.sm,
+  },
+  weatherSkeletonLine: {
+    width: 96,
+    height: 12,
+    borderRadius: 6,
+  },
+  weatherSkeletonTemp: {
+    width: 92,
+    height: 34,
+    borderRadius: 10,
+  },
+  weatherSkeletonRange: {
+    width: 118,
+    height: 12,
+    borderRadius: 6,
+  },
+  weatherSkeletonGlyph: {
+    width: 68,
+    height: 68,
+    borderRadius: borderRadius.full,
+  },
+  weatherSkeletonMetric: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+  },
+  weatherSkeletonTip: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: palette.roseLine,
+  },
+  weatherSkeletonTipRule: {
+    width: 3,
+    borderRadius: 2,
+  },
+  weatherSkeletonTipBody: {
+    flex: 1,
+    gap: spacing.sm,
+  },
+  weatherSkeletonTipTitle: {
+    width: 84,
+    height: 12,
+    borderRadius: 6,
+  },
+  weatherSkeletonTipLine: {
+    width: '100%',
+    height: 14,
+    borderRadius: 7,
+  },
+  weatherSkeletonTipLineShort: {
+    width: '62%',
+    height: 14,
+    borderRadius: 7,
   },
   weatherLoadingText: {
-    ...typography.body,
-    color: palette.roseDeep,
-    flexShrink: 1,
+    ...typography.caption,
+    color: colors['text-tertiary'],
+    textAlign: 'center',
   },
   weatherEmpty: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: touchTarget.minimum,
-    backgroundColor: palette.roseWash,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
     gap: spacing.sm,
+  },
+  weatherEmptyIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.full,
+    backgroundColor: palette.roseTint,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weatherEmptyText: {
     ...typography.body,
     color: palette.roseDeep,
     fontWeight: fontWeight.medium,
-    flexShrink: 1,
+    flex: 1,
   },
   weatherErrorCard: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    backgroundColor: palette.roseWash,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
     gap: spacing.sm,
   },
   weatherErrorTextBlock: {
@@ -1687,9 +2045,11 @@ const styles = StyleSheet.create({
   weatherErrorRetry: {
     minHeight: touchTarget.minimum,
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     borderRadius: borderRadius.control,
-    backgroundColor: colors.surface,
+    backgroundColor: palette.roseWash,
+    borderWidth: 1,
+    borderColor: palette.roseLine,
   },
   weatherErrorRetryText: {
     ...typography.body,

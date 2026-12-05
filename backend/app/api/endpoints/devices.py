@@ -15,7 +15,11 @@
 """
 import json as _json
 import logging
+
+import httpx
 import re
+from math import isfinite
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
@@ -23,7 +27,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func, update
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.core.database import get_db
 from app.core.device_qr import (
@@ -33,6 +37,11 @@ from app.core.security import get_current_user, get_current_user_optional
 from app.models.device import Device, SensorReading, DeviceAlert, DRY_THRESHOLD
 from app.models.plant import Plant, UserPlant
 from app.models.user import User
+from app.services.connection_manager import connection_manager, notify_device_reading
+from app.services.plant_dryness import (
+    dryness_report, evaluate_dryness, evaluate_environment, reset_plant_alerts,
+    reset_environment, sensor_thresholds as _thresholds,
+)
 from app.schemas.plant import UserPlantResponse
 from app.schemas.device import (
     ReadingCreate, ReadingResponse, DeviceResponse,
@@ -41,18 +50,22 @@ from app.schemas.device import (
     PotSetupRequest, DevicePotResponse,
     ThresholdPayload, CalibrationPayload,
     AdminDeviceCreate, AdminDeviceUpdate, AdminDeviceResponse, AdminDeviceListResponse,
-    DeviceOverviewResponse, DeviceAlertResponse, DeviceAlertListResponse,
+    DeviceOverviewResponse, DeviceAlertResponse, DeviceAlertListResponse, ManualDeviceAlertCreate,
 )
+
+logger = logging.getLogger(__name__)
+EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
 # 管理后台"设备管理"模块：设备 CRUD / 阈值 / 标定
 admin_router = APIRouter(prefix="/api/admin/devices", tags=["admin-devices"])
-# 设备告警：查询与确认
+# 设备告警：查询、发送与确认
 alert_router = APIRouter(prefix="/api/device-alerts", tags=["device-alerts"])
 
 # 在线判定：last_seen 距今 ≤ 60 秒视为在线
 ONLINE_WINDOW_SECONDS = 60
-# 光照只在白天判定下限（06:00–20:00），夜间不因低于下限告警
+# 光照上下限按中国标准时间的白天判定
+ALERT_TIMEZONE = ZoneInfo("Asia/Shanghai")
 DAYLIGHT_START_HOUR = 6
 DAYLIGHT_END_HOUR = 20
 
@@ -158,14 +171,20 @@ async def post_reading(code: str, request: Request, db: Session = Depends(get_db
         raise HTTPException(status_code=400, detail="JSON 报文必须是对象")
     payload = ReadingCreate(**data)
 
+    device_query = db.query(Device).filter(Device.code == code).with_for_update()
+    device = device_query.first()
     now = datetime.utcnow()
-
-    device = db.query(Device).filter(Device.code == code).first()
     if device is None:
-        device = Device(code=code, name=f"设备 {code}", last_seen=now, created_at=now)
+        device = Device(code=code, name=f"设备 {code}", created_at=now)
         db.add(device)
-    else:
-        device.last_seen = now
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            device = device_query.one()
+            now = datetime.utcnow()
+    previous_seen = device.last_seen
+    device.last_seen = now
 
     # 顺带更新设备的固件版本和 IP（设备每次上报都会带上）
     if payload.firmware:
@@ -173,31 +192,29 @@ async def post_reading(code: str, request: Request, db: Session = Depends(get_db
     if payload.ip_address:
         device.ip_address = payload.ip_address
 
-    reading = SensorReading(
-        device_code=code,
-        soil_moisture=payload.soil_moisture,
-        soil_temp=payload.soil_temp,
-        air_temp=payload.air_temp,
-        air_humidity=payload.air_humidity,
-        light_lux=payload.light_lux,
-        created_at=now,
-    )
+    readings = {metric: getattr(payload, metric) for metric in _SENSOR_RULES}
+    reading = SensorReading(device_code=code, created_at=now, **{
+        metric: value if value is not None and isfinite(value) else None
+        for metric, value in readings.items()
+    })
     db.add(reading)
-    db.flush()
+    new_alerts = _evaluate(db, device, reading, previous_seen, payload)
+    evaluate_dryness(db, device, None if payload.soil_moisture_simulated else reading.soil_moisture, now, previous_seen)
 
-    # 阈值判定与告警维护：越界生成/刷新告警，回到阈值内自动关闭；
-    # 同一设备同一指标只保留一条未确认告警（见 _evaluate / _upsert_alert）
-    _evaluate(db, device, reading)
-    # 设备恢复上报后，自动关闭未确认的离线告警
-    _clear_alert_online(db, device)
+    evaluate_environment(db, device, reading, payload, previous_seen)
 
+    owner_id = device.user_id
     db.commit()
     db.refresh(reading)
+    await _push_new_alerts(db, device, new_alerts)
+    if owner_id is not None:
+        await notify_device_reading(owner_id, code)
     return reading
 
 
 @router.get("", response_model=List[DeviceResponse])
 def list_devices(
+    mine: bool = False,
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_current_user_optional),
 ):
@@ -208,6 +225,8 @@ def list_devices(
     （POST /api/devices/claim）。未登录时保持原有行为返回全部，
     给 /api/devices/mobile 调试监控页和配网联调使用。
     """
+    if mine and current_user is None:
+        raise HTTPException(status_code=401, detail="Not authenticated")
     query = db.query(Device)
     if current_user is not None:
         query = query.filter(Device.user_id == current_user.id)
@@ -318,7 +337,7 @@ def _retry_pot_save(
     current_user: User,
 ) -> DevicePotResponse:
     """唯一键冲突回滚后的单次重试：重查设备与植物，仍冲突则 409。"""
-    device = db.query(Device).filter(Device.code == code).first()
+    device = db.query(Device).filter(Device.code == code).with_for_update().first()
     plant_name = (payload.plant_name or "").strip()
     if device is None:
         raise HTTPException(status_code=409, detail="该花盆已被其他植物占用")
@@ -335,6 +354,8 @@ def _retry_pot_save(
         .filter(func.lower(Plant.name) == plant_name.lower())
         .first()
     )
+    if device.plant_name != plant_name or device.plant_style != payload.plant_style:
+        reset_plant_alerts(db, device, datetime.utcnow())
     device.plant_name = plant_name
     device.plant_style = payload.plant_style
     existing.plant_name = plant_name
@@ -366,7 +387,7 @@ def save_pot(
     current_user: User = Depends(get_current_user),
 ):
     """保存花盆与植物信息：植物名为空表示清空成空盆。"""
-    device = db.query(Device).filter(Device.code == normalize_device_code(code)).first()
+    device = db.query(Device).filter(Device.code == normalize_device_code(code)).with_for_update().first()
     if device is None:
         raise HTTPException(status_code=404, detail="设备不存在")
     if device.user_id != current_user.id:
@@ -391,6 +412,9 @@ def save_pot(
         device.name = payload.name
     if payload.location is not None:
         device.location = payload.location
+
+    if device.plant_name != plant_name or device.plant_style != plant_style:
+        reset_plant_alerts(db, device, datetime.utcnow())
 
     if not plant_name:
         # 空盆：清空设备上的植物字段，并删除本设备关联的植物记录
@@ -507,7 +531,7 @@ def bind_device(
     if not is_valid_device_code(code):
         raise HTTPException(status_code=400, detail="设备编号格式不正确")
 
-    device = db.query(Device).filter(Device.code == code).first()
+    device = db.query(Device).filter(Device.code == code).with_for_update().first()
     if device is None:
         raise HTTPException(status_code=404, detail="设备不存在，请先让设备上电上报一次")
     if (device.user_id is not None
@@ -516,6 +540,10 @@ def bind_device(
         raise HTTPException(status_code=403, detail="该设备已绑定到其他账号")
     if payload.user_id is not None and payload.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="只能把设备绑定到当前登录账号")
+    if device.user_id != current_user.id or (
+        payload.plant_name is not None and payload.plant_name != device.plant_name
+    ):
+        reset_plant_alerts(db, device, datetime.utcnow())
     device.user_id = current_user.id
     if payload.plant_name is not None:
         device.plant_name = payload.plant_name
@@ -534,7 +562,7 @@ def unbind_device(
     current_user: User = Depends(get_current_user),
 ):
     """解绑花盆：植物与历史读数都保留，只断开设备关联。"""
-    device = db.query(Device).filter(Device.code == normalize_device_code(code)).first()
+    device = db.query(Device).filter(Device.code == normalize_device_code(code)).with_for_update().first()
     if device is None:
         raise HTTPException(status_code=404, detail="设备不存在")
     if device.user_id != current_user.id:
@@ -551,6 +579,7 @@ def unbind_device(
         # 只解除关联，不删除植物；之后它作为手动植物继续存在
         plant.device_code = None
 
+    reset_plant_alerts(db, device, datetime.utcnow())
     device.user_id = None
     device.plant_name = ""
     device.plant_style = None
@@ -657,6 +686,14 @@ setInterval(load,5000);
 </html>""")
 
 
+@router.get("/dryness-report")
+def get_dryness_report(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return dryness_report(db, current_user.id, datetime.utcnow())
+
+
 @router.get("/{code}", response_model=DeviceResponse)
 def get_device(
     code: str,
@@ -700,27 +737,10 @@ def get_device_qr(
 
 # ══════════════════════════════════════════════════════════════════════════
 # 管理后台"设备管理"模块（移植自阈值告警/标定方案）
-# ── 阈值口径与前端一致：湿度、土温越界即告警；光照只在 06:00–20:00 判定下限；
-# ── 同一设备同一指标只保留一条未确认告警，重复越界只刷新读数与时间。
+# ── 连续越界达到设备设定时长时产生告警。
 # ══════════════════════════════════════════════════════════════════════════
 
 # ── 序列化 ────────────────────────────────────────────────────────────────
-
-def _thresholds(device: Device) -> ThresholdPayload:
-    return ThresholdPayload(
-        moistureMin=device.moisture_min if device.moisture_min is not None else 35,
-        moistureMax=device.moisture_max if device.moisture_max is not None else 70,
-        tempMin=device.temp_min if device.temp_min is not None else 12,
-        tempMax=device.temp_max if device.temp_max is not None else 30,
-        airTempMin=device.air_temp_min if device.air_temp_min is not None else 5,
-        airTempMax=device.air_temp_max if device.air_temp_max is not None else 35,
-        airHumidityMin=device.air_humidity_min if device.air_humidity_min is not None else 20,
-        airHumidityMax=device.air_humidity_max if device.air_humidity_max is not None else 90,
-        luxMin=device.lux_min if device.lux_min is not None else 500,
-        luxMax=device.lux_max if device.lux_max is not None else 30000,
-        alarm=bool(device.alarm_enabled),
-    )
-
 
 def _calibration(device: Device) -> CalibrationPayload:
     return CalibrationPayload(
@@ -783,206 +803,187 @@ def _alert(device: Optional[Device], row: DeviceAlert) -> DeviceAlertResponse:
         hint=row.hint,
         acknowledged=bool(row.acknowledged),
         acknowledged_at=row.acknowledged_at,
+        started_at=row.started_at,
+        resolved_at=row.resolved_at,
         created_at=row.created_at,
     )
 
 
 # ── 判定 ──────────────────────────────────────────────────────────────────
 
-def _is_daylight(moment: Optional[datetime] = None) -> bool:
-    """读数时间按服务器本地时区换算后再判断 06:00–20:00。
+# 指标对应阈值字段、单位和处理建议。土壤过干保留原有高优先级。
+_SENSOR_RULES = {
+    "soil_moisture": ("土壤湿度", "moistureMin", "moistureMax", "%", "建议检查浇水", "注意积水烂根"),
+    "soil_temp": ("土壤温度", "tempMin", "tempMax", "℃", "", ""),
+    "air_temp": ("空气温度", "airTempMin", "airTempMax", "℃", "建议移入室内", "建议遮阴通风"),
+    "air_humidity": ("空气湿度", "airHumidityMin", "airHumidityMax", "%", "可喷雾加湿", "建议通风防霉"),
+    "light_lux": ("光照", "luxMin", "luxMax", " lx", "建议增加光照", "注意晒伤"),
+}
 
-    数据库里的 created_at 用 UTC 存储，直接取 .hour 会错时区。
-    """
-    moment = moment or datetime.utcnow()
-    offset = datetime.now() - datetime.utcnow()
-    hour = (moment + offset).hour
-    return DAYLIGHT_START_HOUR <= hour < DAYLIGHT_END_HOUR
 
-
-def _upsert_alert(
-    db: Session,
-    device: Device,
-    metric: str,
-    label: str,
-    value: Optional[float],
-    threshold: Optional[float],
-    direction: str,
-    level: str,
-    hint: str,
-) -> None:
-    """同一设备同一指标只留一条未确认记录，避免周期上报刷屏。"""
-    existing = (
-        db.query(DeviceAlert)
-        .filter(
-            DeviceAlert.device_id == device.id,
-            DeviceAlert.metric == metric,
-            DeviceAlert.acknowledged.is_(False),
-        )
-        .first()
+def _active_automatic_alerts(db: Session, device_id: int):
+    return db.query(DeviceAlert).filter(
+        DeviceAlert.device_id == device_id, DeviceAlert.resolved_at.is_(None), DeviceAlert.metric != "manual",
     )
-    if existing:
-        existing.value = value
-        existing.threshold = threshold
-        existing.direction = direction
-        existing.level = level
-        existing.hint = hint
-        existing.created_at = datetime.utcnow()
+
+
+def _evaluate(db: Session, device: Device, reading: SensorReading, previous_seen: Optional[datetime], payload: ReadingCreate) -> List[DeviceAlert]:
+    """写入越界告警，并返回本次新建的告警行（调用方提交后负责实时推送）。"""
+    created: List[DeviceAlert] = []
+    now = reading.created_at
+    active = {row.metric: row for row in _active_automatic_alerts(db, device.id)}
+    offline = active.pop("online", None)
+    if offline is not None:
+        offline.resolved_at = now
+    if not device.enabled or not device.alarm_enabled:
+        return created
+
+    # 间隔超过三倍上报周期时，无法确认这段时间持续越界。
+    max_gap = timedelta(seconds=3 * (device.report_interval or 10))
+    pending = device.alert_pending if previous_seen and now - previous_seen <= max_gap else {}
+    next_pending = {}
+    thresholds = _thresholds(device)
+    hour = now.replace(tzinfo=timezone.utc).astimezone(ALERT_TIMEZONE).hour
+    daylight = DAYLIGHT_START_HOUR <= hour < DAYLIGHT_END_HOUR
+    for metric, (label, min_key, max_key, unit, low_hint, high_hint) in _SENSOR_RULES.items():
+        value = getattr(reading, metric)
+        row = active.get(metric)
+        excluded = (metric == "soil_moisture" and payload.soil_moisture_simulated) or (
+            metric == "soil_temp" and payload.soil_temp_simulated
+        )
+        if excluded or (value is None and metric != "light_lux"):
+            if row is not None:
+                row.resolved_at = now
+            continue
+
+        lower, upper = getattr(thresholds, min_key), getattr(thresholds, max_key)
+        if value is None:
+            direction, limit, hint = "missing", None, "光照传感器未接入或读取失败"
+        elif metric == "light_lux" and not daylight:
+            direction = None
+        elif value < lower:
+            direction, limit = "below", lower
+            hint = f"低于下限 {lower:g}{unit}" + (f"，{low_hint}" if low_hint else "")
+        elif value > upper:
+            direction, limit = "above", upper
+            hint = f"高于上限 {upper:g}{unit}" + (f"，{high_hint}" if high_hint else "")
+        else:
+            direction = None
+
+        if row is not None:
+            if row.direction == direction:
+                row.value = value
+                continue
+            row.resolved_at = now
+        if direction is None:
+            continue
+
+        previous = pending.get(metric)
+        started = datetime.fromisoformat(previous[1]) if previous and previous[0] == direction else now
+        if (now - started).total_seconds() < thresholds.durationSeconds:
+            next_pending[metric] = [direction, started.isoformat()]
+            continue
+        row = DeviceAlert(
+            device_id=device.id, metric=metric, label=label, value=value, threshold=limit,
+            direction=direction, level="danger" if metric == "soil_moisture" and direction == "below" else "warn",
+            hint=hint, started_at=started, created_at=now,
+        )
+        db.add(row)
+        created.append(row)
+    if next_pending != device.alert_pending:
+        device.alert_pending = next_pending
+    return created
+
+
+def _alert_push_payload(device: Device, row: DeviceAlert) -> dict:
+    """把一条越界告警翻译成 App 端的通知文案（标题短、正文给出处理建议）。"""
+    title = {
+        "below": f"{row.label}偏低",
+        "above": f"{row.label}偏高",
+        "missing": f"{row.label}无读数",
+    }.get(row.direction or "", f"{row.label}异常")
+    body = row.hint or "请检查花盆状态"
+    if device.plant_name:
+        body = f"{device.plant_name} · {body}"
+    return {
+        "action": "alert",
+        "data": {
+            "type": "device_alert",
+            "reminder_type": "device_alert",
+            "id": row.id,
+            "title": title,
+            "body": body,
+            "level": row.level,
+            "device_code": device.code,
+        },
+    }
+
+
+async def _send_expo_alert(token: str, payload: dict) -> bool:
+    """App 不在线时的兜底通道：走 Expo Push，锁屏/后台也能收到系统通知。"""
+    data = payload["data"]
+    try:
+        async with httpx.AsyncClient(timeout=3) as client:
+            response = await client.post(EXPO_PUSH_URL, json={
+                "to": token, "title": data["title"], "body": data["body"],
+                "channelId": "default", "sound": "default",
+                "data": {"type": data["type"], "alert_id": data["id"]},
+            })
+            response.raise_for_status()
+            result = response.json()
+    except (httpx.HTTPError, ValueError):
+        logger.warning("Expo 推送设备告警失败 token=%s", token[-12:])
+        return False
+    ticket = result.get("data") if isinstance(result, dict) else None
+    if isinstance(ticket, dict) and ticket.get("status") == "ok":
+        return True
+    logger.warning("Expo 未接受设备告警：%s", ticket)
+    return False
+
+
+async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert]) -> None:
+    """刚入库的越界告警立刻推给花盆主人；App 收到后落成本地通知并弹横幅。"""
+    if not rows or device.user_id is None:
         return
-
-    db.add(DeviceAlert(
-        device_id=device.id,
-        metric=metric,
-        label=label,
-        value=value,
-        threshold=threshold,
-        direction=direction,
-        level=level,
-        hint=hint,
-    ))
-
-
-def _clear_alert(db: Session, device: Device, metric: str) -> None:
-    """读数回到阈值内时，自动关闭该指标的未确认告警。"""
-    rows = (
-        db.query(DeviceAlert)
-        .filter(
-            DeviceAlert.device_id == device.id,
-            DeviceAlert.metric == metric,
-            DeviceAlert.acknowledged.is_(False),
-        )
-        .all()
-    )
+    owner = db.get(User, device.user_id)
+    token = owner.expo_push_token if owner else None
     for row in rows:
-        row.acknowledged = True
-        row.acknowledged_at = datetime.utcnow()
-
-
-def _clear_alert_online(db: Session, device: Device) -> None:
-    rows = (
-        db.query(DeviceAlert)
-        .filter(
-            DeviceAlert.device_id == device.id,
-            DeviceAlert.metric == "online",
-            DeviceAlert.acknowledged.is_(False),
-        )
-        .all()
-    )
-    for row in rows:
-        row.acknowledged = True
-        row.acknowledged_at = datetime.utcnow()
-
-
-def _evaluate(db: Session, device: Device, reading: SensorReading) -> None:
-    if not device.alarm_enabled:
-        return
-
-    m = reading.soil_moisture
-    if m is not None:
-        if m < (device.moisture_min or 0):
-            _upsert_alert(db, device, "soil_moisture", "土壤湿度", m, device.moisture_min,
-                          "below", "danger", f"低于下限 {device.moisture_min:.0f}%，建议检查浇水")
-        elif m > (device.moisture_max or 100):
-            _upsert_alert(db, device, "soil_moisture", "土壤湿度", m, device.moisture_max,
-                          "above", "warn", f"高于上限 {device.moisture_max:.0f}%，注意积水烂根")
-        else:
-            _clear_alert(db, device, "soil_moisture")
-
-    t = reading.soil_temp
-    if t is not None:
-        if t < (device.temp_min or -40):
-            _upsert_alert(db, device, "soil_temp", "土壤温度", t, device.temp_min,
-                          "below", "warn", f"低于下限 {device.temp_min:.1f}℃")
-        elif t > (device.temp_max or 80):
-            _upsert_alert(db, device, "soil_temp", "土壤温度", t, device.temp_max,
-                          "above", "warn", f"高于上限 {device.temp_max:.1f}℃")
-        else:
-            _clear_alert(db, device, "soil_temp")
-
-    at = reading.air_temp
-    if at is not None:
-        if at < (device.air_temp_min if device.air_temp_min is not None else 5):
-            _upsert_alert(db, device, "air_temp", "空气温度", at, device.air_temp_min,
-                          "below", "warn", f"低于下限 {(device.air_temp_min or 5):.1f}℃，注意寒害，建议移入室内")
-        elif at > (device.air_temp_max if device.air_temp_max is not None else 35):
-            _upsert_alert(db, device, "air_temp", "空气温度", at, device.air_temp_max,
-                          "above", "warn", f"高于上限 {(device.air_temp_max or 35):.1f}℃，注意遮阴通风")
-        else:
-            _clear_alert(db, device, "air_temp")
-
-    ah = reading.air_humidity
-    if ah is not None:
-        if ah < (device.air_humidity_min if device.air_humidity_min is not None else 20):
-            _upsert_alert(db, device, "air_humidity", "空气湿度", ah, device.air_humidity_min,
-                          "below", "warn", f"低于下限 {(device.air_humidity_min or 20):.0f}%，空气干燥，可喷雾加湿")
-        elif ah > (device.air_humidity_max if device.air_humidity_max is not None else 90):
-            _upsert_alert(db, device, "air_humidity", "空气湿度", ah, device.air_humidity_max,
-                          "above", "warn", f"高于上限 {(device.air_humidity_max or 90):.0f}%，湿度过大，注意通风防霉")
-        else:
-            _clear_alert(db, device, "air_humidity")
-
-    lux = reading.light_lux
-    if lux is None:
-        _upsert_alert(db, device, "light_lux", "光照传感器", None, device.lux_min,
-                      "missing", "warn", "光照传感器未接入或读取失败，固件上报 light_lux 为 null")
-    elif _is_daylight(reading.created_at or datetime.now()):
-        if lux < (device.lux_min or 0):
-            _upsert_alert(db, device, "light_lux", "光照", lux, device.lux_min,
-                          "below", "warn", f"白天低于下限 {device.lux_min:.0f} lx")
-        elif lux > (device.lux_max or 100000):
-            _upsert_alert(db, device, "light_lux", "光照", lux, device.lux_max,
-                          "above", "warn", f"高于上限 {device.lux_max:.0f} lx，可能晒伤")
-        else:
-            _clear_alert(db, device, "light_lux")
-    else:
-        # 夜间不做光照下限判定，顺手关掉白天遗留的下限告警
-        pending = (
-            db.query(DeviceAlert)
-            .filter(
-                DeviceAlert.device_id == device.id,
-                DeviceAlert.metric == "light_lux",
-                DeviceAlert.direction == "below",
-                DeviceAlert.acknowledged.is_(False),
-            )
-            .all()
-        )
-        for row in pending:
-            row.acknowledged = True
-            row.acknowledged_at = datetime.utcnow()
+        db.refresh(row)
+        payload = _alert_push_payload(device, row)
+        try:
+            delivered = await connection_manager.push_notification(device.user_id, payload)
+        except Exception:  # 推送失败不能影响设备上报
+            logger.exception("推送设备告警失败 device=%s alert=%s", device.code, row.id)
+            delivered = False
+        if delivered:
+            continue
+        if token and not await _send_expo_alert(token, payload):
+            logger.info("设备告警 %s 暂未送达（已入库）", row.id)
 
 
 def _sync_offline_alerts(db: Session, devices: List[Device]) -> None:
-    """把超过在线窗口没上报的设备补一条离线告警，恢复后自动关闭。"""
+    """管理端同步设备状态时补齐离线事件，恢复由设备上报处理。"""
     now = datetime.utcnow()
-    changed = False
-    for device in devices:
-        stale = (
-            device.last_seen is None
-            or (now - device.last_seen).total_seconds() > ONLINE_WINDOW_SECONDS
-        )
-        if stale:
-            _upsert_alert(
-                db, device, "online", "设备连接", None, ONLINE_WINDOW_SECONDS,
-                "offline", "danger",
-                f"超过 {ONLINE_WINDOW_SECONDS} 秒未收到上报，检查供电与 WiFi",
-            )
-            changed = True
-        else:
-            pending = (
-                db.query(DeviceAlert)
-                .filter(
-                    DeviceAlert.device_id == device.id,
-                    DeviceAlert.metric == "online",
-                    DeviceAlert.acknowledged.is_(False),
-                )
-                .all()
-            )
-            for row in pending:
-                row.acknowledged = True
-                row.acknowledged_at = now
-                changed = True
-    if changed:
-        db.commit()
+    cutoff = now - timedelta(seconds=ONLINE_WINDOW_SECONDS)
+    candidates = [d.id for d in devices if d.enabled and d.last_seen is not None and d.last_seen < cutoff]
+    if not candidates:
+        return
+    stale = (
+        db.query(Device).filter(Device.id.in_(candidates), Device.enabled.is_(True), Device.last_seen < cutoff)
+        .order_by(Device.id).populate_existing().with_for_update().all()
+    )
+    active = {device_id for device_id, in db.query(DeviceAlert.device_id).filter(
+        DeviceAlert.device_id.in_([d.id for d in stale]), DeviceAlert.metric == "online",
+        DeviceAlert.resolved_at.is_(None),
+    )}
+    for device in stale:
+        if device.id not in active:
+            db.add(DeviceAlert(
+                device_id=device.id, metric="online", label="设备连接", threshold=ONLINE_WINDOW_SECONDS,
+                direction="offline", level="danger", started_at=device.last_seen, created_at=now,
+                hint=f"超过 {ONLINE_WINDOW_SECONDS} 秒未收到上报，检查供电与 WiFi",
+            ))
+    db.commit()
 
 
 def _apply_thresholds(device: Device, t: ThresholdPayload) -> None:
@@ -1007,6 +1008,7 @@ def _apply_thresholds(device: Device, t: ThresholdPayload) -> None:
     device.lux_min = t.luxMin
     device.lux_max = t.luxMax
     device.alarm_enabled = t.alarm
+    device.alert_duration_seconds = t.durationSeconds
 
 
 def _apply_calibration(device: Device, c: CalibrationPayload) -> None:
@@ -1079,7 +1081,9 @@ def devices_overview(
 
     now = datetime.utcnow()
     online = [d for d in devices if _is_online_at(d, now)]
-    unacknowledged = db.query(DeviceAlert).filter(DeviceAlert.acknowledged.is_(False)).count()
+    unacknowledged = db.query(DeviceAlert).filter(
+        DeviceAlert.acknowledged.is_(False), DeviceAlert.resolved_at.is_(None)
+    ).count()
 
     return DeviceOverviewResponse(
         total=len(devices),
@@ -1144,7 +1148,7 @@ def admin_update_device(
     admin: User = Depends(get_current_admin_user),
 ):
     """更新名称 / 位置 / 启用状态 / 阈值 / 标定。"""
-    device = db.query(Device).filter(Device.code == code).first()
+    device = db.query(Device).filter(Device.code == code).with_for_update().first()
     if not device:
         raise HTTPException(status_code=404, detail="设备不存在")
 
@@ -1152,12 +1156,28 @@ def admin_update_device(
         device.name = payload.name.strip() or device.name
     if payload.location is not None:
         device.location = payload.location.strip()
+    enabled_before = device.enabled
+    thresholds_before = _thresholds(device)
     if payload.enabled is not None:
         device.enabled = payload.enabled
     if payload.thresholds:
-        _apply_thresholds(device, payload.thresholds)
+        thresholds = thresholds_before.model_copy(update=payload.thresholds.model_dump(exclude_unset=True))
+        _apply_thresholds(device, thresholds)
     if payload.calibration:
         _apply_calibration(device, payload.calibration)
+
+    thresholds_after = _thresholds(device)
+    if enabled_before != device.enabled or thresholds_before.alarm != device.alarm_enabled or payload.calibration:
+        reset_plant_alerts(db, device, datetime.utcnow())
+    elif thresholds_before.model_dump(exclude={"durationSeconds"}) != thresholds_after.model_dump(exclude={"durationSeconds"}):
+        reset_environment(db, device, datetime.utcnow())
+
+    if enabled_before != device.enabled or thresholds_before != thresholds_after:
+        device.alert_pending = {}
+        now = datetime.utcnow()
+        for row in _active_automatic_alerts(db, device.id):
+            if row.metric != "online" or not device.enabled:
+                row.resolved_at = now
 
     db.commit()
     db.refresh(device)
@@ -1200,9 +1220,10 @@ def admin_delete_device(
     admin: User = Depends(get_current_admin_user),
 ):
     """删除设备（级联清理读数与告警）。"""
-    device = db.query(Device).filter(Device.code == code).first()
+    device = db.query(Device).filter(Device.code == code).with_for_update().first()
     if not device:
         raise HTTPException(status_code=404, detail="设备不存在")
+    reset_plant_alerts(db, device, datetime.utcnow())
     db.query(SensorReading).filter(SensorReading.device_code == code).delete(synchronize_session=False)
     db.query(DeviceAlert).filter(DeviceAlert.device_id == device.id).delete(synchronize_session=False)
     db.delete(device)
@@ -1232,7 +1253,7 @@ def list_alerts(
         query = query.filter(DeviceAlert.metric == metric)
     total = query.count()
     rows = (
-        query.order_by(DeviceAlert.created_at.desc())
+        query.order_by(DeviceAlert.created_at.desc(), DeviceAlert.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
@@ -1243,19 +1264,56 @@ def list_alerts(
     return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 
+@alert_router.post("", response_model=DeviceAlertResponse, status_code=201)
+async def send_manual_alert(
+    payload: ManualDeviceAlertCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin_user),
+):
+    """发布手动设备警告，写入告警列表并实时推送给花盆主人。"""
+    code = normalize_device_code(payload.device_code)
+    device = db.query(Device).filter(Device.code == code).with_for_update().first()
+    if not device:
+        raise HTTPException(status_code=404, detail="设备不存在")
+    row = DeviceAlert(
+        device_id=device.id, metric="manual", label=payload.title, hint=payload.message,
+        level=payload.level, created_at=datetime.utcnow(),
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    if device.user_id is not None:
+        # 手动告警只写库不会弹窗，这里沿用水提醒的 WebSocket 通道实时推送；
+        # 客户端收到后落成本地通知，前台也能立刻看到横幅。
+        await connection_manager.push_notification(device.user_id, {
+            "action": "alert",
+            "data": {
+                "type": "device_alert",
+                "reminder_type": "device_alert",
+                "id": row.id,
+                "title": payload.title,
+                "body": payload.message,
+                "level": payload.level,
+                "device_code": device.code,
+            },
+        })
+    return _alert(device, row)
+
+
 @alert_router.post("/{alert_id}/acknowledge", response_model=DeviceAlertResponse)
 def acknowledge_alert(
     alert_id: int,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin_user),
 ):
-    """确认告警（幂等：重复确认只刷新确认时间）。"""
-    row = db.query(DeviceAlert).filter(DeviceAlert.id == alert_id).first()
+    """确认告警，保留首次确认时间。"""
+    row = db.query(DeviceAlert).filter(DeviceAlert.id == alert_id).with_for_update().first()
     if not row:
         raise HTTPException(status_code=404, detail="告警不存在")
-    row.acknowledged = True
-    row.acknowledged_at = datetime.utcnow()
-    db.commit()
+    if not row.acknowledged:
+        row.acknowledged = True
+        row.acknowledged_at = datetime.utcnow()
+        db.commit()
     db.refresh(row)
     device = db.query(Device).filter(Device.id == row.device_id).first()
     return _alert(device, row)

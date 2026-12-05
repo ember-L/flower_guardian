@@ -127,7 +127,7 @@ describe("toCsv", () => {
 });
 
 describe("labels", () => {
-  it("keeps the legacy status and device wording", () => {
+  it("distinguishes abnormal readings from device alerts", () => {
     expect(STATUS_LABEL).toEqual({
       pending: "待确认",
       confirmed: "已确认",
@@ -138,7 +138,7 @@ describe("labels", () => {
     expect(DEVICE_STATE).toEqual({
       online: { label: "在线", tone: "ok" },
       offline: { label: "离线", tone: "plain" },
-      alarm: { label: "告警", tone: "danger" },
+      alarm: { label: "读数异常", tone: "danger" },
     });
   });
 

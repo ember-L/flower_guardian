@@ -25,6 +25,7 @@ import type {
   AdminUser,
   Alert,
   Device,
+  ManualAlertInput,
   Order,
   OrderPatch,
   Plant,
@@ -63,6 +64,7 @@ export type AdminDataValue = {
   saveDevice: (code: string, payload: Partial<Device>) => Promise<void>;
   createDevice: (payload: { code: string; name: string; location: string }) => Promise<void>;
   removeDevice: (code: string) => Promise<void>;
+  sendAlert: (payload: ManualAlertInput) => Promise<void>;
   acknowledgeAlert: (id: number) => Promise<void>;
   /** POST /api/admin/{plants|users|orders}/batch-delete，返回实际删除数。 */
   batchRemove: (kind: "plants" | "users" | "orders", ids: number[]) => Promise<number>;
@@ -192,6 +194,9 @@ export const normalizeAlert = (row: RawAlert): Alert => ({
   ...row,
   at: utcStamp(row.at || row.created_at || ""),
   acknowledged: Boolean(row.acknowledged),
+  acknowledged_at: row.acknowledged_at ? utcStamp(row.acknowledged_at) : null,
+  started_at: row.started_at ? utcStamp(row.started_at) : null,
+  resolved_at: row.resolved_at ? utcStamp(row.resolved_at) : null,
 });
 
 /* ── toast queue ─────────────────────────────────────────────── */
@@ -234,6 +239,7 @@ export function useAdminDataStore(): AdminDataValue {
   const [hydrated, setHydrated] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timers = useRef<number[]>([]);
+  const sentAlerts = useRef(new Set<number>());
 
   useEffect(() => {
     const pending = timers.current;
@@ -261,6 +267,7 @@ export function useAdminDataStore(): AdminDataValue {
   /** Drops the session so the route guard can bounce to `/login`. */
   const signOut = useCallback(() => {
     setToken("");
+    sentAlerts.current.clear();
     setSignedIn(false);
     setData(EMPTY_DATA);
     setAdmin(EMPTY_ADMIN);
@@ -286,23 +293,15 @@ export function useAdminDataStore(): AdminDataValue {
           ? devicesResult
           : devicesResult.items ?? []
         : [];
-      let alerts: Alert[] = [];
-      if (devicesResult) {
-        const alertsResult = await api.deviceAlerts().catch(() => null);
-        if (alertsResult) {
-          const list = Array.isArray(alertsResult) ? alertsResult : alertsResult.items ?? [];
-          alerts = list.map(normalizeAlert);
-        }
-      }
       setAdmin(me);
-      setData({
+      setData((previous) => ({
+        ...previous,
         products: (products.items || []).map(normalizeProduct),
         orders: (orders.items || []).map(normalizeOrder),
         users: (users.items || []).map(normalizeUser),
         plants: (plants.items || []).map(normalizePlant),
         devices: devices.map(normalizeDevice),
-        alerts,
-      });
+      }));
       setSignedIn(true);
       setLastSync(Date.now());
       setHydrated(true);
@@ -360,6 +359,60 @@ export function useAdminDataStore(): AdminDataValue {
       }
     });
   }, [loadLive, toast]);
+
+  useEffect(() => {
+    if (!signedIn || !hydrated) return;
+    let stopped = false;
+    let timer: number;
+    let newest: number | undefined;
+    const poll = async () => {
+      const token = getToken();
+      const sentBeforePoll = new Set(sentAlerts.current);
+      try {
+        const result = await api.deviceAlerts({ size: 100 });
+        if (stopped || token !== getToken()) return;
+        const alerts = (Array.isArray(result) ? result : result.items ?? []).map(normalizeAlert);
+        const previousNewest = newest;
+        // shortcut: 老记录只显示最近 100 条，告警量上升时改用增量游标。
+        const sent = new Set(sentAlerts.current);
+        const fresh = previousNewest === undefined ? [] : alerts.filter((alert) =>
+          alert.id > previousNewest && !alert.acknowledged && !sent.has(alert.id),
+        );
+        for (const alert of alerts) sentBeforePoll.add(alert.id);
+        for (const id of sentBeforePoll) sentAlerts.current.delete(id);
+        // A request already in flight can return a snapshot taken before this tab sent the alert.
+        const sentDuringPoll = new Set(sentAlerts.current);
+        newest = Math.max(newest ?? 0, ...alerts.map((alert) => alert.id));
+        if (fresh.length === 1) {
+          const alert = fresh[0];
+          toast(`新预警 · ${alert.device_name || alert.device_code} · ${alert.label || alert.metric}`, "error");
+        } else if (fresh.length > 1) {
+          toast(`收到 ${fresh.length} 条新预警，请查看告警记录`, "error");
+        }
+        setData((previous) => {
+          const confirmed = new Map(previous.alerts.filter((alert) => alert.acknowledged).map((alert) => [alert.id, alert]));
+          return {
+            ...previous,
+            alerts: [...previous.alerts.filter((alert) => sentDuringPoll.has(alert.id)), ...alerts.map((alert) => {
+              const local = confirmed.get(alert.id);
+              return local && !alert.acknowledged
+                ? { ...alert, acknowledged: true, acknowledged_at: local.acknowledged_at }
+                : alert;
+            })].slice(0, 100),
+          };
+        });
+      } catch (error) {
+        if (!stopped && token === getToken() && isAuthError(error)) signOut();
+      } finally {
+        if (!stopped) timer = window.setTimeout(() => void poll(), 10000);
+      }
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [hydrated, signedIn, signOut, toast]);
 
   const logout = useCallback(() => {
     signOut();
@@ -452,13 +505,33 @@ export function useAdminDataStore(): AdminDataValue {
     [toast, loadLive],
   );
 
+  const sendAlert = useCallback(
+    async (payload: ManualAlertInput) => {
+      const token = getToken();
+      const alert = normalizeAlert(await api.sendAlert(payload));
+      if (token !== getToken()) return;
+      sentAlerts.current.add(alert.id);
+      setData((previous) => ({
+        ...previous,
+        alerts: [alert, ...previous.alerts.filter((row) => row.id !== alert.id)].slice(0, 100),
+      }));
+      toast("警告通知已发送");
+    },
+    [toast],
+  );
+
   const acknowledgeAlert = useCallback(
     async (id: number) => {
-      await api.acknowledgeAlert(id);
-      await loadLive();
+      const alert = normalizeAlert(await api.acknowledgeAlert(id));
+      setData((previous) => ({
+        ...previous,
+        alerts: previous.alerts.map((row) => row.id === id
+          ? { ...row, acknowledged: alert.acknowledged, acknowledged_at: alert.acknowledged_at }
+          : row),
+      }));
       toast("告警已确认");
     },
-    [toast, loadLive],
+    [toast],
   );
 
   const value = useMemo<AdminDataValue>(
@@ -484,6 +557,7 @@ export function useAdminDataStore(): AdminDataValue {
       saveDevice,
       createDevice,
       removeDevice,
+      sendAlert,
       acknowledgeAlert,
       batchRemove,
     }),
@@ -509,6 +583,7 @@ export function useAdminDataStore(): AdminDataValue {
       saveDevice,
       createDevice,
       removeDevice,
+      sendAlert,
       acknowledgeAlert,
       batchRemove,
     ],

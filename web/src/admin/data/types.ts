@@ -125,6 +125,7 @@ export type Thresholds = {
   luxMin: number;
   luxMax: number;
   alarm: boolean;
+  durationSeconds?: number;
 };
 
 export type Calibration = { airRaw: number; waterRaw: number; source: string };
@@ -158,15 +159,24 @@ export type Alert = {
   metric: string;
   label: string;
   value: number | null;
-  threshold: number;
-  direction: "below" | "above" | "near" | "missing" | "offline";
+  threshold: number | null;
+  direction: "below" | "above" | "near" | "missing" | "offline" | null;
   level: "warn" | "danger";
   /* The console normalises `created_at` into `at`. */
   at: string;
   created_at?: string;
   acknowledged: boolean;
   acknowledged_at?: string | null;
+  started_at?: string | null;
+  resolved_at?: string | null;
   hint: string;
+};
+
+export type ManualAlertInput = {
+  device_code: string;
+  title: string;
+  message: string;
+  level: Alert["level"];
 };
 
 export type AdminUser = {
