@@ -821,6 +821,28 @@ _SENSOR_RULES = {
 }
 
 
+def _alert_margin(lower: float, upper: float) -> float:
+    """恢复判定用的回差：区间宽度的 5%，且不小于 1 个物理单位。"""
+    return max(1.0, (upper - lower) * 0.05)
+
+
+def _breach_direction(value: float, lower: float, upper: float, held: Optional[str], margin: float) -> Optional[str]:
+    """把读数翻译成越界方向。已有告警时按回差判断是否仍算越界。"""
+    if held == "below":
+        if value < lower + margin:
+            return "below"
+        return "above" if value > upper else None
+    if held == "above":
+        if value > upper - margin:
+            return "above"
+        return "below" if value < lower else None
+    if value < lower:
+        return "below"
+    if value > upper:
+        return "above"
+    return None
+
+
 def _active_automatic_alerts(db: Session, device_id: int):
     return db.query(DeviceAlert).filter(
         DeviceAlert.device_id == device_id, DeviceAlert.resolved_at.is_(None), DeviceAlert.metric != "manual",
@@ -861,14 +883,17 @@ def _evaluate(db: Session, device: Device, reading: SensorReading, previous_seen
             direction, limit, hint = "missing", None, "光照传感器未接入或读取失败"
         elif metric == "light_lux" and not daylight:
             direction = None
-        elif value < lower:
-            direction, limit = "below", lower
-            hint = f"低于下限 {lower:g}{unit}" + (f"，{low_hint}" if low_hint else "")
-        elif value > upper:
-            direction, limit = "above", upper
-            hint = f"高于上限 {upper:g}{unit}" + (f"，{high_hint}" if high_hint else "")
         else:
-            direction = None
+            held = row.direction if row is not None else None
+            direction = _breach_direction(value, lower, upper, held, _alert_margin(lower, upper))
+            if direction == "below":
+                limit = lower
+                hint = f"低于下限 {lower:g}{unit}" + (f"，{low_hint}" if low_hint else "")
+            elif direction == "above":
+                limit = upper
+                hint = f"高于上限 {upper:g}{unit}" + (f"，{high_hint}" if high_hint else "")
+            else:
+                limit, hint = None, None
 
         if row is not None:
             if row.direction == direction:

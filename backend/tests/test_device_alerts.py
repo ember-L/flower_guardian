@@ -79,7 +79,7 @@ def test_continuous_breach_notifies_once_and_can_recur_after_recovery(monitor):
     assert ongoing["created_at"] == first["created_at"]
     assert ongoing["acknowledged"] is True
     assert ongoing["resolved_at"] is None
-    report(monitor, 80, 35)
+    report(monitor, 80, 37)
     recovered, = alerts(monitor)
     assert recovered["resolved_at"] == (start + timedelta(seconds=80)).isoformat()
     for seconds in range(90, 151, 10):
@@ -603,3 +603,80 @@ def test_live_readings_reach_only_the_bound_account(monitor, monkeypatch):
         assert [item["code"] for item in result.json()] == ["FG-ALERT-01"]
         assert result.json()[0]["latest"]["soil_moisture"] == 18
         assert client.get("/api/devices?mine=true").status_code == 401
+
+
+def test_hysteresis_keeps_breach_open_inside_the_margin(monitor):
+    """值回到阈值以上但没越过余量时，仍算同一次越界，不新建行。"""
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    report(monitor, 10, 34)
+    first, = alerts(monitor)
+    assert first["direction"] == "below"
+    report(monitor, 20, 36)
+    still_open, = alerts(monitor)
+    assert still_open["id"] == first["id"] and still_open["resolved_at"] is None
+    report(monitor, 30, 37)
+    recovered, = alerts(monitor)
+    assert recovered["resolved_at"] is not None
+
+
+def test_hysteresis_does_not_lower_the_entry_threshold(monitor):
+    """没有活动告警时，36.5% 在区间内，不能因为回差而误报。"""
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    report(monitor, 10, 36.5)
+    assert alerts(monitor) == []
+
+
+def test_opposite_breach_is_recorded_while_an_alert_is_held(monitor):
+    """已有一条偏干告警时，读数冲到上限以上必须记新的偏高告警，而不是只把旧行关掉。"""
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    report(monitor, 10, 15)
+    dry, = alerts(monitor)
+    assert dry["direction"] == "below"
+    report(monitor, 20, 75)
+    above, resolved_dry = alerts(monitor)
+    assert resolved_dry["id"] == dry["id"] and resolved_dry["resolved_at"] is not None
+    assert above["direction"] == "above" and above["resolved_at"] is None
+    assert above["threshold"] == 70
+
+
+def test_hysteresis_holds_on_the_above_side(monitor):
+    """偏高告警的恢复同样要越过余量：70 的上限，69 仍在告警，68 才算恢复。"""
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    report(monitor, 10, 75)
+    first, = alerts(monitor)
+    assert first["direction"] == "above"
+    report(monitor, 20, 69)
+    still_open, = alerts(monitor)
+    assert still_open["id"] == first["id"] and still_open["resolved_at"] is None
+    report(monitor, 30, 68)
+    recovered, = alerts(monitor)
+    assert recovered["resolved_at"] is not None
+
+
+def test_hysteresis_margin_floor_uses_one_unit_on_a_narrow_band(monitor):
+    """窄区间时区间宽度的 5% 不足 1，回差要取 1：30 的上限，29.5 仍告警，28.9 才恢复。"""
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    response = client.put(
+        "/api/admin/devices/FG-ALERT-01",
+        json={"thresholds": {"durationSeconds": 0, "tempMin": 12, "tempMax": 30}},
+    )
+    assert response.status_code == 200
+    report(monitor, 10, 45, readings={"soil_temp": 31, "soil_temp_simulated": False})
+    first, = alerts(monitor)
+    assert first["metric"] == "soil_temp" and first["direction"] == "above"
+    report(monitor, 20, 45, readings={"soil_temp": 29.5, "soil_temp_simulated": False})
+    still_open, = alerts(monitor)
+    assert still_open["id"] == first["id"] and still_open["resolved_at"] is None
+    report(monitor, 30, 45, readings={"soil_temp": 28.9, "soil_temp_simulated": False})
+    recovered, = alerts(monitor)
+    assert recovered["resolved_at"] is not None
+
