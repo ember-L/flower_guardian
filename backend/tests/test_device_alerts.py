@@ -684,6 +684,7 @@ def test_hysteresis_margin_floor_uses_one_unit_on_a_narrow_band(monitor):
     recovered, = alerts(monitor)
     assert recovered["resolved_at"] is not None
 
+
 def test_repeat_breach_within_cooldown_is_not_pushed_twice(monitor, monkeypatch):
     from app.services import connection_manager as manager_module
 
@@ -735,6 +736,98 @@ def test_level_escalation_pierces_the_cooldown():
     assert devices._push_blocked_by_cooldown(device, row, pushed_at, now) is False
     same_level = {"air_temp:above": {"at": datetime(2026, 12, 4, 4).isoformat(), "level": "danger"}}
     assert devices._push_blocked_by_cooldown(device, row, same_level, now) is True
+
+
+def test_cooldown_tolerates_corrupt_bookkeeping():
+    """记账数据脏了只能当作「没有记录」，不能把设备上报接口打成 500。"""
+    device = Device(code="FG-ALERT-01")
+    row = DeviceAlert(metric="soil_moisture", direction="below", level="danger")
+    now = datetime(2026, 12, 4, 4)
+    corrupt = {"soil_moisture:below": "2026-12-04T03:50:00"}
+    assert devices._push_blocked_by_cooldown(device, row, corrupt, now) is False
+    assert devices._push_blocked_by_cooldown(device, row, {"soil_moisture:below": {"level": "danger"}}, now) is False
+    assert devices._push_blocked_by_cooldown(
+        device, row, {"soil_moisture:below": {"at": "not-a-date", "level": "danger"}}, now,
+    ) is False
+    # 带时区的记账值按 UTC 归一：03:55+08:00 就是前一天 19:55Z，距 20:00Z（=04:00+08:00）只有 5 分钟。
+    aware = {"soil_moisture:below": {"at": "2026-12-04T03:55:00+08:00", "level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, aware, datetime(2026, 12, 3, 20)) is True
+    # 归一后仍然是可比较的时间戳：8 小时后已经出了窗口，不能再静默。
+    assert devices._push_blocked_by_cooldown(device, row, aware, datetime(2026, 12, 4, 4)) is False
+    # 未来时间戳按原值比较，elapsed 为负同样算窗口内，静默期相应延长：少推，但不抛异常。
+    future = {"soil_moisture:below": {"at": "2026-12-04T05:00:00", "level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, future, now) is True
+
+
+def test_downgrade_does_not_pierce_the_cooldown():
+    """只有升级才穿透：已按 danger 记过账，同窗口内的 warn 仍然要静默。"""
+    device = Device(code="FG-ALERT-01")
+    row = DeviceAlert(metric="air_temp", direction="above", level="warn")
+    pushed_at = {"air_temp:above": {"at": datetime(2026, 12, 4, 4).isoformat(), "level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, pushed_at, datetime(2026, 12, 4, 4, 5)) is True
+
+
+def test_non_dict_bookkeeping_does_not_break_the_reading_upload(monitor, monkeypatch):
+    """记账字段被写成非 dict（历史脏数据）时只能当作没有记录，不能把上报接口打成 500。"""
+    from app.services import connection_manager as manager_module
+
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    own_pot(monitor)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    with next(client.app.dependency_overrides[devices.get_db]()) as db:
+        device = db.query(Device).filter_by(code="FG-ALERT-01").one()
+        device.alert_pushed_at = ["broken"]
+        db.commit()
+    calls = []
+
+    async def fake_push(user_id, data):
+        calls.append(data)
+        return True
+
+    monkeypatch.setattr(manager_module.connection_manager, "push_notification", fake_push)
+    monitor[1].current = monitor[2] + timedelta(seconds=10)
+    response = client.post("/api/devices/FG-ALERT-01/readings", json={
+        "soil_moisture": 15, "soil_moisture_simulated": False, "air_temp": 24, "air_humidity": 45,
+        "soil_temp": 20, "light_lux": 1000,
+    })
+    assert response.status_code == 201
+    assert len(calls) == 1
+    assert alerts(monitor)[0]["metric"] == "soil_moisture"
+
+
+def test_expo_fallback_survives_a_broken_push_channel(monitor, monkeypatch):
+    """WebSocket 推送抛异常时必须继续走 Expo，否则后台/锁屏彻底收不到。"""
+    from app.services import connection_manager as manager_module
+
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    client = own_pot(monitor)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    with next(client.app.dependency_overrides[devices.get_db]()) as db:
+        db.add(User(id=1, username="ember", email="ember@example.com", password_hash="x",
+                    expo_push_token="ExpoPushToken[owner]"))
+        db.commit()
+    sent = []
+
+    async def broken(user_id, data):
+        raise RuntimeError("push channel down")
+
+    async def fake_expo(token, payload):
+        sent.append((token, payload["data"]))
+        return True
+
+    monkeypatch.setattr(manager_module.connection_manager, "push_notification", broken)
+    monkeypatch.setattr(devices, "_send_expo_alert", fake_expo)
+    report(monitor, 10, 15)
+    assert len(sent) == 1
+    assert sent[0][0] == "ExpoPushToken[owner]"
+    with next(client.app.dependency_overrides[devices.get_db]()) as db:
+        device = db.query(Device).filter_by(code="FG-ALERT-01").one()
+        entry = device.alert_pushed_at["soil_moisture:below"]
+        assert entry["level"] == "danger"
+        assert datetime.fromisoformat(entry["at"]) == monitor[2] + timedelta(seconds=10)
+
 
 def test_device_alert_reaches_push_socket_while_chat_is_open(monitor, monkeypatch):
     from app.api.endpoints import websocket

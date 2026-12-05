@@ -970,16 +970,30 @@ async def _send_expo_alert(token: str, payload: dict) -> bool:
 ALERT_PUSH_COOLDOWN_SECONDS = 1800
 
 
+def _push_key(row: DeviceAlert) -> str:
+    return f"{row.metric}:{row.direction}"
+
+
 def _push_blocked_by_cooldown(device: Device, row: DeviceAlert, pushed_at: dict, now: datetime) -> bool:
     """判断这条告警是否落在静默窗口内；级别升级（warn→danger）穿透窗口。"""
-    entry = pushed_at.get(f"{row.metric}:{row.direction}") or {}
+    entry = pushed_at.get(_push_key(row))
+    if not isinstance(entry, dict):
+        return False
     try:
         last_at = datetime.fromisoformat(entry["at"])
     except (KeyError, TypeError, ValueError):
         return False
+    if last_at.tzinfo is not None:
+        last_at = last_at.astimezone(timezone.utc).replace(tzinfo=None)
     if row.level == "danger" and entry.get("level") != "danger":
         return False
-    return (now - last_at).total_seconds() < ALERT_PUSH_COOLDOWN_SECONDS
+    # 未来时间戳按原值比较，elapsed 为负同样落在窗口内，静默期会相应延长：
+    # 方向是少推，但绝不抛异常、也不影响设备上报。
+    elapsed = (now - last_at).total_seconds()
+    if elapsed < ALERT_PUSH_COOLDOWN_SECONDS:
+        logger.debug("设备 %s 的 %s 仍在静默窗口内（%.0fs）", device.code, _push_key(row), elapsed)
+        return True
+    return False
 
 
 async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert]) -> None:
@@ -988,7 +1002,8 @@ async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert])
         return
     owner = db.get(User, device.user_id)
     token = owner.expo_push_token if owner else None
-    pushed_at = dict(device.alert_pushed_at or {})
+    raw_pushed_at = device.alert_pushed_at
+    pushed_at = dict(raw_pushed_at) if isinstance(raw_pushed_at, dict) else {}
     now = datetime.utcnow()
     changed = False
     for row in rows:
@@ -1003,9 +1018,13 @@ async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert])
             logger.exception("推送设备告警失败 device=%s alert=%s", device.code, row.id)
             delivered = False
         if not delivered and token:
-            delivered = await _send_expo_alert(token, payload)
+            try:
+                delivered = await _send_expo_alert(token, payload)
+            except Exception:  # 实时通道挂了必须继续走 Expo，不能被同一个 except 吞掉
+                logger.exception("Expo 推送设备告警失败 device=%s alert=%s", device.code, row.id)
+                delivered = False
         if delivered:
-            pushed_at[f"{row.metric}:{row.direction}"] = {"at": now.isoformat(), "level": row.level}
+            pushed_at[_push_key(row)] = {"at": now.isoformat(), "level": row.level}
             changed = True
         else:
             logger.info("设备告警 %s 暂未送达（已入库）", row.id)
