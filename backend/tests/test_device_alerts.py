@@ -64,6 +64,10 @@ def alerts(monitor):
     return monitor[0].get("/api/device-alerts").json()["items"]
 
 
+async def _always_fail(token, payload):
+    return False
+
+
 def test_continuous_breach_notifies_once_and_can_recur_after_recovery(monitor):
     client, _, start = monitor
     for seconds in range(0, 60, 10):
@@ -680,3 +684,54 @@ def test_hysteresis_margin_floor_uses_one_unit_on_a_narrow_band(monitor):
     recovered, = alerts(monitor)
     assert recovered["resolved_at"] is not None
 
+def test_repeat_breach_within_cooldown_is_not_pushed_twice(monitor, monkeypatch):
+    from app.services import connection_manager as manager_module
+
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    own_pot(monitor)
+    calls = []
+
+    async def fake_push(user_id, data):
+        calls.append(data)
+        return True
+
+    monkeypatch.setattr(manager_module.connection_manager, "push_notification", fake_push)
+    report(monitor, 10, 15)
+    report(monitor, 20, 45)
+    report(monitor, 30, 15)
+    assert len(calls) == 1
+    assert len(alerts(monitor)) == 2
+
+
+def test_undelivered_alert_is_retried_inside_the_cooldown(monitor, monkeypatch):
+    from app.services import connection_manager as manager_module
+
+    client, _, _ = monitor
+    report(monitor, 0, 45)
+    assert client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}}).status_code == 200
+    own_pot(monitor)
+    attempts = []
+
+    async def flaky_push(user_id, data):
+        attempts.append(data)
+        return len(attempts) > 1
+
+    monkeypatch.setattr(manager_module.connection_manager, "push_notification", flaky_push)
+    monkeypatch.setattr(devices, "_send_expo_alert", _always_fail)
+    report(monitor, 10, 15)
+    report(monitor, 20, 45)
+    report(monitor, 30, 15)
+    assert len(attempts) == 2
+
+
+def test_level_escalation_pierces_the_cooldown():
+    """同一 metric:direction 的级别可能被上调（warn→danger），此时必须穿透静默窗口。"""
+    device = Device(code="FG-ALERT-01")
+    row = DeviceAlert(metric="air_temp", direction="above", level="danger")
+    pushed_at = {"air_temp:above": {"at": datetime(2026, 12, 4, 4).isoformat(), "level": "warn"}}
+    now = datetime(2026, 12, 4, 4, 5)
+    assert devices._push_blocked_by_cooldown(device, row, pushed_at, now) is False
+    same_level = {"air_temp:above": {"at": datetime(2026, 12, 4, 4).isoformat(), "level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, same_level, now) is True

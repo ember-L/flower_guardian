@@ -56,6 +56,7 @@ class Device(Base):
     alarm_enabled = Column(Boolean, default=True)
     alert_duration_seconds = Column(Integer, default=DEFAULT_ALERT_DURATION_SECONDS, nullable=False)
     alert_pending = Column(JSON, default=dict, nullable=False)
+    alert_pushed_at = Column(JSON, default=dict, nullable=False)
     dryness_state = Column(JSON, default=dict, nullable=False)
     environment_state = Column(JSON, default=dict, nullable=False)
 

@@ -966,24 +966,52 @@ async def _send_expo_alert(token: str, payload: dict) -> bool:
     return False
 
 
+# 同一「指标 + 方向」在窗口内只推送一次，避免传感器在阈值附近抖动时刷屏。
+ALERT_PUSH_COOLDOWN_SECONDS = 1800
+
+
+def _push_blocked_by_cooldown(device: Device, row: DeviceAlert, pushed_at: dict, now: datetime) -> bool:
+    """判断这条告警是否落在静默窗口内；级别升级（warn→danger）穿透窗口。"""
+    entry = pushed_at.get(f"{row.metric}:{row.direction}") or {}
+    try:
+        last_at = datetime.fromisoformat(entry["at"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if row.level == "danger" and entry.get("level") != "danger":
+        return False
+    return (now - last_at).total_seconds() < ALERT_PUSH_COOLDOWN_SECONDS
+
+
 async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert]) -> None:
-    """刚入库的越界告警立刻推给花盆主人；App 收到后落成本地通知并弹横幅。"""
+    """刚入库的越界告警推给花盆主人；同一指标+方向在静默窗口内不重复推送。"""
     if not rows or device.user_id is None:
         return
     owner = db.get(User, device.user_id)
     token = owner.expo_push_token if owner else None
+    pushed_at = dict(device.alert_pushed_at or {})
+    now = datetime.utcnow()
+    changed = False
     for row in rows:
         db.refresh(row)
+        if _push_blocked_by_cooldown(device, row, pushed_at, now):
+            logger.info("设备告警 %s 在静默窗口内，跳过推送", row.id)
+            continue
         payload = _alert_push_payload(device, row)
         try:
             delivered = await connection_manager.push_notification(device.user_id, payload)
         except Exception:  # 推送失败不能影响设备上报
             logger.exception("推送设备告警失败 device=%s alert=%s", device.code, row.id)
             delivered = False
+        if not delivered and token:
+            delivered = await _send_expo_alert(token, payload)
         if delivered:
-            continue
-        if token and not await _send_expo_alert(token, payload):
+            pushed_at[f"{row.metric}:{row.direction}"] = {"at": now.isoformat(), "level": row.level}
+            changed = True
+        else:
             logger.info("设备告警 %s 暂未送达（已入库）", row.id)
+    if changed:
+        device.alert_pushed_at = pushed_at
+        db.commit()
 
 
 def _sync_offline_alerts(db: Session, devices: List[Device]) -> None:

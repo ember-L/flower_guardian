@@ -91,6 +91,7 @@ _DEVICE_COLUMNS = [
     ("alarm_enabled", "BOOLEAN DEFAULT TRUE"),
     ("alert_duration_seconds", f"INTEGER NOT NULL DEFAULT {DEFAULT_ALERT_DURATION_SECONDS}"),
     ("alert_pending", "JSON NOT NULL DEFAULT '{}'"),
+    ("alert_pushed_at", "JSON NOT NULL DEFAULT '{}'"),
     ("dryness_state", "JSON NOT NULL DEFAULT '{}'"),
     ("environment_state", "JSON NOT NULL DEFAULT '{}'"),
     ("air_raw", "INTEGER DEFAULT 3200"),
