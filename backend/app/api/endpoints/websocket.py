@@ -177,8 +177,7 @@ async def websocket_push(websocket: WebSocket, token: str = Query(...)):
     except Exception as e:
         logger.error(f"[WS/Push] 用户 {user_id} 错误: {e}")
     finally:
-        connection_manager.set_connection_status(user_id, "disconnected")
-        await connection_manager.disconnect_ws(user_id)
+        await connection_manager.disconnect_ws(user_id, websocket)
 
 
 # ==================== WebSocket 端点 - AI 流式对话 ====================
@@ -225,8 +224,6 @@ async def websocket_ai_chat(websocket: WebSocket, token: str = Query(...)):
 
     # 接受连接
     await websocket.accept()
-    await connection_manager.connect_ws(user_id, websocket)
-    connection_manager.update_heartbeat(user_id)
 
     logger.info(f"[WS/Chat] 用户 {user_id} ({token_data.get('username')}) AI 对话 WebSocket 连接已建立")
 
@@ -296,7 +293,6 @@ async def websocket_ai_chat(websocket: WebSocket, token: str = Query(...)):
 
             elif data.get("type") == "heartbeat" and data.get("action") == "ping":
                 # 心跳响应
-                connection_manager.update_heartbeat(user_id)
                 await websocket.send_json({
                     "type": "heartbeat",
                     "action": "pong",
@@ -310,5 +306,3 @@ async def websocket_ai_chat(websocket: WebSocket, token: str = Query(...)):
         logger.info(f"[WS/Chat] 用户 {user_id} WebSocket 断开连接")
     except Exception as e:
         logger.error(f"[WS/Chat] WebSocket 错误: {e}")
-    finally:
-        await connection_manager.disconnect_ws(user_id)

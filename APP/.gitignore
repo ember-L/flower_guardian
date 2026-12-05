@@ -45,6 +45,9 @@ yarn-error.log
 .env
 .env*.local
 
+# Firebase 配置（含项目密钥），每台机器自己放，绝不入库
+android/app/google-services.json
+
 # fastlane
 #
 # It is recommended to not store the screenshots in the git repo. Instead, use fastlane to re-generate the

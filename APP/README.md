@@ -133,7 +133,7 @@ Android 远程推送还需要 FCM 配置（详见下方「推送通知」）：
 
 1. 在 [Firebase 控制台](https://console.firebase.google.com/) 创建项目，添加 Android 应用，包名填 `com.flowerguardian.app`
 2. 下载 `google-services.json`，放到 `APP/android/app/google-services.json`
-3. 重新执行 `npx expo run:android`
+3. 重新执行 `npx expo run:android` 或重新打包（见「Android 打包后收不到通知」）
 
 #### 方式三：React Native CLI + Metro
 
@@ -502,8 +502,9 @@ cd APP/android
 ```
 
 > ⚠️ `APP/.env` 被 `APP/.gitignore:45` 忽略。换一台机器 clone 下来直接打包时，这个文件不存在，
-> 会退回 `APP/src/services/config.ts:13` 的兜底地址（`http://172.20.10.6:8000`，一个局域网 IP），
-> 包能装但一联网就报错。构建机上必须先手动放好 `.env`。
+> 会退回 `APP/src/services/config.ts` 的兜底地址（`http://124.223.106.111`，即部署机的 80 端口）。
+> 之所以不再用开发机局域网 IP 兜底：release 包没有 Metro 的 hostUri，局域网 IP 在别人手机上连不通，
+> 包能装但一联网就报错、推送也全部静默失效。要指向别的服务器，仍在构建机上放好 `.env`。
 
 > ⚠️ `versionCode` / `versionName` 写死在 `android/app/build.gradle:95-96`。每次发新包必须把
 > `versionCode` 加一，否则手机上会提示「应用未安装」（同版本号不能覆盖安装）。
@@ -648,6 +649,38 @@ APP 已集成 expo-notifications，登录后会把 Expo Push Token 注册到后�
 | iOS | 开发构建 / 正式包 + APNs 凭证（EAS 构建时上传 Push Key） |
 
 未配置时 APP 仍可使用**本地通知**（浇水提醒等），只是收不到服务端推送；代码中已对 Expo Go 做降级处理。
+
+#### Android 打包后收不到通知：三个必查项
+
+打包（`npm run build:android:apk` / EAS）不同于开发构建，下面任何一项缺失都会导致「后台收不到推送」：
+
+1. **FCM 配置 (`google-services.json`)**
+   - 在 [Firebase 控制台](https://console.firebase.google.com/) 新建项目 → 添加 Android 应用，包名必须是 `com.flowerguardian.app`；
+   - 下载 `google-services.json`，放到 `APP/android/app/google-services.json`（该文件含项目密钥，**不要入库**）；
+   - `app.config.ts` 与 `android/{,app/}build.gradle` 已做**存在性判断**：有文件才注入
+     `googleServicesFile` / `com.google.gms.google-services` 插件，没有文件照常构建（只是没有远程推送）。
+   - 注意 `npx expo prebuild` 会重写 `android/` 目录（上面的 gradle 判断会被覆盖），
+     但 `app.config.ts` 的条件注入仍然生效，重新 prebuild 后照样只会"有文件才启用"。
+   - 缺文件时的典型报错：`Unable to get Firebase Messaging instance. Did you configure googleServicesFile path in app config?`
+     —— 现在 `notificationService` 会识别这句话并一次性关闭远程推送（`console.warn`），不再每次回前台刷 ERROR。
+   - **还有一步容易漏**：后端发的是 Expo Push API，Expo 自己还要有 FCM V1 凭证才能把消息转给 Google。
+     用 `eas credentials -p android` → 选项目 → `Push Notifications: Manage your FCM V1 service account key`，
+     上传 Firebase 项目设置里「服务账号 → 生成新的私钥」下载的 JSON。没上传时 App 能拿到 token、
+     后端也显示发送成功，但 Expo 侧会回 `MismatchSenderId` / `InvalidCredentials`，通知照样不弹。
+
+2. **API 地址必须是生产地址**
+   - release 包没有 Metro `hostUri`，地址只来自 `EXPO_PUBLIC_API_BASE_URL` 或 `src/services/config.ts` 的 `fallback`；
+   - 部署机只有 **80 端口**对外开放，`:8000` 不映射到宿主机，所以必须写 `http://124.223.106.111`（不带端口、不带 `/api`）；
+   - 开发机的局域网 IP（如 `172.20.10.6`）在别人手机上连不通，会导致 WS 与 REST 全部失败，看起来就像「推送坏了」。
+
+3. **重新打包**
+   - 改完上述配置必须重新执行 `npm run build:android:apk`；旧的 APK 里已经固化了旧地址与旧配置。
+
+验证方法：安装后在 App 内登录，后端 `users.expo_push_token` 应更新为 `ExponentPushToken[...]`；
+再在管理后台 / 设备详情触发一次告警，真机锁屏应收到通知。
+
+> iOS 模拟器不支持 APNs，Android 模拟器不支持 FCM；**远程推送只能在真机验证**。
+> 前台弹窗（WebSocket → 本地通知）在模拟器上可验证，不依赖上述任何配置。
 
 #### JPush（极光推送）
 

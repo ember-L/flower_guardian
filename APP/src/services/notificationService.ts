@@ -53,14 +53,24 @@ const canUseRemotePush = (): boolean => {
   return true;
 };
 
-// 免费个人团队（Personal Team）签出来的包没有 aps-environment 授权，
-// getExpoPushTokenAsync 会抛「未找到应用程序的“aps-environment”的授权字符串」。
-// 这不是代码问题，重试也不会成功：记一次提示后彻底关掉远程推送，
+// 两种「这台设备上永远拿不到 token」的情况，重试不会成功：记一次提示后彻底关掉远程推送。
+// 1) iOS 免费个人团队（Personal Team）签出来的包没有 aps-environment 授权，
+//    getExpoPushTokenAsync 抛「未找到应用程序的“aps-environment”的授权字符串」；
+// 2) Android 工程没有 FCM 配置（android/app/google-services.json），
+//    expo-notifications 抛 "Unable to get Firebase Messaging instance ... googleServicesFile"。
 // 免得每次回到前台都刷一条 ERROR。App 在前台时 WebSocket 推送照常弹窗。
 const isMissingPushEntitlement = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error);
-  return /aps-environment|Push Notifications capability/i.test(message);
+  return /aps-environment|Push Notifications capability|Unable to get Firebase Messaging instance|googleServicesFile/i.test(message);
 };
+
+// 缺凭证时按平台给出可操作的那一句，而不是笼统报错。
+const missingPushCredentialHint = (): string =>
+  Platform.OS === 'android'
+    ? '[NotificationService] 当前安装包没有 FCM 配置（android/app/google-services.json），' +
+      '远程推送已关闭；App 打开时仍会通过 WebSocket 实时弹窗。'
+    : '[NotificationService] 当前安装包没有推送授权（免费个人团队不支持 Push Notifications），' +
+      '远程推送已关闭；App 打开时仍会通过 WebSocket 实时弹窗。';
 
 class NotificationService {
   private listeners: ((notification: NotificationItem) => void)[] = [];
@@ -191,10 +201,7 @@ class NotificationService {
       } catch (error) {
         if (isMissingPushEntitlement(error)) {
           this.remotePushDisabled = true;
-          console.warn(
-            '[NotificationService] 当前安装包没有推送授权（免费个人团队不支持 Push Notifications），' +
-              '远程推送已关闭；App 打开时仍会通过 WebSocket 实时弹窗。',
-          );
+          console.warn(missingPushCredentialHint());
         } else {
           console.error('[NotificationService] 获取 Push Token 失败:', error);
         }

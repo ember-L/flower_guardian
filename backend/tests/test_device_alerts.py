@@ -735,3 +735,45 @@ def test_level_escalation_pierces_the_cooldown():
     assert devices._push_blocked_by_cooldown(device, row, pushed_at, now) is False
     same_level = {"air_temp:above": {"at": datetime(2026, 12, 4, 4).isoformat(), "level": "danger"}}
     assert devices._push_blocked_by_cooldown(device, row, same_level, now) is True
+
+def test_device_alert_reaches_push_socket_while_chat_is_open(monitor, monkeypatch):
+    from app.api.endpoints import websocket
+    from app.services.connection_manager import ConnectionManager
+
+    client, _, _ = monitor
+    manager = ConnectionManager()
+    monkeypatch.setattr(websocket, "connection_manager", manager)
+    monkeypatch.setattr(devices, "connection_manager", manager)
+    monkeypatch.setattr(websocket, "verify_token", lambda _: {"user_id": 1, "username": "owner"})
+    client.app.include_router(websocket.router)
+    report(monitor, 0, 45)
+    own_pot(monitor)
+
+    with client.websocket_connect("/ws/push?token=test") as push:
+        assert push.receive_json()["type"] == "connected"
+        with client.websocket_connect("/ws/ai/chat?token=test") as chat:
+            chat.send_json({"type": "heartbeat", "action": "ping"})
+            assert chat.receive_json()["action"] == "pong"
+            assert client.post("/api/device-alerts", json=MANUAL_ALERT).status_code == 201
+            assert push.receive_json()["data"]["title"] == MANUAL_ALERT["title"]
+
+
+def test_old_push_socket_cleanup_preserves_replacement():
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from app.services.connection_manager import ConnectionManager
+
+    async def run():
+        manager = ConnectionManager()
+        old = AsyncMock()
+        replacement = AsyncMock()
+        await manager.connect_ws(1, old)
+        await manager.connect_ws(1, replacement)
+        await manager.disconnect_ws(1, old)
+        assert await manager.push_notification(1, {"data": {"title": "告警"}})
+        replacement.send_json.assert_awaited_once()
+
+    asyncio.run(run())
+
+

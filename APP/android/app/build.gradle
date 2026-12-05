@@ -194,3 +194,11 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// FCM：只有存在 google-services.json 时才应用插件。
+// 缺该文件时 expo-notifications 拿不到 Firebase Messaging 实例，Android 就没有远程推送
+// （App 在前台时仍可靠 WebSocket 弹本地通知）；写了却找不到文件会让构建直接失败，
+// 所以这里必须判断存在性。文件获取方式见 README「推送通知」。
+if (rootProject.file('app/google-services.json').exists()) {
+    apply plugin: "com.google.gms.google-services"
+}

@@ -62,36 +62,36 @@ class ConnectionManager:
 
     async def connect_ws(self, user_id: int, websocket: WebSocket):
         """添加 WebSocket 连接"""
-        # 先关闭旧连接
-        if user_id in self.ws_connections:
-            try:
-                await self.ws_connections[user_id].close()
-            except Exception:
-                pass
-
+        previous = self.ws_connections.get(user_id)
         self.ws_connections[user_id] = websocket
         self.set_connection_status(user_id, "connected")
         self.update_heartbeat(user_id)
+        if previous is not None and previous is not websocket:
+            try:
+                await previous.close()
+            except Exception:
+                pass
         logger.info(f"[WS] 用户 {user_id} WebSocket 连接已建立")
 
-    async def disconnect_ws(self, user_id: int):
-        """移除 WebSocket 连接"""
-        if user_id in self.ws_connections:
+    async def disconnect_ws(self, user_id: int, websocket: WebSocket):
+        """只移除当前连接，避免旧连接退出时清掉已替换的新连接。"""
+        if self.ws_connections.get(user_id) is websocket:
             del self.ws_connections[user_id]
             self.set_connection_status(user_id, "disconnected")
             logger.info(f"[WS] 用户 {user_id} WebSocket 连接已断开")
 
     async def send_ws_message(self, user_id: int, message: dict) -> bool:
         """向指定用户的 WebSocket 发送消息"""
-        if user_id in self.ws_connections:
-            try:
-                await self.ws_connections[user_id].send_json(message)
-                return True
-            except Exception as e:
-                logger.error(f"[WS] 发送消息失败: {e}")
-                await self.disconnect_ws(user_id)
-                return False
-        return False
+        websocket = self.ws_connections.get(user_id)
+        if websocket is None:
+            return False
+        try:
+            await websocket.send_json(message)
+            return True
+        except Exception as e:
+            logger.error(f"[WS] 发送消息失败: {e}")
+            await self.disconnect_ws(user_id, websocket)
+            return False
 
     # ==================== 推送通知 ====================
 

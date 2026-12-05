@@ -10,6 +10,11 @@ buildscript {
     classpath('com.facebook.react:react-native-gradle-plugin')
     def kotlinVersion = findProperty('android.kotlinVersion')
     classpath(kotlinVersion ? "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion" : 'org.jetbrains.kotlin:kotlin-gradle-plugin')
+    // FCM：仅当 android/app/google-services.json 存在时引入 google-services 插件，
+    // 避免没有 FCM 配置的机器上构建失败（详见 app/build.gradle 末尾与 README）。
+    if (file("app/google-services.json").exists()) {
+      classpath('com.google.gms:google-services:4.4.2')
+    }
   }
 }
 
