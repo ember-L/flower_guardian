@@ -337,9 +337,9 @@ firmware/
 
 ### 6.2 模块边界怎么切
 
-切分标准只有一条：**"这件事会不会在 setup() 之外被独立调用？"**
+独立的设备能力拆成模块，启动和上报顺序由 `main.cpp` 管理。
 
-- 配网 → 会（`provisioningBegin()` / `provisioningLoop()` / `provisioningActive()`）→ 独立模块
+- 配网 → `wifi_provision.cpp` 管理热点、HTTP 和 WiFi 配置
 - 设备身份 → 会（`deviceCodeInit()` / `deviceCodeSet()` / `deviceCodeIsProvisioned()`）→ 独立模块
 - 读传感器 → 只在主循环里用 → 留在 `main.cpp`
 
@@ -352,7 +352,6 @@ void provisionConfigLoad();
 /** 返回当前内存中的配置（provisionConfigLoad() 之后有效）。 */
 const WifiConfig &provisionConfig();
 bool provisionConfigSave(const String &ssid, const String &password, const String &host, uint16_t port);
-void provisionConfigClear();
 ```
 
 注意每个函数上方都标了**调用时机**和**前置条件**——这是 C++ 里替代类型系统的唯一手段。

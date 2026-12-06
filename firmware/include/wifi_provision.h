@@ -1,7 +1,7 @@
 /**
  * 护花使者 - WiFi 配网模块 (wifi_provision.h)
  * ==========================================
- * 配网模式只由 setup()/loop() 的配网分支调用，不读传感器、不上报。
+ * 配网模式只由 setup() 的配网分支调用，不读传感器、不上报。
  *
  * 配置来源优先级：
  *   1. NVS（namespace: fg_wifi）里存在 ssid 键 -> 用 NVS 的四项配置；
@@ -32,23 +32,17 @@ const WifiConfig &provisionConfig();
  */
 bool provisionConfigSave(const String &ssid, const String &password, const String &host, uint16_t port);
 
-/**
- * 清空配置并置 force_ap=true，下次启动强制进入配网。
- * ssid 写成空串（而不是删除），避免回落编译期默认值；force_ap 必须先写。
- */
-void provisionConfigClear();
-
 /** 读取并立即消费 force_ap 标志（读到 true 就写回 false）。 */
 bool provisionTakeForceFlag();
 
-/** 置 force_ap=true：下次启动进配网，但保留已保存的凭据。 */
+/** 置 force_ap=true：下次启动延长配网窗口，保留已保存的凭据。 */
 void provisionMarkForceAp();
 
 /** 启动 SoftAP + WebServer。已在配网模式时直接返回 true。 */
 bool provisioningBegin();
 
-/** 配网模式主循环：处理 HTTP、延时/超时重启、驱动状态灯（非阻塞）。 */
-void provisioningLoop();
+/** 处理 HTTP 和状态灯，保存后或已有配置且超时时关闭热点。 */
+void provisioningLoop(unsigned long timeoutMs);
 
 /** 当前是否处于配网模式。 */
 bool provisioningActive();

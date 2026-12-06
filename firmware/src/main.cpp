@@ -30,17 +30,13 @@
 #include "wifi_config.h"
 #include "wifi_provision.h"
 
-#define FIRMWARE_VERSION "0.6.1"   // 上报空气温湿度，并标记模拟土温
+#define FIRMWARE_VERSION "0.6.2"   // 上电开启配网热点
 
 // LED 引脚统一从"硬件地图" board_pins.h 取，不要在各文件里各写各的
 #define LED_PIN PIN_BUILTIN_LED
 
 // ---------------------------------------------------------------- 配网状态
-// BOOT 按键直接复用 board_pins.h 的 PIN_BOOT_BUTTON（GPIO0），不另写裸数字。
-bool provisioningMode = false;       // setup 成功开启 SoftAP 后置 true
 int wifiFailStreak = 0;              // 连续重连失败次数（2 次就进配网）
-unsigned long bootPressedAt = 0;     // BOOT 按下的起始时刻（0 表示未按）
-bool bootClearLatched = false;       // 已清配置，等松手后重启
 
 // ---------------------------------------------------------------- 状态变量
 bool wifiConnected = false;
@@ -663,6 +659,8 @@ int postReading(float soilMoisture, float soilTemp, float lightLux, float airTem
 }
 
 // ---------------------------------------------------------------- 主程序
+void handleSerialCommands();
+
 void setup() {
   Serial.begin(115200);
   pinMode(LED_PIN, OUTPUT);
@@ -690,25 +688,23 @@ void setup() {
                 (unsigned)provisionConfig().port);
   Serial.printf("配网状态 : %s\n", provisionConfig().provisioned ? "已配置" : "未配置");
 
-  // ---- 启动状态机第一步：App 请求强制配网，或根本没有可用配置 ----
-  // 必须在传感器初始化和 WiFi.onEvent 之前：配网模式不读传感器、不连 STA。
-  if (provisionTakeForceFlag() || !provisionConfig().provisioned) {
-    Serial.println("[provision] entering provisioning mode");
-    if (provisioningBegin()) {
-      provisioningMode = true;
-      return;   // 之后全部交给 loop() 的配网分支
+  // 已有凭据时限制热点开放时间，连不上旧 WiFi 时留更多时间换网。
+  const bool forceAp = provisionTakeForceFlag();
+  const unsigned long apTimeoutMs = forceAp ? 600000UL : 120000UL;
+  if (provisioningBegin()) {
+    while (provisioningActive()) {
+      handleSerialCommands();
+      provisioningLoop(apTimeoutMs);
+      delay(2);
     }
-    // force_ap 已被 provisionTakeForceFlag() 消费；重启前补回，否则这次强制配网请求会丢。
+  } else if (forceAp || !provisionConfig().provisioned) {
     Serial.println("[provision] AP start failed, restarting");
     provisionMarkForceAp();
     Serial.flush();
     delay(100);
     ESP.restart();
+    return;
   }
-
-  // BOOT 按键（GPIO0）用来长按 3 秒重置配网；上拉输入，按下为 LOW。
-  // 不在 setup() 里判断上电时是否按住 BOOT —— ESP32-S3 那样会进 ROM 下载模式。
-  pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
 
   // ---- 传感器体检：启动先扫一遍 I2C 总线，确认 BH1750 在不在 ----
   // 这一步很有用：接错线、地址不对，开机日志立刻就能看出来，不用等到上报才发现
@@ -999,55 +995,8 @@ void handleSerialCommands() {
   }
 }
 
-/**
- * BOOT 长按 3 秒 —— 清空配网配置，松手后重启进入 AP 配网。
- *
- * R7：清配置后只置 bootClearLatched，不在这里重启。loop() 每轮看到 latch
- *     就 delay(20) 后 return，因此按住期间绝不会落进下面的 WiFi 重连分支
- *     （那时 ssid 已被清空，connectWiFi 会白等 15 秒）。松手才重启。
- */
-void handleProvisionButton() {
-  int level = digitalRead(PIN_BOOT_BUTTON);
-
-  if (bootClearLatched) {
-    if (level == HIGH) {          // 松手：重启进配网
-      Serial.println("[provision] BOOT released, restarting");
-      delay(50);
-      ESP.restart();
-    }
-    return;                        // 还按着：什么也不做
-  }
-
-  if (level == LOW) {
-    if (bootPressedAt == 0) {
-      bootPressedAt = millis();
-    }
-    if (millis() - bootPressedAt >= 3000) {
-      provisionConfigClear();
-      Serial.println("[provision] config cleared by BOOT");
-      bootClearLatched = true;
-    }
-  } else {
-    bootPressedAt = 0;             // 没到 3 秒就松开：重新计时
-  }
-}
-
 void loop() {
   handleSerialCommands();   // 随时可以在串口监视器里敲命令调试
-
-  // ---- 0. 配网模式：只处理 HTTP 与状态灯，不读传感器、不上报 ----
-  if (provisioningMode || provisioningActive()) {
-    provisioningLoop();
-    delay(2);   // 让出 CPU，避免配网模式 100% 忙等（不影响 provisioningLoop 内的重启计时）
-    return;
-  }
-
-  // ---- 0.5 BOOT 长按重置配网（配网模式已在上面的 return 拦住）----
-  handleProvisionButton();
-  if (bootClearLatched) {
-    delay(20);   // R7：BOOT 仍按住，等松手重启，别掉进下面的 WiFi 重连
-    return;
-  }
 
   // 已连上就同步状态并清零失败计数：connectWiFi 超时、但随后在 delay(15000) 期间
   // 关联成功的场景下，下一轮会直接走到这里；若不在这里清零，残留的 1 次失败会让

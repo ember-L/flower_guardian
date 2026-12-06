@@ -3,14 +3,13 @@
  * ============================================
  * 职责：
  *   1. 把 WiFi/服务器配置存进 NVS（namespace: fg_wifi），NVS 优先于编译期默认值；
- *   2. 没有可用配置（或 force_ap）时开 SoftAP + WebServer，让 App 提交配网信息；
- *   3. 配网成功后延时重启，回到正常上报流程。
+ *   2. 上电时开 SoftAP + WebServer，让 App 提交配网信息；
+ *   3. 配网成功或已有配置且超时后关闭热点，继续启动。
  *
- * 本模块只在 setup()/loop() 的配网分支被调用，不读传感器、不上报。
+ * 热点只在 setup() 的配网分支运行，不读传感器、不上报。
  * 设计取舍：
  *   - 表单用 application/x-www-form-urlencoded，不引入 ArduinoJson；
- *   - ssid 的“空串”是“用户主动清空配置”的哨兵，必须保留该键，
- *     否则下次启动会回落到 wifi_config.h 的编译期默认值（见 provisionConfigClear）。
+ *   - 保留对旧固件写入的空 ssid 的兼容，避免回落到编译期默认值。
  */
 #include "wifi_provision.h"
 
@@ -25,15 +24,14 @@
 
 // ---------------------------------------------------------------- 内部状态
 static const char *kNvsNamespace = "fg_wifi";
-static const char *kFirmwareVersion = "0.6.0";
-static const unsigned long kApTimeoutMs = 600000UL;  // 10 分钟无人配网 -> 重启
-static const unsigned long kRestartDelayMs = 800;    // 留出 HTTP 响应发送时间
+static const char *kFirmwareVersion = "0.6.2";
+static const unsigned long kConnectDelayMs = 800;    // 留出 HTTP 响应发送时间
 
 static WifiConfig g_config;
 static bool g_active = false;
 static WebServer server(80);
 static unsigned long g_apStartedAt = 0;
-static unsigned long g_pendingRestartAt = 0;
+static unsigned long g_pendingConnectAt = 0;
 static bool g_ledOn = false;
 
 // 扫描附近 WiFi：配网时手机连在花盆热点上，看不到「花盆能连哪些网络」，所以让 ESP32 自己扫。
@@ -132,67 +130,6 @@ bool provisionConfigSave(const String &ssid, const String &password, const Strin
   g_config.port = port;
   g_config.provisioned = ssid.length() > 0;
   return true;
-}
-
-void provisionConfigClear() {
-  Preferences prefs;
-  if (prefs.begin(kNvsNamespace, false)) {
-    // 顺序不能反：先立 force_ap，再清 ssid。
-    prefs.putBool("force_ap", true);
-    prefs.putString("ssid", "");  // 空串哨兵，阻止回落编译期默认值
-    prefs.remove("pass");
-    prefs.remove("host");
-    prefs.remove("port");
-
-    // 清空同样回读校验；ssid 缺失时 getString 返回 "<missing>"，不是空串 -> 失败。
-    // remove() 的返回值不可靠，直接用 isKey 确认三个键确实已消失。
-    const bool savedForceAp = prefs.getBool("force_ap", false);
-    const String savedSsid = prefs.getString("ssid", "<missing>");
-    const bool passLeft = prefs.isKey("pass");
-    const bool hostLeft = prefs.isKey("host");
-    const bool portLeft = prefs.isKey("port");
-    if (!savedForceAp || savedSsid.length() != 0 || passLeft || hostLeft || portLeft) {
-      // 所有失败原因合并成一条日志，leftover 列出实际仍存在的键。
-      Serial.print("[provision] NVS clear verification failed: force_ap=");
-      Serial.print(savedForceAp ? "true" : "false");
-      Serial.print(", ssid=\"");
-      Serial.print(savedSsid);
-      Serial.print("\", leftover=");
-      bool firstLeftover = true;
-      if (passLeft) {
-        Serial.print("pass");
-        firstLeftover = false;
-      }
-      if (hostLeft) {
-        if (!firstLeftover) {
-          Serial.print(",");
-        }
-        Serial.print("host");
-        firstLeftover = false;
-      }
-      if (portLeft) {
-        if (!firstLeftover) {
-          Serial.print(",");
-        }
-        Serial.print("port");
-        firstLeftover = false;
-      }
-      if (firstLeftover) {
-        Serial.print("none");
-      }
-      Serial.println();
-    }
-    prefs.end();
-  } else {
-    Serial.println("[provision] NVS open failed (clear)");
-  }
-
-  // 即使 NVS 失败也照旧清 RAM 副本（保持原行为），但上面的日志必须留下。
-  g_config.ssid = "";
-  g_config.password = "";
-  g_config.host = "";
-  g_config.port = 0;
-  g_config.provisioned = false;
 }
 
 bool provisionTakeForceFlag() {
@@ -326,8 +263,8 @@ static void handleProvisionPost() {
   }
 
   sendJson(200, "{\"ok\":true}");
-  Serial.println("[provision] saved, restarting");
-  g_pendingRestartAt = millis() + kRestartDelayMs;
+  Serial.println("[provision] saved, connecting to WiFi");
+  g_pendingConnectAt = millis() + kConnectDelayMs;
 }
 
 // ---------------------------------------------------------------- 扫描附近 WiFi
@@ -443,7 +380,7 @@ bool provisioningBegin() {
   digitalWrite(PIN_BUILTIN_LED, LOW);
   g_ledOn = false;
 
-  WiFi.disconnect(true);  // 清掉 STA 配置，避免 AP/STA 状态互相干扰
+  WiFi.disconnect(true);  // 关闭 STA，避免 AP/STA 状态互相干扰
   delay(100);
   WiFi.mode(WIFI_AP);
 
@@ -474,7 +411,7 @@ bool provisioningBegin() {
   server.begin();
 
   g_apStartedAt = millis();
-  g_pendingRestartAt = 0;
+  g_pendingConnectAt = 0;
   g_active = true;
 
   Serial.print("[provision] AP started: ");
@@ -484,30 +421,25 @@ bool provisioningBegin() {
   return true;
 }
 
-void provisioningLoop() {
+void provisioningLoop(unsigned long timeoutMs) {
   server.handleClient();
 
-  if (!g_active) {
+  const unsigned long now = millis();
+  if (g_pendingConnectAt != 0) {
+    // 等 HTTP 响应发完。带符号比较兼容 millis() 回绕。
+    if ((long)(now - g_pendingConnectAt) < 0) {
+      return;
+    }
+  } else if (!g_config.provisioned || now - g_apStartedAt < timeoutMs) {
+    updateStatusLed();
     return;
   }
 
-  // 保存成功后的延时重启（带符号比较，兼容 millis() 回绕）。
-  if (g_pendingRestartAt != 0 && (long)(millis() - g_pendingRestartAt) >= 0) {
-    Serial.flush();
-    delay(100);
-    ESP.restart();
-    return;
-  }
-
-  // 长时间无人配网：重启回正常流程重试，避免永久停在 AP。
-  if (g_pendingRestartAt == 0 && (millis() - g_apStartedAt) > kApTimeoutMs) {
-    Serial.println("[provision] AP timeout, restarting");
-    Serial.flush();
-    ESP.restart();
-    return;
-  }
-
-  updateStatusLed();
+  Serial.println("[provision] closing hotspot, continuing startup");
+  server.stop();
+  WiFi.mode(WIFI_OFF);
+  WiFi.scanDelete();
+  g_active = false;
 }
 
 bool provisioningActive() {
