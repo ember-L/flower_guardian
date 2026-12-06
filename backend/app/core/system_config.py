@@ -1,6 +1,6 @@
 """系统配置：分组定义、读写与运行时取值。
 
-天气、SMTP、AI、支付、QQ/微信登录、YOLO 六组业务配置只从 system_configs 表读取，
+这些业务配置只从 system_configs 表读取，
 不再回退 .env；未配置时由调用方使用代码内置的非敏感默认值或返回“未配置”状态。
 数据库连接、JWT 密钥等基础设施配置仍由 settings/.env 提供，不在此范围。
 """
@@ -11,7 +11,18 @@ from app.core.database import SessionLocal
 from app.models.system_config import SystemConfig
 
 # 配置分组与字段定义（前端按此渲染表单）
+APP_DOWNLOAD_GROUP = "app-downloads"
+
 CONFIG_GROUPS: List[Dict[str, Any]] = [
+    {
+        "key": APP_DOWNLOAD_GROUP,
+        "title": "APP 下载管理",
+        "description": "填写公开下载直链或 GitHub Release 链接。Android 填 APK 资产链接可直接下载，填 Release 页面链接则会打开发布页。iOS 也可填写 App Store 或 TestFlight 链接。保存后官网刷新生效，清空可关闭对应入口。",
+        "fields": [
+            {"key": "android_url", "label": "Android 下载链接", "type": "url"},
+            {"key": "ios_url", "label": "iOS 安装链接", "type": "url"},
+        ],
+    },
     {
         "key": "weather",
         "title": "天气 API 接口管理",

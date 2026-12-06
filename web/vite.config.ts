@@ -15,6 +15,10 @@ export default defineConfig({
       input: { site: r("./index.html"), admin: r("./admin/index.html") },
     },
   },
-  server: { port: 4177, host: "127.0.0.1" },
+  server: {
+    port: 4177,
+    host: "127.0.0.1",
+    proxy: { "/api/app-downloads": "http://127.0.0.1:8000" },
+  },
   preview: { port: 4177, host: "127.0.0.1" },
 });

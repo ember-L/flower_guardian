@@ -1,5 +1,7 @@
 import { Nav } from "./sections/Nav";
 import { Hero } from "./sections/Hero";
+import { Products } from "./sections/Products";
+import { Download } from "./sections/Download";
 import { Intro } from "./sections/Intro";
 import { CareCard } from "./sections/CareCard";
 import { Finder } from "./sections/Finder";
@@ -11,10 +13,6 @@ import { Cta } from "./sections/Cta";
 import { Footer } from "./sections/Footer";
 import { useReveal } from "./hooks/useReveal";
 
-/**
- * Marketing page root. Section order and nesting mirror `legacy/index.html`
- * one-to-one so the ported stylesheet keeps computing the same layout.
- */
 export function SiteApp(): JSX.Element {
   useReveal();
 
@@ -28,12 +26,14 @@ export function SiteApp(): JSX.Element {
 
       <main id="main">
         <Hero />
+        <Products />
         <Intro />
         <CareCard />
         <Finder />
         <How />
         <Features />
         <Spec />
+        <Download />
         <Faq />
         <Cta />
       </main>

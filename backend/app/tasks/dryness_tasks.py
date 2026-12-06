@@ -27,6 +27,7 @@ def send_pending_dryness_alerts(db: Session, client: httpx.Client, now: datetime
             or_(PlantDrynessAlert.push_attempted_at.is_(None), PlantDrynessAlert.push_attempted_at <= retry_before),
             Device.user_id == PlantDrynessAlert.user_id, Device.enabled.is_(True), Device.alarm_enabled.is_(True),
             User.expo_push_token.is_not(None),
+            or_(User.alert_muted_until.is_(None), User.alert_muted_until <= now),
         )
     )
     sent = 0
@@ -63,6 +64,7 @@ def send_pending_dryness_alerts(db: Session, client: httpx.Client, now: datetime
                     "body": body,
                     "channelId": "default",
                     "sound": "default",
+                    "categoryId": "alert_actions",
                     "data": {"type": kind, "alert_id": event.id},
                 })
                 response.raise_for_status()

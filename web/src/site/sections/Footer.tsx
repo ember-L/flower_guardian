@@ -25,12 +25,13 @@ export function Footer(): JSX.Element {
             <div>
               <p>产品</p>
               <a href="#card">养护卡</a>
-              <a href="#finder">新手推荐</a>
-              <a href="#features">智能提醒</a>
-              <a href="#features">病害诊断</a>
+              <a href="#app">APP 介绍</a>
+              <a href="#smart-pot">智能花盆</a>
+              <a href="#features">APP 功能</a>
             </div>
             <div>
               <p>了解</p>
+              <a href="#download">APP 下载</a>
               <a href="#spec">技术规格</a>
               <a href="#faq">常见问题</a>
               <a href="#beta">内测申请</a>

@@ -28,18 +28,19 @@ export function Nav(): JSX.Element {
             if ((event.target as HTMLElement).closest("a")) setOpen(false);
           }}
         >
-          <a href="#why">为什么</a>
+          <a href="#app">APP 介绍</a>
+          <a href="#smart-pot">智能花盆</a>
           <a href="#card">养护卡</a>
           <a href="#finder">新手推荐</a>
-          <a href="#features">能力</a>
+          <a href="#features">APP 功能</a>
           <a href="#faq">常见问题</a>
         </nav>
 
         <div className="nav__actions">
-          <a className="btn btn--sm" href="#beta">
-            申请内测{" "}
-            <span className="icon" data-icon="ArrowRight" data-size="16">
-              <SiteIcon name="ArrowRight" size={16} />
+          <a className="btn btn--sm" href="#download">
+            下载 APP{" "}
+            <span className="icon" data-icon="Download" data-size="16">
+              <SiteIcon name="Download" size={16} />
             </span>
           </a>
           <button

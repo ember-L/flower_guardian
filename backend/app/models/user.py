@@ -20,6 +20,7 @@ class User(Base):
     role = Column(String(20), default="user")  # admin 或 user
     phone = Column(String(20), unique=True, index=True, nullable=True)  # 手机号（短信登录）
     expo_push_token = Column(String(500), nullable=True)  # Expo 推送令牌
+    alert_muted_until = Column(DateTime, nullable=True)  # 「今日不再提醒」截止时间（UTC）
 
     user_plants = relationship("UserPlant", back_populates="user")
     reminders = relationship("Reminder", back_populates="user")

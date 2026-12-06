@@ -1,10 +1,10 @@
 import { SiteIcon } from "../icons";
 
 const STEPS: { icon: string; title: string; body: string }[] = [
-  { icon: "Camera", title: "拍一张", body: "整株一张，叶子一张。植物识别和病虫害识别两个模型同时看。" },
+  { icon: "Camera", title: "拍一张", body: "拍清叶片或花朵，确认是什么植物，再查看养护建议。" },
   { icon: "Leaf", title: "建个档", body: "确认品种，起个名字，选放在南阳台、北卧室还是办公室。" },
-  { icon: "Bell", title: "到点提醒", body: "按位置校准浇水间隔。延期一次，下一次提醒会自动往后推。" },
-  { icon: "ChartLine", title: "看着它长", body: "每周一张同角度照片，高度和叶片数自己长成一条生命线。" },
+  { icon: "Bell", title: "到点提醒", body: "为每一盆设置浇水、施肥、换盆或修剪提醒。" },
+  { icon: "ChartLine", title: "看着它长", body: "用日记留住照片，记下株高和叶片数，回看生长曲线。" },
 ];
 
 /** Section 04 — the four-step flow. */

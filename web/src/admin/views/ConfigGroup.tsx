@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AdminIcon } from "../icons";
 import { api } from "../data/api";
+import { useAdminData } from "../data/store";
 import type { ConfigField, ConfigGroup as ConfigGroupData } from "../data/types";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
@@ -11,6 +12,7 @@ import { CONFIG_PAGES } from "../routes";
 const VALID_GROUPS = new Set(CONFIG_PAGES.map((page) => page.group));
 
 export function ConfigGroup(): JSX.Element {
+  const { toast } = useAdminData();
   const params = useParams();
   const group = params.group ?? "";
   const [groups, setGroups] = useState<ConfigGroupData[] | null>(null);
@@ -52,6 +54,7 @@ export function ConfigGroup(): JSX.Element {
     setSaving(true);
     try {
       await api.updateSystemConfig(current.key, values);
+      if (current.key === "app-downloads") toast("APP 下载链接已保存");
       await load();
       setError("");
     } catch (err) {
@@ -170,9 +173,9 @@ export function ConfigGroup(): JSX.Element {
                   onChange={(next) => setValues((prev) => ({ ...prev, [field.key]: next }))}
                 />
               ))}
-              <div className="field__hint">
-                密钥类字段只显示「已配置」状态，不会回显明文；留空保存表示保持原值不变。
-              </div>
+              {current.fields.some((field) => field.type === "secret") ? (
+                <div className="field__hint">密钥类字段只显示「已配置」状态，留空保存会保持原值。</div>
+              ) : null}
               <div style={{ display: "flex", gap: "10px" }}>
                 <button className="btn" type="submit" disabled={saving}>
                   <AdminIcon name="check" size={15} />
@@ -250,7 +253,7 @@ function ConfigFieldRow({
       <input
         className="input"
         id={`cfg-${field.key}`}
-        type={field.type === "number" ? "number" : isSecret ? "password" : "text"}
+        type={isSecret ? "password" : field.type === "url" || field.type === "number" ? field.type : "text"}
         value={value}
         autoComplete="off"
         placeholder={
@@ -258,7 +261,7 @@ function ConfigFieldRow({
             ? field.configured
               ? "已配置 · 留空保持不变"
               : "请输入密钥"
-            : field.value || field.default || ""
+            : field.type === "url" ? "https://…" : field.value || field.default || ""
         }
         onChange={(event) => onChange(event.target.value)}
       />

@@ -223,6 +223,13 @@ export const API_BASE_URL = 'http://192.168.1.100:8000';
 - **级别升级穿透**：`warn` 升级为 `danger` 时无视静默窗口立即推送，避免真正恶化的异常被静默掉。
 - **未送达不记账**：只有确认送达（WebSocket 推送成功，或 Expo 回执 ticket ok）才写入 `devices.alert_pushed_at`。推送失败不记静默窗口，下一次上报会继续重试。
 
+## 🔕 今日不再提醒
+
+通知上的「今日不再提醒」按钮会设置 `users.alert_muted_until`，这是唯一权威的静音截止时间（手机的本地副本只作离线兜底）。
+
+- `POST /api/users/alert-mute`（需登录）body `{"muted_until": "2026-12-06T15:59:59.999Z"}`；传 `{"muted_until": null}` 取消。客户端算的是「手机本地当天 23:59:59」对应的绝对 UTC 时间，服务端只做 `now < alert_muted_until` 比较。
+- 静音期内：立即预警照常入库、只是不推送；长期预警的 30 秒轮询会跳过该用户，事件保留 `push_sent_at IS NULL`，静音结束后若仍活跃会补推。
+
 ## 📄 许可证
 
 MIT License

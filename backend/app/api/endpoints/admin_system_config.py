@@ -1,12 +1,14 @@
 from typing import Dict, List
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Response
+from pydantic import AnyHttpUrl, BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.system_config import (
+    APP_DOWNLOAD_GROUP,
     CONFIG_GROUPS,
     get_group_values,
     is_secret_field,
@@ -16,6 +18,14 @@ from app.core.system_config import (
 from app.models.user import User
 
 router = APIRouter(prefix="/api/admin/system-config", tags=["System Config"])
+public_router = APIRouter(prefix="/api/app-downloads", tags=["APP Downloads"])
+
+
+@public_router.get("")
+def get_app_downloads(response: Response, db: Session = Depends(get_db)) -> dict[str, str]:
+    response.headers["Cache-Control"] = "no-store"
+    links = get_group_values(APP_DOWNLOAD_GROUP, db)
+    return {"android_url": links.get("android_url", ""), "ios_url": links.get("ios_url", "")}
 
 
 class ConfigUpdateRequest(BaseModel):
@@ -196,6 +206,23 @@ def update_system_config(
     if not is_valid_group(group):
         raise HTTPException(status_code=404, detail="配置分组不存在")
 
-    save_group_values(group, payload.values, db)
     group_spec = next(item for item in CONFIG_GROUPS if item["key"] == group)
+    if group == APP_DOWNLOAD_GROUP:
+        for field in group_spec["fields"]:
+            key = field["key"]
+            if key not in payload.values:
+                continue
+            value = payload.values[key].strip()
+            if value:
+                try:
+                    if any(char.isspace() or ord(char) < 32 or char == "\\" for char in value):
+                        raise ValueError
+                    url = urlsplit(value)
+                    if url.scheme not in ("http", "https") or not url.hostname or url.username is not None:
+                        raise ValueError
+                    AnyHttpUrl(value)
+                except ValueError:
+                    raise HTTPException(status_code=422, detail=f"{field['label']}须为公开的 HTTP 或 HTTPS 链接") from None
+            payload.values[key] = value
+    save_group_values(group, payload.values, db)
     return {"group": _serialize_group(group_spec, db)}

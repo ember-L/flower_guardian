@@ -14,7 +14,7 @@ export function Intro(): JSX.Element {
 
         <div className="intro__body">
           <p className="intro__lead reveal">
-            大多数植物识别 App 到“这是绿萝”就结束了。护花使者接着往下写：它喜欢什么光、多久浇一次、最常见的死法是什么，以及你家这个位置该怎么调整。
+            认出它是绿萝之后，再看看它喜欢什么光、多久浇一次、有哪些常见问题。把它加进花园，之后的养护都有记录可查。
           </p>
 
           <ol className="principles">

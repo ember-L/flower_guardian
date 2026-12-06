@@ -1,19 +1,13 @@
 import { SiteIcon } from "../icons";
 import { FEATURES } from "../data/features";
 
-/** Section 05 — capability bento grid, including the three bespoke mini widgets. */
 export function Features(): JSX.Element {
   return (
     <section className="section features" id="features" aria-labelledby="features-title">
       <div className="shell">
         <div className="sec-head reveal">
-          <p className="kicker">05 / 能力</p>
-          <h2 id="features-title">
-            不止认得出，
-            <br />
-            还管得下去。
-          </h2>
-          <p>识别是入口，提醒、诊断和记录才是每天都会用到的部分。</p>
+          <p className="kicker">APP 功能</p>
+          <h2 id="features-title">从拍照识别到日常养护</h2>
         </div>
 
         <div className="bento">

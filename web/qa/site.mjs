@@ -16,7 +16,10 @@ const APPLICATION = [
   "想装的系统：Android",
 ].join("\n");
 
-async function open(page) {
+const EMPTY_DOWNLOADS = { android_url: "", ios_url: "" };
+
+async function open(page, links = EMPTY_DOWNLOADS) {
+  await page.route("**/api/app-downloads", (route) => route.fulfill({ json: links }));
   await page.goto(`${BASE}/?snap`, { waitUntil: "networkidle" });
   await page.waitForSelector("#hero-title");
   await page.waitForFunction(() => [...document.images].every((image) => image.complete));
@@ -152,7 +155,7 @@ export async function run(browser) {
       }));
       assert(noJs.hero === "让养花不再凭感觉", `[site] no-js: hero reads ${JSON.stringify(noJs.hero)}`);
       assert(noJs.opacity === "1", `[site] no-js: hero opacity is ${noJs.opacity}`);
-      assert(noJs.faq === 6, `[site] no-js: ${noJs.faq} FAQ entries`);
+      assert(noJs.faq === 7, `[site] no-js: ${noJs.faq} FAQ entries`);
       assert(noJs.icons > 40, `[site] no-js: only ${noJs.icons} icons prerendered`);
       assert(noJs.care === "绿萝", `[site] no-js: care card reads ${JSON.stringify(noJs.care)}`);
     },
@@ -168,11 +171,14 @@ export async function run(browser) {
 
         const layout = await page.evaluate(() => ({
           overflow: document.documentElement.scrollWidth - window.innerWidth,
+          phoneOverlap: document.querySelector(".app-panel--weather").offsetTop +
+            document.querySelector(".app-panel--weather").offsetHeight - document.querySelector(".app-tabs").offsetTop,
           broken: [...document.images]
             .filter((image) => image.naturalWidth === 0)
             .map((image) => image.getAttribute("src") ?? "(no src)"),
         }));
         assert(layout.overflow <= 1, `[site] ${label}: horizontal overflow ${layout.overflow}px`);
+        assert(layout.phoneOverlap <= 0, `[site] ${label}: weather card overlaps APP tabs`);
         assert(layout.broken.length === 0, `[site] ${label}: broken images ${layout.broken.join(", ")}`);
 
         if (viewport.width < 981) await checkNav(page);
@@ -186,6 +192,48 @@ export async function run(browser) {
       viewport,
     );
   }
+
+  /* Product anchors, five-tab preview, and both download platform slots. */
+  await withPage(browser, async (page) => {
+    const apkUrl = "https://github.com/example/plant/releases/download/v1/app.apk";
+    const iosUrl = "https://testflight.apple.com/join/example";
+    const links = { android_url: apkUrl, ios_url: iosUrl };
+    await open(page, links);
+    assert((await page.locator(".app-tabs > span").allTextContents()).join("/") === "花园/百科/首页/商城/我的",
+      "[site] hero must match the current APP tab order");
+    await page.locator('.hero__cta a[href="#smart-pot"]').click();
+    await page.waitForURL(/#smart-pot$/);
+    assert(await page.locator("#smart-pot img").evaluate((img) => img.naturalWidth > 0), "[site] missing smart-pot illustration");
+    assert(await page.locator("#app img").evaluate((img) => img.naturalWidth > 0), "[site] missing APP illustration");
+
+    await page.locator('.nav__actions a[href="#download"]').click();
+    await page.waitForURL(/#download$/);
+    const android = page.locator(".download__platform").filter({ hasText: "Android" });
+    const apk = android.getByRole("link", { name: "获取 Android 版" });
+    const ios = page.getByRole("link", { name: "获取 iOS 版" });
+    assert(await apk.getAttribute("href") === apkUrl, "[site] wrong Android asset URL");
+    assert(await ios.getAttribute("href") === iosUrl, "[site] wrong iOS install URL");
+    await page.route(apkUrl, (route) => route.fulfill({
+      headers: { "Content-Disposition": 'attachment; filename="app.apk"' },
+      body: "fixture APK",
+    }));
+    const [download] = await Promise.all([page.waitForEvent("download"), apk.click()]);
+    assert(download.suggestedFilename() === "app.apk" && !(await download.failure()),
+      "[site] APK download failed");
+
+    links.android_url = "https://github.com/example/plant/releases/tag/v1";
+    await page.reload({ waitUntil: "networkidle" });
+    assert(await apk.getAttribute("href") === links.android_url, "[site] Release page URL was not used");
+
+    Object.assign(links, EMPTY_DOWNLOADS);
+    await page.reload({ waitUntil: "networkidle" });
+    assert(await page.locator("#download").getByText("暂未开放").count() === 2, "[site] cleared links should show as unavailable");
+    assert(await page.locator("#download a").count() === 0, "[site] cleared links are still clickable");
+
+    await page.route("**/api/app-downloads", (route) => route.fulfill({ body: "Unexpected proxy response" }));
+    await page.reload({ waitUntil: "networkidle" });
+    assert(await page.locator("#download").getByText("暂时无法获取").count() === 2, "[site] missing download lookup error");
+  });
 
   /* Clipboard success path. */
   await withPage(
@@ -254,6 +302,7 @@ export async function run(browser) {
 
   /* Scroll reveals: hidden until observed, then progressively added. */
   await withPage(browser, async (page) => {
+    await page.route("**/api/app-downloads", (route) => route.fulfill({ json: EMPTY_DOWNLOADS }));
     await page.goto(BASE, { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
     const before = await page.evaluate(() => document.querySelectorAll(".reveal.in").length);
@@ -266,5 +315,5 @@ export async function run(browser) {
     assert(after > before, `[site] reveal: count stayed at ${after}`);
   });
 
-  console.log("site: prerender, nav, care tabs, finder, FAQ, copy and reveal passed");
+  console.log("site: prerender, nav, care tabs, finder, FAQ, product previews, downloads, copy and reveal passed");
 }

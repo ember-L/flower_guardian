@@ -251,12 +251,38 @@ def test_level_escalation_pierces_the_cooldown():
     assert devices._push_blocked_by_cooldown(device, row, pushed_at, now) is False
     same_level = {"air_temp:above": {"at": datetime(2026, 12, 4, 4).isoformat(), "level": "danger"}}
     assert devices._push_blocked_by_cooldown(device, row, same_level, now) is True
+
+
+def test_corrupt_bookkeeping_never_raises_and_never_blocks():
+    """记账数据可能是历史遗留或人工改坏的，绝不能把设备上报打成 500。"""
+    device = Device(code="FG-ALERT-01")
+    row = DeviceAlert(metric="soil_moisture", direction="below", level="danger")
+    now = datetime(2026, 12, 4, 4)
+    not_a_dict = {"soil_moisture:below": "2026-12-04T03:50:00"}
+    assert devices._push_blocked_by_cooldown(device, row, not_a_dict, now) is False
+    missing_at = {"soil_moisture:below": {"level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, missing_at, now) is False
+    bad_at = {"soil_moisture:below": {"at": "not-a-date", "level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, bad_at, now) is False
+    tz_aware = {"soil_moisture:below": {"at": "2026-12-04T11:55:00+08:00", "level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, tz_aware, now) is True
+    future = {"soil_moisture:below": {"at": "2026-12-04T05:00:00", "level": "danger"}}
+    assert devices._push_blocked_by_cooldown(device, row, future, now) is True
+
+
+def test_downgrade_does_not_pierce_the_cooldown():
+    """级别下调不该重新触发推送；只有升级才穿透窗口。"""
+    device = Device(code="FG-ALERT-01")
+    row = DeviceAlert(metric="air_temp", direction="above", level="warn")
+    pushed_at = {"air_temp:above": {"at": datetime(2026, 12, 4, 4).isoformat(), "level": "danger"}}
+    now = datetime(2026, 12, 4, 4, 5)
+    assert devices._push_blocked_by_cooldown(device, row, pushed_at, now) is True
 ```
 
 - [ ] **Step 2: 跑测试确认失败**
 
 Run: `cd backend && python3 -m pytest tests/test_device_alerts.py -k "cooldown or undelivered or escalation" -q`
-Expected: 三条都 FAIL（前两条 `len(calls)`/`len(attempts)` 为 2；第三条 `AttributeError: module ... has no attribute _push_blocked_by_cooldown`）。
+Expected: cooldown / undelivered / escalation 三条都 FAIL（前两条 `len(calls)`/`len(attempts)` 为 2；第三条 `AttributeError: module ... has no attribute _push_blocked_by_cooldown`）。新增的 corrupt / downgrade 两条是纯函数级断言，也应在实现前 FAIL（`AttributeError`）。
 
 - [ ] **Step 3: 加列**
 
@@ -281,15 +307,24 @@ Expected: 三条都 FAIL（前两条 `len(calls)`/`len(attempts)` 为 2；第三
 ALERT_PUSH_COOLDOWN_SECONDS = 1800
 
 
+def _push_key(row: DeviceAlert) -> str:
+    return f"{row.metric}:{row.direction}"
+
+
 def _push_blocked_by_cooldown(device: Device, row: DeviceAlert, pushed_at: dict, now: datetime) -> bool:
     """判断这条告警是否落在静默窗口内；级别升级（warn→danger）穿透窗口。"""
-    entry = pushed_at.get(f"{row.metric}:{row.direction}") or {}
+    entry = pushed_at.get(_push_key(row))
+    if not isinstance(entry, dict):
+        return False
     try:
         last_at = datetime.fromisoformat(entry["at"])
     except (KeyError, TypeError, ValueError):
         return False
+    if last_at.tzinfo is not None:
+        last_at = last_at.astimezone(timezone.utc).replace(tzinfo=None)
     if row.level == "danger" and entry.get("level") != "danger":
         return False
+    # 未来时间戳按原值比较：静默期会相应延长（方向是少推，绝不抛异常、不影响上报）。
     return (now - last_at).total_seconds() < ALERT_PUSH_COOLDOWN_SECONDS
 ```
 
@@ -302,7 +337,8 @@ async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert])
         return
     owner = db.get(User, device.user_id)
     token = owner.expo_push_token if owner else None
-    pushed_at = dict(device.alert_pushed_at or {})
+    raw_pushed_at = device.alert_pushed_at
+    pushed_at = dict(raw_pushed_at) if isinstance(raw_pushed_at, dict) else {}
     now = datetime.utcnow()
     changed = False
     for row in rows:
@@ -317,9 +353,13 @@ async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert])
             logger.exception("推送设备告警失败 device=%s alert=%s", device.code, row.id)
             delivered = False
         if not delivered and token:
-            delivered = await _send_expo_alert(token, payload)
+            try:
+                delivered = await _send_expo_alert(token, payload)
+            except Exception:  # Expo 兜底失败同样只记录，不影响上报
+                logger.exception("Expo 推送设备告警失败 device=%s alert=%s", device.code, row.id)
+                delivered = False
         if delivered:
-            pushed_at[f"{row.metric}:{row.direction}"] = {"at": now.isoformat(), "level": row.level}
+            pushed_at[_push_key(row)] = {"at": now.isoformat(), "level": row.level}
             changed = True
         else:
             logger.info("设备告警 %s 暂未送达（已入库）", row.id)
@@ -330,8 +370,8 @@ async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert])
 
 - [ ] **Step 5: 跑测试确认通过**
 
-Run: `cd backend && python3 -m pytest tests/test_device_alerts.py -q`
-Expected: 全部 PASS（Task 1 的 2 条 + 本次 3 条 + 原有 49 条）。
+Run: `cd backend && python3 -m pytest tests/test_device_alerts.py -q -k "not socket"`
+Expected: 全部 PASS（Task 1 的 4 条 + 本次 5 条 + 原有用例），实测 61 passed / 2 deselected。必须加 `-k "not socket"` —— 仓库里两条既有 socket 测试在基线就失败，与本任务无关，不得计入。
 
 - [ ] **Step 6: 提交**
 
@@ -345,13 +385,13 @@ git commit -m "feat(backend): throttle repeated sensor alert pushes with a coold
 ### Task 3: 回归与文档
 
 **Files:**
-- Modify: `backend/README.md`（若无对应小节，在文件末尾新增 "#### 告警去抖" 小节）
+- Modify: `backend/README.md`（无对应小节，在 `## 📄 许可证` 之前新增 `## 🔔 告警去抖`，与该文件其余小节同为 h2）
 - Test: 全量后端测试
 
 - [ ] **Step 1: 全量后端测试**
 
 Run: `cd backend && python3 -m pytest -q`
-Expected: 除既有的 `tests/test_recognition_api.py` 两条（`test_plant_recognition` 断言 401==200、`test_plant_recognition_service` 缺 `YOLO` 属性）外全部 PASS。
+Expected: 全量 3 failed / 128 passed（126 是 Task 2 round-3 之前的老数字，新增 2 条用例后为 128），3 条均为既有无关失败，原样保留、不得修：`tests/test_device_alerts.py::test_device_alert_reaches_push_socket_while_chat_is_open`（`str_strip_whitespace` 把 MANUAL_ALERT title 的首尾空格吃掉，实际 `'检查花盆'` vs 期望 `' 检查花盆 '`）、`tests/test_recognition_api.py::TestRecognitionAPI::test_plant_recognition`（断言 401==200）、`tests/test_recognition_api.py::TestRecognitionService::test_plant_recognition_service`（缺 `YOLO` 属性）。
 
 - [ ] **Step 2: 更新文档**
 

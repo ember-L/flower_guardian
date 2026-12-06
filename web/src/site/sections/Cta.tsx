@@ -22,31 +22,31 @@ export function Cta(): JSX.Element {
     <section className="cta" id="beta" aria-labelledby="beta-title">
       <div className="shell cta__grid">
         <div className="cta__copy reveal">
-          <p className="kicker kicker--dark">08 / 内测申请</p>
+          <p className="kicker kicker--dark">内测申请</p>
           <h2 id="beta-title">
             从第一盆开始，
             <br />
             建一份看得懂的档案。
           </h2>
-          <p>填一个植物名字，选一个摆放位置。我们把内测安装包和它的养护卡一起发给你。</p>
+          <p>填写植物名字、摆放位置和手机系统，即可复制内测申请内容。</p>
           <ul className="cta__list">
             <li>
               <span data-icon="Check" data-size="16">
                 <SiteIcon name="Check" size={16} />
               </span>
-              iOS / Android 内测安装包
+              选择 iOS 或 Android
             </li>
             <li>
               <span data-icon="Check" data-size="16">
                 <SiteIcon name="Check" size={16} />
               </span>
-              按位置校准的浇水提醒
+              记录植物的摆放位置
             </li>
             <li>
               <span data-icon="Check" data-size="16">
                 <SiteIcon name="Check" size={16} />
               </span>
-              一张属于这盆花的养护卡
+              复制申请内容后发送给我们
             </li>
           </ul>
         </div>
@@ -64,7 +64,7 @@ export function Cta(): JSX.Element {
             </span>
             <div>
               <b>给你的第一盆建档</b>
-              <small>两个问题，十秒钟</small>
+              <small>复制内测申请</small>
             </div>
           </div>
 

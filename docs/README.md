@@ -9,6 +9,7 @@ docs/
 ├── plans/                    # 📋 规划与实施文档
 │   ├── 2025-03-10-*.md    # 历史文档
 │   └── 2026-03-12-*.md    # 最新文档
+├── ALERTING.md             # 预警机制说明
 ├── WINDOWS_GPU_TRAINING.md # Windows GPU 训练指南
 └── README.md               # 本文件
 ```
@@ -37,6 +38,7 @@ docs/
 
 - 📖 **README.md** - 项目主文档
 - 🏗️ **[ARCHITECTURE_STYLE.md](./ARCHITECTURE_STYLE.md)** - 架构与代码风格文档（四端分层、约定、优劣与演进路径）
+- 🚨 **[ALERTING.md](./ALERTING.md)** - 预警机制说明（短期/长期判定、各传感器阈值、三条推送通道）
 - 🎨 **design.md** - 设计文档
 - 🤖 **cv-model-usage-guide.md** - CV模型使用指南
 - 🐳 **docker-compose.yml** - Docker 部署配置

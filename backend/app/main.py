@@ -68,6 +68,16 @@ with engine.connect() as conn:
         # 列已存在（重复启动/新库）时忽略
         pass
 
+# 告警静音截止时间（「今日不再提醒」），同样需要独立 try：与 phone 共用 try 时，
+# phone 已存在会抛异常跳过整块，新列就永远补不上。
+with engine.connect() as conn:
+    try:
+        conn.execute(text("ALTER TABLE users ADD COLUMN alert_muted_until TIMESTAMP"))
+        conn.commit()
+        logger.info("users 表已新增 alert_muted_until 列")
+    except Exception:
+        pass
+
 # 设备管理模块：create_all 不会为已有表补列，这里为 devices 表逐列补齐（PostgreSQL）
 # 阈值/标定/启停列
 from app.models.device import DEFAULT_ALERT_DURATION_SECONDS

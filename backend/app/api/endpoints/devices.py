@@ -944,16 +944,22 @@ def _alert_push_payload(device: Device, row: DeviceAlert) -> dict:
     }
 
 
+def _expo_alert_body(token: str, data: dict) -> dict:
+    """Expo Push 请求体；categoryId 让锁屏的远程通知也带「今日不再提醒」按钮。"""
+    return {
+        "to": token, "title": data["title"], "body": data["body"],
+        "channelId": "default", "sound": "default",
+        "categoryId": "alert_actions",
+        "data": {"type": data["type"], "alert_id": data["id"]},
+    }
+
+
 async def _send_expo_alert(token: str, payload: dict) -> bool:
     """App 不在线时的兜底通道：走 Expo Push，锁屏/后台也能收到系统通知。"""
     data = payload["data"]
     try:
         async with httpx.AsyncClient(timeout=3) as client:
-            response = await client.post(EXPO_PUSH_URL, json={
-                "to": token, "title": data["title"], "body": data["body"],
-                "channelId": "default", "sound": "default",
-                "data": {"type": data["type"], "alert_id": data["id"]},
-            })
+            response = await client.post(EXPO_PUSH_URL, json=_expo_alert_body(token, data))
             response.raise_for_status()
             result = response.json()
     except (httpx.HTTPError, ValueError):
@@ -972,6 +978,12 @@ ALERT_PUSH_COOLDOWN_SECONDS = 1800
 
 def _push_key(row: DeviceAlert) -> str:
     return f"{row.metric}:{row.direction}"
+
+
+def _alert_mute_active(owner: Optional[User], now: datetime) -> bool:
+    """用户点过「今日不再提醒」且还没到期：只入库、不推送。"""
+    until = owner.alert_muted_until if owner else None
+    return until is not None and now < until
 
 
 def _push_blocked_by_cooldown(device: Device, row: DeviceAlert, pushed_at: dict, now: datetime) -> bool:
@@ -1002,9 +1014,12 @@ async def _push_new_alerts(db: Session, device: Device, rows: List[DeviceAlert])
         return
     owner = db.get(User, device.user_id)
     token = owner.expo_push_token if owner else None
+    now = datetime.utcnow()
+    if _alert_mute_active(owner, now):
+        logger.info("设备 %s 的告警已静音（截止 %s），本次只入库", device.code, owner.alert_muted_until)
+        return
     raw_pushed_at = device.alert_pushed_at
     pushed_at = dict(raw_pushed_at) if isinstance(raw_pushed_at, dict) else {}
-    now = datetime.utcnow()
     changed = False
     for row in rows:
         db.refresh(row)

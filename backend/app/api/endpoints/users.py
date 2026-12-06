@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from datetime import timedelta
+from datetime import timedelta, timezone
 from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.security import verify_password, get_password_hash, create_access_token, create_refresh_token, get_current_user, verify_refresh_token
 from app.core.config import settings
 from app.models.user import User
-from app.schemas.user import UserCreate, UserResponse, Token, UserUpdate, PasswordChange, PushTokenUpdate
+from app.schemas.user import UserCreate, UserResponse, Token, UserUpdate, PasswordChange, PushTokenUpdate, AlertMuteUpdate
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -298,6 +298,25 @@ def update_push_token(
         current_user.expo_push_token = token
     db.commit()
     return {"message": "Push token updated successfully"}
+
+
+@router.post("/alert-mute")
+def update_alert_mute(
+    payload: AlertMuteUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """记录「今日不再提醒」的截止时间；传 null 表示取消静音。"""
+    until = payload.muted_until
+    # 列是 naive UTC TIMESTAMP：带偏移的输入先归一到 UTC 再去掉 tzinfo，
+    # 避免 psycopg2 交给 PostgreSQL 按会话 TimeZone 转换（非 UTC 会整体偏移）。
+    if until is not None and until.tzinfo is not None:
+        until = until.astimezone(timezone.utc).replace(tzinfo=None)
+    current_user.alert_muted_until = until
+    db.commit()
+    db.refresh(current_user)
+    until = current_user.alert_muted_until
+    return {"alert_muted_until": until.isoformat() if until else None}
 
 
 # ---------------- 邮箱绑定 / 账号合并 ----------------

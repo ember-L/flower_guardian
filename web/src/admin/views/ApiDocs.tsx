@@ -105,8 +105,9 @@ const SECTIONS: DocSection[] = [
   },
   {
     title: "系统配置",
-    note: "分组：weather / smtp / sms / ai / payment / login。secret 字段只回传 configured 标记，PUT 时留空表示保持原值。",
+    note: "分组：weather / smtp / sms / ai / payment / login / app-downloads。secret 字段只回传 configured 标记，PUT 时留空表示保持原值。",
     items: [
+      { method: "GET", path: "/api/app-downloads", desc: "公开读取官网 Android 与 iOS 下载链接" },
       { method: "GET", path: "/api/admin/system-config", desc: "读取全部分组与字段（含默认值）" },
       { method: "PUT", path: "/api/admin/system-config/{group}", desc: "保存分组，body {\"values\":{\"字段\":\"值\"}}" },
       { method: "GET", path: "/api/admin/system-config/yolo/models", desc: "YOLO 模型列表（plant / pest）" },

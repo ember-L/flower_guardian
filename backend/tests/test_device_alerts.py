@@ -332,6 +332,74 @@ def test_breach_falls_back_to_expo_push_when_the_app_is_not_connected(monitor, m
     assert push["device_code"] == "FG-ALERT-01"
 
 
+def test_muted_owner_keeps_the_alert_but_skips_the_push(monitor, monkeypatch):
+    """静音只关推送，告警仍然入库——花园页与后台列表都还要能看见。"""
+    from app.services import connection_manager as manager_module
+
+    client, _, start = monitor
+    report(monitor, 0, 45)
+    client = own_pot(monitor)
+    client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}})
+    with next(client.app.dependency_overrides[devices.get_db]()) as db:
+        db.add(User(id=1, username="ember", email="ember@example.com", password_hash="x",
+                   expo_push_token="ExpoPushToken[owner]", alert_muted_until=start + timedelta(hours=8)))
+        db.commit()
+    calls = []
+
+    async def fake_push(user_id, data):
+        calls.append(user_id)
+        return True
+
+    monkeypatch.setattr(manager_module.connection_manager, "push_notification", fake_push)
+    report(monitor, 10, 15)
+    assert calls == []
+    assert alerts(monitor)[0]["metric"] == "soil_moisture"
+
+
+def test_push_resumes_after_the_mute_deadline(monitor, monkeypatch):
+    from app.services import connection_manager as manager_module
+
+    client, _, start = monitor
+    report(monitor, 0, 45)
+    client = own_pot(monitor)
+    client.put("/api/admin/devices/FG-ALERT-01", json={"thresholds": {"durationSeconds": 0}})
+    with next(client.app.dependency_overrides[devices.get_db]()) as db:
+        db.add(User(id=1, username="ember", email="ember@example.com", password_hash="x",
+                   alert_muted_until=start - timedelta(seconds=1)))
+        db.commit()
+    calls = []
+
+    async def fake_push(user_id, data):
+        calls.append(user_id)
+        return True
+
+    monkeypatch.setattr(manager_module.connection_manager, "push_notification", fake_push)
+    report(monitor, 10, 15)
+    assert calls == [1]
+
+
+def test_dryness_poll_spares_muted_owners(queued_push):
+    db, _, now = queued_push
+    db.get(User, 1).alert_muted_until = now + timedelta(hours=1)
+    db.commit()
+    with httpx.Client(transport=httpx.MockTransport(lambda request: pytest.fail("must not send to Expo"))) as client:
+        assert send_pending_dryness_alerts(db, client, now) == 0
+    assert db.query(PlantDrynessAlert).one().push_sent_at is None
+
+    db.get(User, 1).alert_muted_until = None
+    db.commit()
+    with httpx.Client(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"data": {"status": "ok", "id": "ticket-1"}}))) as client:
+        assert send_pending_dryness_alerts(db, client, now) == 1
+
+
+def test_expo_alert_body_requests_the_alert_category():
+    body = devices._expo_alert_body(
+        "ExpoPushToken[x]", {"title": "t", "body": "b", "type": "device_alert", "id": 7})
+    assert body["categoryId"] == "alert_actions"
+    assert body["data"] == {"type": "device_alert", "alert_id": 7}
+
+
 def test_manual_alert_requires_admin(monitor):
     client, _, _ = monitor
     overrides = client.app.dependency_overrides
@@ -443,6 +511,7 @@ def test_dryness_push_is_addressed_to_owner_and_sent_once(queued_push):
     payload, = requests
     assert payload["to"] == token
     assert payload["data"] == {"type": "plant_dryness", "alert_id": event.id}
+    assert payload["categoryId"] == "alert_actions"
     assert "3 天低于 30%" in payload["body"]
     assert event.push_sent_at == now
 

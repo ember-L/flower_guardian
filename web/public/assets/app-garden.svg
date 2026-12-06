@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 338" fill="none">
+  <g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#30282b">
+    <rect x="1" y="1" width="350" height="336" rx="24" fill="#f8f7f7" stroke="#e5dbde"/>
+    <path d="M1 25A24 24 0 0 1 25 1h302a24 24 0 0 1 24 24v50H1Z" fill="#fdf0f3"/>
+    <rect x="20" y="18" width="42" height="42" rx="13" fill="#f9dce5"/>
+    <g fill="none" stroke="#b32350" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M41 42v12m0-4c-5-6-9-4-9-4s1 7 9 7c8 0 9-7 9-7s-4-2-9 4Z"/>
+      <path d="M41 28c5-5 10 2 5 5 5 5-1 10-5 6-5 4-10-1-5-6-5-3 0-10 5-5Z"/><circle cx="41" cy="33" r="2"/>
+      <rect x="296" y="22" width="34" height="34" rx="10" fill="#fff" stroke="#f0d1db"/><path d="M313 33v12m-6-6h12"/>
+    </g>
+    <text x="73" y="38" font-size="21" font-weight="700">我的花园</text>
+    <text x="74" y="55" font-size="11" fill="#64575d">已养护 2 株植物</text>
+    <text x="21" y="102" font-size="14" font-weight="700">养护日历</text>
+    <rect x="21" y="115" width="126" height="28" rx="14" fill="#fff" stroke="#e9dfe3"/>
+    <text x="34" y="134" font-size="11">本月养护 4 次</text><circle cx="131" cy="129" r="3" fill="#e74671"/>
+    <g font-size="10" font-weight="600" fill="#9b2247" text-anchor="middle">
+      <rect x="21" y="156" width="48" height="30" rx="9" fill="#fce7ee" stroke="#bc3157"/>
+      <rect x="77" y="156" width="74" height="30" rx="9" fill="#fff" stroke="#e9dfe3"/>
+      <rect x="159" y="156" width="60" height="30" rx="9" fill="#fff" stroke="#e9dfe3"/>
+      <text x="45" y="175">全部</text><text x="114" y="175">南阳台</text><text x="189" y="175">客厅</text>
+    </g>
+    <rect x="21" y="199" width="310" height="116" rx="16" fill="#fff" stroke="#e9dfe3"/>
+    <rect x="245" y="211" width="72" height="61" rx="13" fill="#fdf0f3"/>
+    <path d="M263 247h36l-5 12c-2 5-24 5-26 0z" fill="#c5b899"/>
+    <ellipse cx="281" cy="247" rx="18" ry="4" fill="#88705a"/>
+    <path d="M281 247c-2-11 1-20 7-26m-8 20-12-9m13 13 14-10" stroke="#58774d" stroke-width="1.6"/>
+    <path d="M285 226c0-8 5-10 11-9-1 5-3 9-11 9m-9 12c-10 2-14-3-14-10 6 0 13 3 14 10m10 4c1-8 8-11 14-10-1 7-6 11-14 10" fill="#658d57"/>
+    <text x="34" y="225" font-size="10" fill="#64575d">南阳台 · 已连接</text>
+    <text x="34" y="247" font-size="18" font-weight="700">小绿</text>
+    <text x="34" y="264" font-size="11" fill="#64575d">绿萝</text>
+    <path d="M22 279h308" stroke="#eee7ea"/>
+    <text x="34" y="301" font-size="10" fill="#64575d">上次浇水 · 3 天前</text>
+    <rect x="255" y="287" width="62" height="20" rx="10" fill="#fdf0f3"/>
+    <text x="286" y="301" font-size="10" fill="#9b2247" text-anchor="middle">记录浇水</text>
+  </g>
+</svg>

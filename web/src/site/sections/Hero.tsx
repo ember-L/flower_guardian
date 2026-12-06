@@ -1,9 +1,8 @@
 import { SiteIcon } from "../icons";
 
-/**
- * First screen: copy on the left, a static phone mock on the right. The stage
- * is decorative (`aria-hidden`), so every icon inside stays out of the tree.
- */
+const APP_TABS = [
+  ["花园", "Flower"], ["百科", "Book"], ["首页", ""], ["商城", "Leaf"], ["我的", "User"],
+];
 export function Hero(): JSX.Element {
   return (
     <section className="hero" aria-labelledby="hero-title">
@@ -11,7 +10,7 @@ export function Hero(): JSX.Element {
       <div className="shell hero__grid">
         <div className="hero__copy">
           <p className="eyebrow reveal">
-            <span className="eyebrow__dot"></span>植物管家 · 内测中
+            <span className="eyebrow__dot"></span>植物养护 APP + 智能花盆
           </p>
           <h1 id="hero-title" className="reveal">
             让养花
@@ -19,18 +18,18 @@ export function Hero(): JSX.Element {
             <span className="hl">不再凭感觉</span>
           </h1>
           <p className="hero__lede reveal">
-            拍一张照片，认出它叫什么、该怎么养；再按你家的光照，提醒你什么时候浇水。养花这件事，终于有了说明书。
+            用 APP 拍照认植物、查病虫害、记录养护。连上智能花盆，随时查看土壤湿度、温度和光照，让每一盆都有据可养。
           </p>
 
           <div className="hero__cta reveal">
-            <a className="btn" href="#beta">
-              领取内测名额{" "}
-              <span className="icon" data-icon="ArrowRight" data-size="18">
-                <SiteIcon name="ArrowRight" size={18} />
+            <a className="btn" href="#download">
+              下载 APP{" "}
+              <span className="icon" data-icon="Download" data-size="18">
+                <SiteIcon name="Download" size={18} />
               </span>
             </a>
-            <a className="btn btn--ghost" href="#card">
-              先看一张养护卡
+            <a className="btn btn--ghost" href="#smart-pot">
+              了解智能花盆
             </a>
           </div>
 
@@ -50,130 +49,65 @@ export function Hero(): JSX.Element {
           </ul>
         </div>
 
-        <div className="hero__stage" aria-hidden="true">
-          <div className="hero__sun"></div>
-          <div className="hero__ring"></div>
-
-          <div className="phone">
-            <div className="phone__notch"></div>
-            <div className="phone__screen">
-              <div className="phone__status">
-                <span>9:41</span>
-                <span className="phone__sig">
-                  <i></i>
-                  <i></i>
-                  <i></i>
-                </span>
-              </div>
-
-              <div className="app-top">
-                <div>
-                  <small>周五 · 晴 24°</small>
-                  <strong>早上好</strong>
+        <div className="hero__stage">
+          <div className="hero__sun" aria-hidden="true"></div>
+          <div className="hero__ring" aria-hidden="true"></div>
+          <figure className="phone-preview">
+            <div className="phone" aria-hidden="true">
+              <div className="phone__notch"></div>
+              <div className="phone__screen">
+                <div className="phone__status">
+                  <span>9:41</span>
+                  <span className="phone__sig"><i></i><i></i><i></i></span>
                 </div>
-                <span className="app-avatar" data-icon="User" data-size="18">
-                  <SiteIcon name="User" size={18} />
-                </span>
-              </div>
-
-              <div className="app-plant">
-                <img src="/assets/pothos.jpg" alt="" width="1200" height="750" {...{ fetchpriority: "high" }} />
-                <span className="app-plant__tag">今天浇水</span>
-                <div className="app-plant__text">
-                  <strong>窗台上的绿萝</strong>
-                  <span>南阳台 · 散光</span>
+                <div className="app-top">
+                  <img src="/assets/logo.png" alt="" width="42" height="42" />
+                  <div><strong>护花使者</strong><small>你的掌上植物管家</small></div>
+                  <span><SiteIcon name="Leaf" size={40} /></span>
                 </div>
-              </div>
-
-              <div className="app-sec">
-                <span>接下来</span>
-                <em>2 件</em>
-              </div>
-
-              <div className="app-row">
-                <span className="app-row__ico" data-icon="Droplet" data-size="16">
-                  <SiteIcon name="Droplet" size={16} />
-                </span>
-                <div>
-                  <strong>浇水</strong>
-                  <small>绿萝 · 今天 09:00</small>
+                <div className="app-home">
+                  <div className="app-panel app-panel--pot">
+                    <img src="/assets/app-empty-pot.svg" alt="" width="116" height="164" />
+                    <strong>还没有添加花盆</strong>
+                    <small>扫码认领花盆，查看实时数据</small>
+                    <span className="app-action">＋ 扫码添加花盆 <SiteIcon name="ArrowRight" size={12} /></span>
+                    <small>怎么添加花盆？</small>
+                  </div>
+                  <div className="app-panel app-panel--identify">
+                    <div className="app-panel__head">
+                      <span><SiteIcon name="Flower" size={18} /></span>
+                      <div><strong>AI 植物识别</strong><small>尽量拍清楚叶片或花朵</small></div>
+                    </div>
+                    <span className="app-action"><SiteIcon name="Camera" size={15} /> 拍照识别 <SiteIcon name="ArrowRight" size={12} /></span>
+                  </div>
+                  <div className="app-panel app-panel--weather">
+                    <div className="app-panel__head">
+                      <span><SiteIcon name="Cloud" size={17} /></span><strong>天气小助手</strong>
+                    </div>
+                    <div className="app-weather"><b>24°</b><small>晴 · 适合通风</small><SiteIcon name="Sun" size={29} /></div>
+                  </div>
                 </div>
-                <span className="app-chip">完成</span>
-              </div>
-              <div className="app-row">
-                <span className="app-row__ico app-row__ico--sand" data-icon="Sun" data-size="16">
-                  <SiteIcon name="Sun" size={16} />
-                </span>
-                <div>
-                  <strong>施肥</strong>
-                  <small>虎皮兰 · 3 天后</small>
+                <div className="app-tabs">
+                  {APP_TABS.map(([label, icon]) => (
+                    <span key={label} className={icon ? undefined : "app-tabs__home"}>
+                      <i>{icon ? <SiteIcon name={icon} size={18} /> : (
+                        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 21v-8h6v8" />
+                        </svg>
+                      )}</i>
+                      {label}
+                    </span>
+                  ))}
                 </div>
-                <span className="app-chip app-chip--ghost">延期</span>
-              </div>
-
-              <div className="app-note">
-                <span data-icon="Sparkles" data-size="14">
-                  <SiteIcon name="Sparkles" size={14} />
-                </span>
-                土表干了再浇，别按日子硬浇。
-              </div>
-
-              <div className="app-tabs">
-                <span className="is-on">
-                  <i data-icon="Camera" data-size="18">
-                    <SiteIcon name="Camera" size={18} />
-                  </i>
-                  识别
-                </span>
-                <span>
-                  <i data-icon="Leaf" data-size="18">
-                    <SiteIcon name="Leaf" size={18} />
-                  </i>
-                  花园
-                </span>
-                <span>
-                  <i data-icon="Book" data-size="18">
-                    <SiteIcon name="Book" size={18} />
-                  </i>
-                  百科
-                </span>
-                <span>
-                  <i data-icon="User" data-size="18">
-                    <SiteIcon name="User" size={18} />
-                  </i>
-                  我的
-                </span>
               </div>
             </div>
+            <figcaption className="stage-note">APP 首页示意 · 演示数据</figcaption>
+          </figure>
+          <div className="float float--water" aria-hidden="true">
+            <span className="float__ico"><SiteIcon name="Droplet" size={18} /></span>
+            <div><strong>土壤湿度</strong><small>智能花盆 · 读数示例</small></div>
+            <b>42%</b>
           </div>
-
-          <div className="float float--id">
-            <span className="float__ico" data-icon="Search" data-size="18">
-              <SiteIcon name="Search" size={18} />
-            </span>
-            <div>
-              <strong>虎皮兰</strong>
-              <small>已加入我的花园</small>
-            </div>
-          </div>
-          <div className="float float--water">
-            <span className="float__ico float__ico--coral" data-icon="Droplet" data-size="18">
-              <SiteIcon name="Droplet" size={18} />
-            </span>
-            <div>
-              <strong>下次浇水</strong>
-              <small>3 天后 · 周四</small>
-            </div>
-          </div>
-          <div className="float float--count">
-            <strong>47</strong>
-            <span>
-              类植物
-              <br />
-              随手拍
-            </span>
-          </div>
-          <p className="stage-note">界面示意 · 数据为演示状态</p>
         </div>
       </div>
 

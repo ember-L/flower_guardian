@@ -51,6 +51,7 @@ export const NAV_GROUPS: { label: string; keys: RouteKey[] }[] = [
 
 /** The config pages share one route (`config/:group`); this is the menu order. */
 export const CONFIG_PAGES: { group: string; label: string; iconName: string }[] = [
+  { group: "app-downloads", label: "APP 下载管理", iconName: "link" },
   { group: "weather", label: "天气 API", iconName: "sun" },
   { group: "smtp", label: "SMTP 发件箱", iconName: "wrench" },
   { group: "sms", label: "短信验证码", iconName: "activity" },

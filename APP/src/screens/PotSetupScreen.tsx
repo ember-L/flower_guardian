@@ -745,13 +745,13 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange, isLog
       <View style={styles.onlineHead}>
         <Icons.CheckCircle size={28} color={colors.success} />
         <View style={styles.onlineTextWrap}>
-          <Text style={styles.cardTitle}>已保存，花盆正在重启并连接家庭 WiFi</Text>
+          <Text style={styles.cardTitle}>已保存，花盆正在连接家庭 WiFi</Text>
         </View>
       </View>
       <View style={styles.warnBox}>
         <Text style={styles.warnTitle}>请把手机 WiFi 切回家庭 WiFi，否则 App 连不上后端</Text>
         <Text style={styles.warnNote}>
-          花盆重启后会用刚才填写的 WiFi 联网；手机仍连着 {apSsid} 热点时，无法访问后端。
+          花盆会用刚才填写的 WiFi 联网；手机仍连着 {apSsid} 热点时，无法访问后端。
         </Text>
       </View>
       {polling ? (
@@ -801,9 +801,6 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange, isLog
       {device?.online === true ? (
         <View style={[styles.card, styles.onlineCard]}>
           <Text style={styles.cardTitle}>设备已在线，正在重新配网</Text>
-          <Text style={styles.muted}>
-            请长按花盆 BOOT 键 3 秒，等待指示灯双闪，再连接 {apSsid} 热点；完成后仍需等待它重新上线。
-          </Text>
           <TouchableOpacity
             style={styles.linkBtn}
             onPress={() => {
@@ -826,9 +823,7 @@ export function PotSetupScreen({ route, onGoBack, onNavigate, onTabChange, isLog
             <Text style={styles.guideBadgeText}>1</Text>
           </View>
           <Text style={styles.guideText}>
-            {device?.online === true
-              ? '长按花盆 BOOT 键 3 秒，等待指示灯双闪（设备会进入配网热点）。'
-              : '给花盆上电，等待指示灯双闪。'}
+            给花盆上电（已通电则断电后重新上电），等待指示灯双闪。已配网的花盆请在上电后 2 分钟内提交。
           </Text>
         </View>
         <View style={styles.guideStep}>

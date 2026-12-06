@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 main = (ROOT / "src" / "main.cpp").read_text(encoding="utf-8")
@@ -39,5 +40,7 @@ def test_serial_protocol_and_buffer():
     assert "OK GETCODE" in main
 
 
-def test_version_is_060():
-    assert 'FIRMWARE_VERSION "0.6.0"' in main
+def test_report_and_provisioning_use_same_firmware_version():
+    version = re.search(r'#define FIRMWARE_VERSION "([^"]+)"', main)
+    assert version is not None
+    assert f'kFirmwareVersion = "{version[1]}";' in wifi

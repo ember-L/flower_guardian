@@ -5,7 +5,10 @@ from app.api.endpoints.orders import router as orders_router, admin_router as or
 from app.api.endpoints.admin_users import router as admin_users_router
 from app.api.endpoints.admin_plants import router as admin_plants_router
 from app.api.endpoints.admin_stats import router as admin_stats_router
-from app.api.endpoints.admin_system_config import router as admin_system_config_router
+from app.api.endpoints.admin_system_config import (
+    public_router as app_downloads_router,
+    router as admin_system_config_router,
+)
 from app.api.endpoints.admin_email_logs import router as admin_email_logs_router
 from app.api.endpoints.admin_sms_logs import router as admin_sms_logs_router
 from app.api.endpoints import admin_firmware
@@ -42,6 +45,7 @@ api_router.include_router(admin_users_router)
 api_router.include_router(admin_plants_router)
 api_router.include_router(admin_stats_router)
 api_router.include_router(admin_system_config_router)
+api_router.include_router(app_downloads_router)
 api_router.include_router(admin_email_logs_router)
 api_router.include_router(admin_sms_logs_router)
 api_router.include_router(cart_router)

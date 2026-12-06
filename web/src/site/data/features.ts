@@ -1,7 +1,4 @@
-/**
- * Feature cards, copied verbatim from `legacy/index.html` (#features).
- * `extra` selects the bespoke mini-widget rendered inside the card.
- */
+/** Capability cards and their optional demo widgets. */
 export type Feature = {
   icon: string;
   tone?: "coral" | "sand";
@@ -15,37 +12,56 @@ export const FEATURES: Feature[] = [
   {
     icon: "Bell",
     tag: "智能提醒",
-    title: "提醒跟着你家的位置走",
-    body: "南阳台和北卧室，浇水间隔不一样；延期一次，下一次提醒会自动往后推。",
+    title: "记得浇水，也记得其他养护",
+    body: "设置浇水、施肥、换盆和修剪提醒。智能浇水提醒会参考植物品种、季节与天气。",
     extra: "remind",
   },
   {
-    icon: "Stethoscope",
+    icon: "Camera",
     tone: "coral",
-    tag: "病症诊断",
-    title: "叶子黄了，先拍给 AI 看",
-    body: "黄叶、斑点、萎蔫先给预诊；拿不准，再发到社区急诊室，让老花友接一手。",
+    tag: "AI 植物识别",
+    title: "拍一张，认出它是谁",
+    body: "拍照或从相册选图，查看识别结果和养护建议，也能把植物加进我的花园。",
   },
   {
-    icon: "Bug",
+    icon: "Stethoscope",
     tone: "sand",
-    tag: "双模型",
-    title: "植物和病虫害，一张图两个结果",
-    body: "植物识别覆盖 47 类室内植物、花卉和蔬菜；病虫害模型单独看昆虫、病害和生理性障碍。",
+    tag: "病虫害诊断",
+    title: "叶子黄了，拍下来查原因",
+    body: "拍摄黄叶、斑点或虫害部位，查看可能原因与处理建议，也能回看诊断记录。",
   },
   {
     icon: "MessageQuestion",
-    tag: "AI 植物医生",
-    title: "能接着往下聊",
-    body: "不只是给一个结论。问它“那现在要不要换盆”，它接着答。",
+    tag: "AI 问诊",
+    title: "有疑问，可以接着问",
+    body: "把光照、浇水频率和叶片变化告诉 AI，按自己的养护情况追问，并回看历史对话。",
     extra: "chat",
+  },
+  {
+    icon: "Leaf",
+    tag: "我的花园",
+    title: "阳台和客厅，都有自己的档案",
+    body: "给植物起昵称、按位置分组，用养护日历回看记录；绑定花盆后还能查看设备状态。",
   },
   {
     icon: "ChartLine",
     tone: "coral",
     tag: "养花日记",
-    title: "它的成长，有一条生命线",
-    body: "每周一张同角度照片，高度和叶片数自己长成曲线。翻回去看，比记忆可靠。",
+    title: "记下植物一点点长大的样子",
+    body: "用图文日记记录养护变化，录入株高和叶片数，在生长曲线里查看趋势。",
     extra: "chart",
+  },
+  {
+    icon: "Book",
+    tone: "sand",
+    tag: "百科与推荐",
+    title: "查怎么养，也查适合养什么",
+    body: "用植物百科查光照、水分和温度要求。结合摆放环境、养护经验和宠物情况，获取新手推荐。",
+  },
+  {
+    icon: "Cloud",
+    tag: "天气与商城",
+    title: "看天气提示，挑养护用品",
+    body: "首页的天气小助手提供当地天气与养护提示。商城可以浏览养护用品、加购并查看订单。",
   },
 ];

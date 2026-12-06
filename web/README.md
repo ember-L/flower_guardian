@@ -36,6 +36,12 @@ QA_ADMIN_USER=admin QA_ADMIN_PASSWORD='<密码>' npm run qa
 # 有设备时可再加 QA_DEVICE_CODE=FG-ESP32-001 QA_DEVICE_NAME='客厅 · 绿萝' 覆盖设备详情页
 ```
 
+## 上线 APP 下载与产品图
+
+- 登录运营后台，打开「系统 → APP 下载管理」，分别填写 Android 和 iOS 的公开链接。保存后刷新官网即可看到，不需要重新构建。清空某一项并保存可关闭对应入口。
+- Android 填 APK 资产直链可直接下载，也可填 GitHub Release 页面链接让访客进入发布页。iOS 可填 App Store 或 TestFlight 链接。官网通过同源 `GET /api/app-downloads` 读取配置。
+- 拿到真实截图和产品照后，可将 `Products.tsx` 中引用的 `app-garden.svg` 和 `smart-pot.svg` 换成实际素材。
+
 ## 页面与渲染方式
 
 | 入口 | 文件 | 渲染 |
@@ -57,7 +63,7 @@ web/
 ├── scripts/prerender.mjs     把官网首屏写进 dist/index.html
 ├── src/
 │   ├── site/                 官网
-│   │   ├── App.tsx           11 个 section 的装配
+│   │   ├── App.tsx           产品介绍页的区块装配
 │   │   ├── sections/         Nav / Hero / Intro / CareCard / Finder / How …
 │   │   ├── hooks/            导航、养护卡、finder、复制、滚动入场
 │   │   ├── data/             养护卡、finder 评分、FAQ、能力、规格

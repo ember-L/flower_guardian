@@ -650,6 +650,14 @@ APP 已集成 expo-notifications，登录后会把 Expo Push Token 注册到后�
 
 未配置时 APP 仍可使用**本地通知**（浇水提醒等），只是收不到服务端推送；代码中已对 Expo Go 做降级处理。
 
+#### 通知上的「今日不再提醒」按钮
+
+- 按钮由 expo-notifications 的通知分类 `alert_actions` 提供，action id 为 `mute_today`，注册在 `notificationService.initialize()` 里（`Platform.OS !== "web"` 时）；分类字段用的是 `buttonTitle`（expo-notifications 58 的类型里没有 `title`）。
+- 只有告警类通知（`device_alert` / `plant_dryness` / `plant_environment`）会挂这个分类；浇水、施肥等提醒永远不带按钮，也不会被静音。
+- 点击后 `alertMute.muteAlertsToday()` 先把「本地当天 23:59:59」写进 AsyncStorage，再 `POST /api/users/alert-mute` 同步给后端；网络失败只 warn，本机静音照样生效。
+- `opensAppToForeground: true` 是刻意的：App 被杀时后台动作不会执行 JS，只有回到前台才能写静音。冷启动那一次点击由 `getLastNotificationResponseAsync()` 回收，处理完 `clearLastNotificationResponseAsync()`，不会重复触发。
+- 远程推送上的按钮同样生效，依赖后端把 Expo payload 的 `categoryId` 设为 `alert_actions`。
+
 #### Android 打包后收不到通知：三个必查项
 
 打包（`npm run build:android:apk` / EAS）不同于开发构建，下面任何一项缺失都会导致「后台收不到推送」：

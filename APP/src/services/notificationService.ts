@@ -8,17 +8,32 @@ import axios from 'axios';
 import { API_BASE_URL } from './config';
 import { getToken } from './auth';
 import { notificationColors } from '../theme/domain';
+import { ALERT_ACTION_CATEGORY_ID, MUTE_TODAY_ACTION_ID, isAlertNotification } from '../utils/alertMuteWindow';
+import { isAlertMutedToday, muteAlertsToday } from './alertMute';
 
 // 立即打印模块加载信息
 
 // 配置通知处理行为
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  // App 在前台收到远程推送时也走这里：静音期内对告警返回全 false，
+  // 提醒类（浇水等）不受影响。
+  handleNotification: async (notification) => {
+    const data = notification.request.content.data as { type?: string } | null;
+    if (isAlertNotification(data) && await isAlertMutedToday()) {
+      return {
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+        shouldShowBanner: false,
+        shouldShowList: false,
+      };
+    }
+    return {
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    };
+  },
 });
 
 export interface NotificationData {
@@ -116,6 +131,22 @@ class NotificationService {
         }
       }
 
+      // 注册「今日不再提醒」按钮（分类）。Web 没有通知分类，跳过；
+      // 注册失败只影响按钮显示，不能让整个初始化失败。
+      if (Platform.OS !== 'web') {
+        try {
+          await Notifications.setNotificationCategoryAsync(ALERT_ACTION_CATEGORY_ID, [
+            {
+              identifier: MUTE_TODAY_ACTION_ID,
+              buttonTitle: '今日不再提醒',
+              options: { opensAppToForeground: true },
+            },
+          ]);
+        } catch (error) {
+          console.warn('[NotificationService] 注册通知操作失败:', error);
+        }
+      }
+
       // 请求通知权限
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
@@ -183,8 +214,30 @@ class NotificationService {
 
     // 点击通知时触发
     const responseSubscription = Notifications.addNotificationResponseReceivedListener(response => {
+      // 「今日不再提醒」按钮：本机记下静音窗口，并尽力同步给后端。
+      if (response.actionIdentifier === MUTE_TODAY_ACTION_ID) {
+        void muteAlertsToday();
+      }
       // 可以在这里处理导航逻辑
     });
+
+    // 冷启动：从锁屏按钮直接打开 App 时，响应早于监听器注册就已到达，
+    // 由原生层缓存（iOS lastResponse / Android lastNotificationResponseBundle），
+    // 这里主动取一次并消费掉，否则这次点击会丢失静音。
+    void (async () => {
+      try {
+        const last = await Notifications.getLastNotificationResponseAsync();
+        // 只认「今日不再提醒」；普通点开通知的动作是
+        // expo.modules.notifications.actions.DEFAULT，绝不能静音。
+        if (last && last.actionIdentifier === MUTE_TODAY_ACTION_ID) {
+          await muteAlertsToday();
+          // 处理完必须清除，否则下次启动会重复处理同一次点击。
+          await Notifications.clearLastNotificationResponseAsync();
+        }
+      } catch (error) {
+        console.warn('[NotificationService] 读取上次通知操作失败:', error);
+      }
+    })();
   };
 
   // 获取 Expo Push Token（需要发送到后端）
@@ -225,8 +278,11 @@ class NotificationService {
   // 发送本地通知
   triggerNotification = async (title: string, body: string, data: NotificationData) => {
     try {
-      // Web 端没有本地通知实现，只记录历史并通知监听者，避免抛 UnavailabilityError
-      if (Platform.OS !== 'web') {
+      // Web 端没有本地通知实现，只记录历史并通知监听者，避免抛 UnavailabilityError。
+      // 静音期内的告警不再排程（历史记录仍然写入，通知页还能看到）。
+      const alert = isAlertNotification(data);
+      const muted = alert && await isAlertMutedToday();
+      if (Platform.OS !== 'web' && !muted) {
         const useAndroidChannel = Platform.OS === 'android' && !isRunningInExpoGo();
         if (useAndroidChannel) await this.init();
         await Notifications.scheduleNotificationAsync({
@@ -235,6 +291,8 @@ class NotificationService {
             body,
             data,
             sound: true,
+            // 只有告警通知挂操作分类，提醒类保持原有形状。
+            ...(alert ? { categoryIdentifier: ALERT_ACTION_CATEGORY_ID } : {}),
           },
           trigger: useAndroidChannel ? { channelId: 'default' } : null, // 立即发送
         });

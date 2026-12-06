@@ -51,3 +51,7 @@ class PasswordChange(BaseModel):
 class PushTokenUpdate(BaseModel):
     expo_push_token: Optional[str] = Field(default=None, max_length=500, pattern=r"^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$")
     remove: bool = False
+
+
+class AlertMuteUpdate(BaseModel):
+    muted_until: Optional[datetime] = None
