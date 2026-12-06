@@ -3,6 +3,7 @@
     "name": "护花使者",
     "slug": "flower-guardian",
     "version": "1.0.0",
+    "scheme": "flowerguardian",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

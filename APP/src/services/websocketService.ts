@@ -32,6 +32,9 @@ class WebSocketService {
   private isConnected = false;
 
   private pushWs: WebSocket | null = null;
+  private pushConnection: Promise<boolean> | null = null;
+  private pushAbort: AbortController | null = null;
+  private pushReconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pushReconnectAttempts = 0;
   private pushHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private pushCallbacks: WSCallbacks = {};
@@ -163,68 +166,70 @@ class WebSocketService {
   disconnect = () => this.disconnectChat();
 
   // Push notification WebSocket
-  connectPush = async (callbacks?: WSCallbacks): Promise<boolean> => {
-    this.pushCallbacks = callbacks || {};
+  connectPush = (callbacks?: WSCallbacks): Promise<boolean> => {
+    if (callbacks) this.pushCallbacks = callbacks;
+    if (this.pushConnection) return this.pushConnection;
+    if (this.isPushConnected()) return Promise.resolve(true);
 
-    const token = await getAuthToken();
-    if (!token) {
-      // 未登录，不显示日志
-      return false;
+    if (this.pushReconnectTimer !== null) {
+      clearTimeout(this.pushReconnectTimer);
+      this.pushReconnectTimer = null;
     }
+    const controller = new AbortController();
+    this.pushAbort = controller;
+    const connection = this.openPushSocket(controller.signal).finally(() => {
+      if (this.pushConnection === connection) this.pushConnection = null;
+    });
+    this.pushConnection = connection;
+    return connection;
+  };
 
-    return new Promise((resolve) => {
-      try {
-        const wsUrl = `${API_BASE_URL.replace('http', 'ws')}/ws/push?token=${token}`;
-        this.pushWs = new WebSocket(wsUrl);
+  private openPushSocket = async (signal: AbortSignal): Promise<boolean> => {
+    const token = await getAuthToken();
+    if (!token || signal.aborted) return false;
 
-        this.pushWs.onopen = () => {
+    try {
+      const url = `${API_BASE_URL.replace('http', 'ws')}/ws/push?token=${encodeURIComponent(token)}`;
+      const socket = new WebSocket(url);
+      this.pushWs = socket;
+      return await new Promise((resolve) => {
+        const timeout = setTimeout(() => {
+          resolve(false);
+          socket.close();
+        }, 10000);
+        signal.addEventListener('abort', () => {
+          clearTimeout(timeout);
+          resolve(false);
+        }, { once: true });
+
+        socket.onopen = () => {
+          if (this.pushWs !== socket) return;
+          clearTimeout(timeout);
           this.pushReconnectAttempts = 0;
           this.startPushHeartbeat();
           this.pushCallbacks.onConnected?.();
           resolve(true);
         };
-
-        this.pushWs.onmessage = (event) => {
+        socket.onmessage = (event) => {
+          if (this.pushWs !== socket) return;
           try {
-            const message: WSMessage = JSON.parse(event.data);
-            // 心跳响应
-            if (message.type === 'heartbeat' && message.action === 'pong') {
-              // 收到 pong，忽略
-            } else {
-              this.handlePushMessage(message);
-            }
-          } catch (e) {
-          }
+            this.handlePushMessage(JSON.parse(event.data));
+          } catch {}
         };
-
-        this.pushWs.onerror = (error) => {
-          // 不打印错误详情，避免日志过长
+        socket.onclose = (event) => {
+          clearTimeout(timeout);
           resolve(false);
-        };
-
-        this.pushWs.onclose = (event) => {
-          // 403 错误不重连（可能是 token 过期或后端不可用）
-          if (event.code === 403) {
-            this.stopPushHeartbeat();
-            resolve(false);
-            return;
-          }
+          if (this.pushWs !== socket) return;
+          this.pushWs = null;
           this.stopPushHeartbeat();
+          if (event.code === 403 || event.code === 4001) return;
           this.pushCallbacks.onDisconnected?.();
           this.schedulePushReconnect();
-          resolve(false);
         };
-
-        // 超时处理
-        setTimeout(() => {
-          if (this.pushWs?.readyState !== WebSocket.OPEN) {
-            this.pushWs?.close();
-          }
-        }, 10000);
-      } catch {
-        resolve(false);
-      }
-    });
+      });
+    } catch {
+      return false;
+    }
   };
 
   private startPushHeartbeat = () => {
@@ -244,15 +249,13 @@ class WebSocketService {
   };
 
   private schedulePushReconnect = () => {
-    if (this.isManualClose || this.pushReconnectAttempts >= this.maxReconnectAttempts) {
-      return;
-    }
+    if (this.pushReconnectAttempts >= this.maxReconnectAttempts) return;
 
     const delay = this.baseReconnectDelay * Math.pow(2, this.pushReconnectAttempts);
-
-    setTimeout(() => {
+    this.pushReconnectTimer = setTimeout(() => {
+      this.pushReconnectTimer = null;
       this.pushReconnectAttempts++;
-      this.connectPush(this.pushCallbacks);
+      void this.connectPush();
     }, delay);
   };
 
@@ -271,21 +274,18 @@ class WebSocketService {
   };
 
   disconnectPush = () => {
-    this.isManualClose = true;
-    this.stopPushHeartbeat();
-    if (this.pushWs) {
-      this.pushWs.close();
-      this.pushWs = null;
+    if (this.pushReconnectTimer !== null) {
+      clearTimeout(this.pushReconnectTimer);
+      this.pushReconnectTimer = null;
     }
-  };
-
-  // 断开但不阻止重连（用于应用切后台）
-  pausePush = () => {
+    this.pushReconnectAttempts = 0;
+    this.pushAbort?.abort();
+    this.pushAbort = null;
+    this.pushConnection = null;
     this.stopPushHeartbeat();
-    if (this.pushWs) {
-      this.pushWs.close();
-      this.pushWs = null;
-    }
+    const socket = this.pushWs;
+    this.pushWs = null;
+    socket?.close();
   };
 
   isPushConnected = () => {

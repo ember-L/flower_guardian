@@ -227,6 +227,8 @@ class NotificationService {
     try {
       // Web 端没有本地通知实现，只记录历史并通知监听者，避免抛 UnavailabilityError
       if (Platform.OS !== 'web') {
+        const useAndroidChannel = Platform.OS === 'android' && !isRunningInExpoGo();
+        if (useAndroidChannel) await this.init();
         await Notifications.scheduleNotificationAsync({
           content: {
             title,
@@ -234,7 +236,7 @@ class NotificationService {
             data,
             sound: true,
           },
-          trigger: null, // 立即发送
+          trigger: useAndroidChannel ? { channelId: 'default' } : null, // 立即发送
         });
       }
 

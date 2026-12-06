@@ -7,6 +7,8 @@ docs/diagrams/
 APP/.shots
 APP/tests/*
 !APP/tests/photoFormData.test.ts
+!APP/tests/notificationChannel.test.ts
+!APP/tests/pushWebsocket.test.ts
 backend/admin_ui
 .codegraph
 shots/
