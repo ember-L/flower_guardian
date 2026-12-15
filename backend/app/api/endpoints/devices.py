@@ -16,7 +16,6 @@
 import json as _json
 import logging
 
-import httpx
 import re
 from math import isfinite
 from zoneinfo import ZoneInfo
@@ -38,6 +37,7 @@ from app.models.device import Device, SensorReading, DeviceAlert, DRY_THRESHOLD
 from app.models.plant import Plant, UserPlant
 from app.models.user import User
 from app.services.connection_manager import connection_manager, notify_device_reading
+from app.services.push_service import expo_message, send_expo_push
 from app.services.plant_dryness import (
     dryness_report, evaluate_dryness, evaluate_environment, reset_plant_alerts,
     reset_environment, sensor_thresholds as _thresholds,
@@ -54,7 +54,6 @@ from app.schemas.device import (
 )
 
 logger = logging.getLogger(__name__)
-EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
 # 管理后台"设备管理"模块：设备 CRUD / 阈值 / 标定
@@ -946,30 +945,20 @@ def _alert_push_payload(device: Device, row: DeviceAlert) -> dict:
 
 def _expo_alert_body(token: str, data: dict) -> dict:
     """Expo Push 请求体；categoryId 让锁屏的远程通知也带「今日不再提醒」按钮。"""
-    return {
-        "to": token, "title": data["title"], "body": data["body"],
-        "channelId": "default", "sound": "default",
-        "categoryId": "alert_actions",
-        "data": {"type": data["type"], "alert_id": data["id"]},
-    }
+    return expo_message(
+        token,
+        title=data["title"],
+        body=data["body"],
+        data={"type": data["type"], "alert_id": data["id"]},
+        category_id="alert_actions",
+    )
 
 
 async def _send_expo_alert(token: str, payload: dict) -> bool:
     """App 不在线时的兜底通道：走 Expo Push，锁屏/后台也能收到系统通知。"""
     data = payload["data"]
-    try:
-        async with httpx.AsyncClient(timeout=3) as client:
-            response = await client.post(EXPO_PUSH_URL, json=_expo_alert_body(token, data))
-            response.raise_for_status()
-            result = response.json()
-    except (httpx.HTTPError, ValueError):
-        logger.warning("Expo 推送设备告警失败 token=%s", token[-12:])
-        return False
-    ticket = result.get("data") if isinstance(result, dict) else None
-    if isinstance(ticket, dict) and ticket.get("status") == "ok":
-        return True
-    logger.warning("Expo 未接受设备告警：%s", ticket)
-    return False
+    error = await send_expo_push(_expo_alert_body(token, data))
+    return error is None
 
 
 # 同一「指标 + 方向」在窗口内只推送一次，避免传感器在阈值附近抖动时刷屏。
